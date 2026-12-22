@@ -15,6 +15,7 @@ const ROLES = ["student", "instructor", "admin"];
 const PROJECT_ID = process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT || "";
 const ALLOWED_ORIGINS = [
   ...(PROJECT_ID ? [`https://${PROJECT_ID}.web.app`, `https://${PROJECT_ID}.firebaseapp.com`] : []),
+  "https://adammhussein.github.io", // GitHub Pages copy of the site
   "https://egystem.com",
   "https://www.egystem.com",
   "https://learn.egystem.com",

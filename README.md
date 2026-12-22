@@ -14,6 +14,7 @@ Courses, manual subscriptions, protected video sessions, tasks, grades, instruct
 | `scripts/` | Seed data, cost estimate, license key generator, shared-config sync |
 | `docs/` | [User guide: students, instructors, admins (Arabic)](docs/user-guide.md), [Try a video locally (Arabic)](docs/try-a-video.md), [Deploy guide (Arabic)](docs/deploy.md), [Security and limits](docs/security-and-limits.md), [Desktop Player](docs/desktop-player-api.md) |
 | `.github/workflows/ci.yml` | Lint, build and every test on each push |
+| `.github/workflows/pages.yml` | Publishes the website to [GitHub Pages](https://adammhussein.github.io/egy-stem-platform/) after CI passes. Pages only, no server functions: activation, protected video and the assistant need the Firebase deploy |
 | `tools/video-tester/` | CLI and HTML tester for an encoded video |
 | `_secure-video-original/` | The first secure-video version, kept for reference |
 

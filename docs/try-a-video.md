@@ -10,7 +10,7 @@
 
 في كل نافذة الأول:
 ```powershell
-$env:Path = "C:\Users\midoh\tools\node;C:\Users\midoh\tools\jdk21\bin;" + $env:Path; $env:JAVA_HOME = "C:\Users\midoh\tools\jdk21"; cd "C:\Users\midoh\OneDrive\Documents\Default Project\egy-stem-platform"
+$env:Path = "$HOME\tools\node;$HOME\tools\jdk21\bin;" + $env:Path; $env:JAVA_HOME = "$HOME\tools\jdk21"; cd "$HOME\OneDrive\Documents\Default Project\egy-stem-platform"
 ```
 
 **النافذة 1: قاعدة البيانات والسيرفر**

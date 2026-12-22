@@ -1,8 +1,11 @@
 import { defineConfig } from 'vite'
+import process from 'node:process'
 import react from '@vitejs/plugin-react'
 
 // https://vite.dev/config/
 export default defineConfig({
+  // '/' on Firebase Hosting; GitHub Pages serves the site under /<repo>/ (see .github/workflows/pages.yml).
+  base: process.env.VITE_BASE_PATH || '/',
   plugins: [react()],
   server: {
     fs: { allow: ['..'] },

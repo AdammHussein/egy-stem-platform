@@ -33,11 +33,11 @@
 2. **نزّل مفتاح الخدمة** من Firebase:
    - افتح https://console.firebase.google.com/project/egy-stem/settings/serviceaccounts/adminsdk
    - دوس **Generate new private key**، وهينزل ملف `.json`.
-   - **احفظه برّه فولدر المشروع** (مثلاً `C:\Users\midoh\keys\egy-stem.json`). الملف ده بيدّي تحكم كامل في المشروع: ما تبعتهوش لحد، وما ترفعهوش على GitHub.
+   - **احفظه برّه فولدر المشروع** (مثلاً `$HOME\keys\egy-stem.json`). الملف ده بيدّي تحكم كامل في المشروع: ما تبعتهوش لحد، وما ترفعهوش على GitHub.
 3. **شغّل السكريبت** في PowerShell:
    ```powershell
-   $env:Path = "C:\Users\midoh\tools\node;" + $env:Path; cd "C:\Users\midoh\OneDrive\Documents\Default Project\egy-stem-platform"
-   $env:GOOGLE_APPLICATION_CREDENTIALS = "C:\Users\midoh\keys\egy-stem.json"
+   $env:Path = "$HOME\tools\node;" + $env:Path; cd "$HOME\OneDrive\Documents\Default Project\egy-stem-platform"
+   $env:GOOGLE_APPLICATION_CREDENTIALS = "$HOME\keys\egy-stem.json"
    node scripts/make-admin.mjs your-email@gmail.com --project egy-stem
    ```
    لازم يكتب: `... is now an admin`.
