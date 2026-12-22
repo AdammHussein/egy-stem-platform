@@ -46,7 +46,8 @@ function Navbar() {
       <nav className="navbar" aria-label="Main">
         <div className="container nav-inner">
           <Link to="/" className="logo" aria-label="EGY STEM">
-            <img src={LOGO_URL} alt="EGY STEM" width="160" height="40" />
+            <img src={LOGO_URL} alt="" width="48" height="48" />
+            <span>EGY STEM</span>
           </Link>
 
           <ul className="nav-links">

@@ -8,6 +8,7 @@ import { toMillis } from "../../lib/data";
 import { Button, Empty, Field, Pill, useToast } from "../../components/ui";
 import { useStudents } from "./useStudents";
 import { saveGrade } from "./grading";
+import { suggestGrade } from "../../lib/assistant";
 
 function GradeForm({ task, uid, submission, grade, suggestion }) {
   const { t } = useI18n();
@@ -26,7 +27,7 @@ function GradeForm({ task, uid, submission, grade, suggestion }) {
 
   const useSuggestion = () => {
     setScore(suggestion.score ?? "");
-    setFeedback(suggestion.feedback || "");
+    if (suggestion.provider !== "keywords") setFeedback(suggestion.feedback || ""); // that text is a note for the instructor
     setFromAi(suggestion);
   };
 
@@ -36,7 +37,7 @@ function GradeForm({ task, uid, submission, grade, suggestion }) {
     if (score === "" || !(n >= 0 && n <= task.maxScore)) return toast(`0 – ${task.maxScore}`);
     setBusy(true);
     try {
-      await saveGrade({ task, uid, score: n, feedback, published, suggestion: fromAi });
+      await saveGrade({ task, uid, score: n, feedback, published, suggestion: fromAi, hasSubmission: !!submission, notify: !grade?.published });
       setFromAi(null);
       toast(t("dash.saved"));
     } catch {
@@ -94,6 +95,8 @@ function GradeForm({ task, uid, submission, grade, suggestion }) {
 
 export default function GradingTab({ courseId }) {
   const { t, fmtDate } = useI18n();
+  const toast = useToast();
+  const [asking, setAsking] = useState(false);
   const tasks = useLive(query(collection(db, "tasks"), where("courseId", "==", courseId), orderBy("dueAt")), `tasks-${courseId}`);
   const [taskId, setTaskId] = useState("");
   const { students } = useStudents(courseId);
@@ -119,6 +122,19 @@ export default function GradingTab({ courseId }) {
     .map((s) => ({ ...s, sub: subBy[s.uid], grade: gradeBy[s.uid] }))
     .sort((a, b) => (b.sub && !b.grade ? 1 : 0) - (a.sub && !a.grade ? 1 : 0));
 
+  const waiting = rows.filter((r) => r.sub && !r.grade && !suggBy[r.uid]);
+  const askForScores = async () => {
+    setAsking(true);
+    try {
+      for (const r of waiting) await suggestGrade({ task, submission: r.sub });
+      toast(t("admin.done"));
+    } catch {
+      toast(t("err.generic"));
+    } finally {
+      setAsking(false);
+    }
+  };
+
   return (
     <div className="stack">
       <Field label={t("teach.allTasks")}>
@@ -127,6 +143,15 @@ export default function GradingTab({ courseId }) {
           {(tasks.data || []).map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}
         </select>
       </Field>
+      {task && waiting.length > 0 && (
+        <div className="row">
+          <Button size="sm" variant="secondary" loading={asking} onClick={askForScores}>
+            {!asking && <Sparkles aria-hidden="true" />}
+            {t("teach.suggestScores", { n: waiting.length })}
+          </Button>
+          <span className="small muted">{t("teach.suggestHint")}</span>
+        </div>
+      )}
       {!task ? (
         <Empty icon={ClipboardCheck}>{t("teach.allTasks")}</Empty>
       ) : (

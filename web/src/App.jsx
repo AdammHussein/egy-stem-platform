@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { Link, Route, Routes } from "react-router-dom";
+import { Link, Route, Routes, useLocation } from "react-router-dom";
 import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
 import { PageSkeleton } from "./components/ui";
@@ -14,6 +14,7 @@ import Courses from "./pages/Courses";
 // Student pages load on demand; staff pages are never downloaded by students.
 const Learn = lazy(() => import("./pages/Learn"));
 const CourseDetail = lazy(() => import("./pages/CourseDetail"));
+const Player = lazy(() => import("./pages/Player"));
 const Watch = lazy(() => import("./pages/Watch"));
 const TaskPage = lazy(() => import("./pages/TaskPage"));
 const Grades = lazy(() => import("./pages/Grades"));
@@ -36,6 +37,21 @@ function NotFound() {
 }
 
 function App() {
+  // The Windows player shows a lecture with no site around it.
+  if (/^\/player(\/|$)/.test(useLocation().pathname)) {
+    return (
+      <Suspense fallback={<PageSkeleton />}>
+        <Routes>
+          <Route path="/player" element={<Player />} />
+          <Route path="/player/:sessionId" element={<Player />} />
+        </Routes>
+      </Suspense>
+    );
+  }
+  return <Site />;
+}
+
+function Site() {
   const authed = (el) => <RequireAuth>{el}</RequireAuth>;
   const staff = (el) => <RequireRole roles={["instructor", "admin"]}>{el}</RequireRole>;
   return (

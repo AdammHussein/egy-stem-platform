@@ -1,7 +1,6 @@
 import { initializeApp } from "firebase/app";
 import { getAuth, connectAuthEmulator } from "firebase/auth";
 import { getFirestore, connectFirestoreEmulator } from "firebase/firestore";
-import { getFunctions, connectFunctionsEmulator } from "firebase/functions";
 
 const env = import.meta.env;
 
@@ -26,14 +25,15 @@ const app = initializeApp(
 
 export const auth = getAuth(app);
 export const db = getFirestore(app);
-export const functions = getFunctions(app, env.VITE_FUNCTIONS_REGION || "us-central1");
 
 if (useEmulators) {
   connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
   connectFirestoreEmulator(db, "127.0.0.1", 8080);
-  connectFunctionsEmulator(functions, "127.0.0.1", 5001);
 }
 
+// The free AI Worker (worker/). Empty = the assistant answers from the course notes only.
+export const AI_URL = (env.VITE_AI_URL || "").replace(/\/$/, "");
+// Encrypted video (optional, needs a key server: see docs/deploy.md).
 export const VIDEO_BASE = env.VITE_VIDEO_BASE_URL || "";
 export const KEY_ENDPOINT = useEmulators
   ? "http://127.0.0.1:5001/demo-egy-stem/us-central1/getKey"

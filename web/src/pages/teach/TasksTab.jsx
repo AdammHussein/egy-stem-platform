@@ -19,7 +19,6 @@ function TaskForm({ courseId, initial, sessions, onClose }) {
     links: (initial?.links || []).join("\n"),
     sessionId: initial?.sessionId || "",
     rubric: initial?.rubric || "",
-    aiSuggest: !!initial?.aiSuggest,
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -41,7 +40,6 @@ function TaskForm({ courseId, initial, sessions, onClose }) {
       links: links.slice(0, 10),
       sessionId: f.sessionId || null,
       rubric: f.rubric.slice(0, 3000),
-      aiSuggest: f.aiSuggest,
     };
     try {
       if (initial) await updateDoc(doc(db, "tasks", initial.id), data);
@@ -82,10 +80,6 @@ function TaskForm({ courseId, initial, sessions, onClose }) {
         <Field label={t("teach.rubric")} className="full">
           <textarea className="textarea" style={{ minHeight: 70 }} value={f.rubric} onChange={set("rubric")} maxLength={3000} />
         </Field>
-        <label className="check small full">
-          <input type="checkbox" checked={f.aiSuggest} onChange={set("aiSuggest")} />
-          <span>{t("teach.aiSuggest")}</span>
-        </label>
       </div>
       <div className="row">
         <Button type="submit" loading={busy}>{t("teach.save")}</Button>
@@ -126,7 +120,6 @@ export default function TasksTab({ courseId }) {
                   <span>{t("course.due", { date: fmtDate(task.dueAt) })}</span>
                   <span className="num">{t("task.maxScore", { n: task.maxScore })}</span>
                   {toMillis(task.dueAt) < now && <Pill tone="warn" icon={false}>{t("status.late")}</Pill>}
-                  {task.aiSuggest && <Pill tone="info" icon={false}><Sparkles aria-hidden="true" />AI</Pill>}
                 </div>
               </div>
               <div className="row" style={{ gap: 4 }}>

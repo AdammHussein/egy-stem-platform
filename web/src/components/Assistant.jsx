@@ -3,16 +3,17 @@ import { Link } from "react-router-dom";
 import { collection, doc, limit, orderBy, query, where } from "firebase/firestore";
 import { Bot, Flag, Send, X } from "lucide-react";
 import { db } from "../firebase/config";
-import { askAssistant, errorMessage } from "../firebase/api";
+import { errorMessage } from "../firebase/api";
+import { askAssistant } from "../lib/assistant";
 import { useAuth } from "../auth/AuthProvider";
 import { useI18n } from "../i18n/I18nProvider";
 import { useLive } from "../lib/useFirestore";
 import { Button, Notice, Pill } from "./ui";
 import config from "../../../shared/assistant.config.json";
 
-/** Floating course assistant. All AI calls go through the askAssistant Cloud Function. */
+/** Floating course assistant. See lib/assistant.js for where answers come from. */
 export default function Assistant({ courseId }) {
-  const { t, locale, assistantName } = useI18n();
+  const { t, L, locale, assistantName } = useI18n();
   const { user, profile, isStaff } = useAuth();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -25,6 +26,7 @@ export default function Assistant({ courseId }) {
   const consent = useLive(needsConsent && open ? doc(db, "consents", user.uid) : null, needsConsent && open ? `consent-${user.uid}` : null);
   const blockedByConsent = needsConsent && !consent.loading && consent.data?.status !== "verified";
 
+  const course = useLive(open ? doc(db, "courses", courseId) : null, open ? `course-${courseId}` : null);
   const history = useLive(
     open && user
       ? query(collection(db, "aiLogs"), where("uid", "==", user.uid), where("courseId", "==", courseId), orderBy("createdAt", "desc"), limit(6))
@@ -61,7 +63,7 @@ export default function Assistant({ courseId }) {
     setMsgs((m) => [...m, { role: "me", text: question }]);
     setBusy(true);
     try {
-      const r = await askAssistant({ courseId, question, locale });
+      const r = await askAssistant({ courseId, courseTitle: L(course.data?.title) || courseId, question, locale, ageGroup: profile?.ageGroup });
       setMsgs((m) => [...m, { role: "bot", text: r.answer, flagged: r.flagged, sources: r.sources }]);
     } catch (err) {
       setMsgs((m) => [...m, { role: "bot", text: errorMessage(err, t), error: true }]);

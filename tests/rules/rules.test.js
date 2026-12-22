@@ -46,7 +46,9 @@ beforeEach(async () => {
       set("grades/t2_alice", { uid: "alice", taskId: "t2", courseId: "arduino", score: 18, maxScore: 20, feedback: "great", published: true, gradedBy: "teacher1", source: "instructor", updatedAt: Timestamp.now() }),
       set("submissions/t2_alice", { uid: "alice", taskId: "t2", courseId: "arduino", text: "done", status: "graded", late: false, submittedAt: past() }),
       set("aiSuggestions/s1", { submissionId: "t1_alice", taskId: "t1", uid: "alice", courseId: "arduino", score: 9, maxScore: 10, feedback: "AI", status: "pending" }),
-      set("userStats/alice", { points: 10 }),
+      set("users/teacher1", { name: "T", locale: "ar", ageGroup: "18+", createdAt: Timestamp.now() }),
+      set("users/admin1", { name: "Boss", locale: "ar", ageGroup: "18+", createdAt: Timestamp.now() }),
+      set("consents/alice", { parentName: "P", parentPhone: "010", relation: "mother", agreed: true, status: "pending", createdAt: Timestamp.now() }),
     ]);
   });
 });
@@ -86,23 +88,85 @@ describe("users: students cannot change role, grades, points or achievements", (
   test("cannot edit someone else's profile", async () => {
     await assertFails(updateDoc(doc(as.bob(), "users/alice"), { name: "hacked" }));
   });
-  test("cannot write own points in userStats", async () => {
-    await assertFails(setDoc(doc(as.alice(), "userStats/alice"), { points: 1e6 }));
-  });
-  test("cannot award self an achievement", async () => {
-    await assertFails(setDoc(doc(as.alice(), "userAchievements/alice_first_submission"), { uid: "alice", achievementId: "first_submission" }));
+  test("cannot give self leaderboard points", async () => {
+    await assertFails(setDoc(doc(as.alice(), "leaderboard/arduino_alice"), { uid: "alice", courseId: "arduino", nickname: "A", points: 9999, updatedAt: serverTimestamp() }));
   });
 });
 
-describe("enrollments are server-controlled", () => {
+describe("roles: only an admin can give one", () => {
+  const role = (over = {}) => ({ role: "instructor", disabled: false, updatedAt: serverTimestamp(), updatedBy: "admin1", ...over });
+  const put = (path, data) => env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), path), data));
+  test("students and instructors cannot write a role, theirs or anyone's", async () => {
+    await assertFails(setDoc(doc(as.alice(), "roles/alice"), role({ role: "admin", updatedBy: "alice" })));
+    await assertFails(setDoc(doc(as.teacher(), "roles/teacher1"), role({ role: "admin", updatedBy: "teacher1" })));
+    await assertFails(setDoc(doc(as.teacher(), "roles/bob"), role({ updatedBy: "teacher1" })));
+  });
+  test("an admin can, but not change their own", async () => {
+    await assertSucceeds(setDoc(doc(as.admin(), "roles/bob"), role()));
+    await assertFails(setDoc(doc(as.admin(), "roles/bob"), role({ role: "superuser" })));
+    await assertFails(setDoc(doc(as.admin(), "roles/admin1"), role({ role: "student" })));
+  });
+  test("a role works at once, without a new sign-in, and wins over an old claim", async () => {
+    await assertFails(getDocs(collection(as.bob(), "users")));
+    await put("roles/bob", { role: "admin", disabled: false });
+    await assertSucceeds(getDocs(collection(as.bob(), "users")));
+    await put("roles/admin1", { role: "student", disabled: false });
+    await assertFails(getDocs(collection(as.admin(), "users")));
+  });
+  test("a switched-off account loses its courses and its staff powers", async () => {
+    await assertSucceeds(getDoc(doc(as.alice(), "tasks/t1")));
+    await put("roles/alice", { role: "student", disabled: true });
+    await assertFails(getDoc(doc(as.alice(), "tasks/t1")));
+    await put("roles/teacher1", { role: "instructor", disabled: true });
+    await assertFails(getDoc(doc(as.teacher(), "grades/t1_alice")));
+  });
+  test("a user can read their own role only", async () => {
+    await assertSucceeds(getDoc(doc(as.alice(), "roles/alice")));
+    await assertFails(getDoc(doc(as.alice(), "roles/bob")));
+  });
+  test("audit entries: admin adds, nobody edits", async () => {
+    const e = { actorUid: "admin1", action: "setRole", details: {}, at: serverTimestamp() };
+    await assertSucceeds(setDoc(doc(as.admin(), "auditLog/a1"), e));
+    await assertFails(updateDoc(doc(as.admin(), "auditLog/a1"), { action: "x" }));
+    await assertFails(setDoc(doc(as.alice(), "auditLog/a2"), { ...e, actorUid: "alice" }));
+  });
+  test("only an admin confirms a parent's consent", async () => {
+    const v = (by) => ({ status: "verified", reviewedBy: by, reviewedAt: serverTimestamp() });
+    await assertFails(updateDoc(doc(as.alice(), "consents/alice"), v("alice")));
+    await assertFails(updateDoc(doc(as.teacher(), "consents/alice"), v("teacher1")));
+    await assertSucceeds(updateDoc(doc(as.admin(), "consents/alice"), v("admin1")));
+  });
+});
+
+describe("enrollments are admin-controlled", () => {
   test("student cannot create own enrollment", async () => {
     await assertFails(setDoc(doc(as.bob(), "enrollments/bob_arduino"), { uid: "bob", courseId: "arduino", active: true }));
   });
   test("student cannot re-activate or extend own enrollment", async () => {
     await assertFails(updateDoc(doc(as.carol(), "enrollments/carol_arduino"), { expiresAt: future() }));
   });
-  test("even an admin client cannot write enrollments directly (Cloud Function only)", async () => {
-    await assertFails(setDoc(doc(as.admin(), "enrollments/bob_arduino"), { uid: "bob", courseId: "arduino", active: true }));
+  const enr = (over = {}) => ({ uid: "bob", courseId: "arduino", active: true, expiresAt: null, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedBy: "admin1", ...over });
+  test("an instructor cannot enroll anyone", async () => {
+    await assertFails(setDoc(doc(as.teacher(), "enrollments/bob_arduino"), enr({ updatedBy: "teacher1" })));
+  });
+  test("an admin activates a student, clears the request, notifies and logs it, all together", async () => {
+    const db = as.admin();
+    await assertSucceeds(getDoc(doc(db, "enrollments/bob_arduino")));
+    const b = writeBatch(db);
+    b.set(doc(db, "enrollments/bob_arduino"), enr(), { merge: true });
+    b.delete(doc(db, "enrollmentRequests/bob_arduino"));
+    b.set(doc(db, "notifications/n1"), { uid: "bob", type: "enrolled", courseId: "arduino", title: { en: "In", ar: "تم" }, createdAt: serverTimestamp(), readAt: null });
+    b.set(doc(db, "auditLog/a1"), { actorUid: "admin1", action: "setEnrollment", details: { uid: "bob" }, at: serverTimestamp() });
+    await assertSucceeds(b.commit());
+    await assertSucceeds(getDoc(doc(as.bob(), "tasks/t1")));
+    const { createdAt, ...off } = enr({ active: false });
+    await assertSucceeds(setDoc(doc(db, "enrollments/bob_arduino"), off, { merge: true }));
+    await assertFails(getDoc(doc(as.bob(), "tasks/t1")));
+  });
+  test("an enrollment must match its id, a real user and a real course", async () => {
+    await assertFails(setDoc(doc(as.admin(), "enrollments/bob_arduino"), enr({ uid: "carol" })));
+    await assertFails(setDoc(doc(as.admin(), "enrollments/ghost_arduino"), enr({ uid: "ghost" })));
+    await assertFails(setDoc(doc(as.admin(), "enrollments/bob_nope"), enr({ courseId: "nope" })));
   });
   test("student reads own enrollment, not others", async () => {
     await assertSucceeds(getDocs(query(collection(as.alice(), "enrollments"), where("uid", "==", "alice"))));
@@ -160,9 +224,12 @@ describe("grades: invisible until published, never writable by students", () => 
 });
 
 describe("AI suggestions are never published without instructor approval", () => {
-  test("no client can create a suggestion (server only)", async () => {
-    await assertFails(setDoc(doc(as.teacher(), "aiSuggestions/s2"), { courseId: "arduino", status: "pending" }));
-    await assertFails(setDoc(doc(as.alice(), "aiSuggestions/s2"), { courseId: "arduino", status: "pending" }));
+  test("only course staff can store a suggestion, and only as pending", async () => {
+    const s = (over = {}) => ({ submissionId: "t1_alice", taskId: "t1", uid: "alice", courseId: "arduino", score: 7, maxScore: 10, feedback: "ok", provider: "keywords", status: "pending", createdAt: serverTimestamp(), ...over });
+    await assertSucceeds(setDoc(doc(as.teacher(), "aiSuggestions/s2"), s()));
+    await assertFails(setDoc(doc(as.teacher(), "aiSuggestions/s3"), s({ status: "approved" })));
+    await assertFails(setDoc(doc(as.alice(), "aiSuggestions/s3"), s()));
+    await assertFails(setDoc(doc(as.teacher2(), "aiSuggestions/s3"), s()));
   });
   test("students cannot read suggestions", async () => {
     await assertFails(getDoc(doc(as.alice(), "aiSuggestions/s1")));
@@ -209,6 +276,11 @@ describe("submissions", () => {
   test("graded submission is locked", async () => {
     await assertFails(updateDoc(doc(as.alice(), "submissions/t2_alice"), { text: "changed", late: true, submittedAt: serverTimestamp() }));
   });
+  test("staff can lock or unlock a submission but never edit the student's work", async () => {
+    await assertSucceeds(updateDoc(doc(as.teacher(), "submissions/t2_alice"), { status: "submitted" }));
+    await assertFails(updateDoc(doc(as.teacher(), "submissions/t2_alice"), { text: "changed" }));
+    await assertFails(updateDoc(doc(as.teacher2(), "submissions/t2_alice"), { status: "submitted" }));
+  });
   test("links must be https", async () => {
     await assertFails(setDoc(doc(as.alice(), "submissions/t1_alice"), sub({ link: "javascript:alert(1)" })));
   });
@@ -226,15 +298,43 @@ describe("secrets and server state", () => {
   test("students cannot reset their own devices", async () => {
     await assertFails(deleteDoc(doc(as.alice(), "devices/alice")));
   });
-  test("follow-up stats: own row only; a missing row reads as empty", async () => {
-    await env.withSecurityRulesDisabled((ctx) =>
-      setDoc(doc(ctx.firestore(), "courseStudentStats/alice_arduino"), { uid: "alice", courseId: "arduino", atRisk: false }));
-    await assertSucceeds(getDoc(doc(as.alice(), "courseStudentStats/alice_arduino")));
-    await assertFails(getDoc(doc(as.bob(), "courseStudentStats/alice_arduino")));
-    await assertSucceeds(getDoc(doc(as.bob(), "courseStudentStats/bob_arduino")));
-    await assertFails(getDocs(query(collection(as.bob(), "courseStudentStats"), where("courseId", "==", "arduino"))));
-    await assertSucceeds(getDocs(query(collection(as.teacher(), "courseStudentStats"), where("courseId", "==", "arduino"))));
-    await assertFails(setDoc(doc(as.alice(), "courseStudentStats/alice_arduino"), { uid: "alice", courseId: "arduino", atRisk: false }));
+  test("activity: a student can add only today, once", async () => {
+    const day = (h) => new Date(Date.now() + h * 3600_000).toISOString().slice(0, 10);
+    const ref = doc(as.alice(), "activity/alice");
+    await assertFails(setDoc(ref, { days: ["2020-01-01"], lastAt: serverTimestamp() }));
+    await assertFails(setDoc(ref, { days: ["2020-01-01", day(2)], lastAt: serverTimestamp() }));
+    await assertSucceeds(setDoc(ref, { days: [day(2)], lastAt: serverTimestamp() }));
+    await assertSucceeds(setDoc(ref, { days: [day(2)], lastAt: serverTimestamp() }));
+    await assertFails(setDoc(ref, { days: [day(2), day(2)], lastAt: serverTimestamp() }));
+    await assertFails(setDoc(ref, { days: [day(2), day(48)], lastAt: serverTimestamp() }));
+    await assertFails(getDoc(doc(as.bob(), "activity/alice")));
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), "activity/alice"), { days: ["2020-01-01"], lastAt: past() }));
+    await assertSucceeds(setDoc(ref, { days: ["2020-01-01", day(2)], lastAt: serverTimestamp() }));
+  });
+  test("leaderboard: staff add opted-in students only; a student can only leave", async () => {
+    const e = { uid: "alice", courseId: "arduino", nickname: "Ali", points: 20, updatedAt: serverTimestamp() };
+    await assertFails(setDoc(doc(as.teacher(), "leaderboard/arduino_alice"), e));
+    await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), "users/alice"), { leaderboardOptIn: true }));
+    await assertSucceeds(setDoc(doc(as.teacher(), "leaderboard/arduino_alice"), e));
+    await assertFails(updateDoc(doc(as.alice(), "leaderboard/arduino_alice"), { points: 999 }));
+    await assertFails(getDoc(doc(as.bob(), "leaderboard/arduino_alice")));
+    await assertSucceeds(deleteDoc(doc(as.alice(), "leaderboard/arduino_alice")));
+  });
+  test("notifications: staff to a student of their course only", async () => {
+    const n = (over = {}) => ({ uid: "alice", type: "grade", courseId: "arduino", taskId: "t1", title: { en: "g", ar: "g" }, createdAt: serverTimestamp(), readAt: null, ...over });
+    await assertSucceeds(addDoc(collection(as.teacher(), "notifications"), n()));
+    await assertFails(addDoc(collection(as.teacher(), "notifications"), n({ uid: "bob" })));
+    await assertFails(addDoc(collection(as.alice(), "notifications"), n()));
+  });
+  test("assistant log: own, enrolled, and with a parent's consent under 18", async () => {
+    const l = (uid, over = {}) => ({ uid, courseId: "arduino", question: "q", answer: "a", locale: "ar", grounded: true, flagged: false, sources: [], provider: "notes", createdAt: serverTimestamp(), ...over });
+    await assertFails(addDoc(collection(as.alice(), "aiLogs"), l("alice"))); // consent still pending
+    await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), "consents/alice"), { status: "verified" }));
+    await assertSucceeds(setDoc(doc(as.alice(), "aiLogs/l1"), l("alice")));
+    await assertFails(updateDoc(doc(as.alice(), "aiLogs/l1"), { answer: "x" }));
+    await assertFails(deleteDoc(doc(as.alice(), "aiLogs/l1")));
+    await assertFails(addDoc(collection(as.bob(), "aiLogs"), l("bob")));
+    await assertFails(addDoc(collection(as.alice(), "aiLogs"), l("bob")));
   });
 });
 

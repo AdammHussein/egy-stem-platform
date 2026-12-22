@@ -29,4 +29,5 @@ ui-debug.log*
 emulator-data/
 
 # Generated copies of shared config
-functions/src/generated/
+worker/dist/
+.wrangler/

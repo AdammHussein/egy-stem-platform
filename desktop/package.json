@@ -1,8 +1,8 @@
 {
   "name": "egy-stem-player",
   "productName": "EGY STEM Player",
-  "version": "1.0.1",
-  "description": "EGY STEM Desktop Player for Windows: the EGY STEM platform in a window protected from screen capture.",
+  "version": "1.1.0",
+  "description": "EGY STEM Desktop Player for Windows: plays EGY STEM lectures in a window protected from screen capture.",
   "author": "EGY STEM",
   "private": true,
   "main": "main.js",
@@ -35,7 +35,7 @@
       "oneClick": true,
       "perMachine": false,
       "createDesktopShortcut": true,
-      "shortcutName": "EGY STEM",
+      "shortcutName": "EGY STEM Player",
       "artifactName": "EGY-STEM-Player-Setup.${ext}"
     }
   },

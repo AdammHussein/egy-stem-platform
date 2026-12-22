@@ -1,5 +1,5 @@
 {
-  "_comment": "THE single place to name the AI assistant. Candidates: Codi, Nova, Volt, Byte, Zaki (ذكي), Nabigh (نابغ). Run `node scripts/sync-shared.mjs` (automatic on build/deploy/test) after editing.",
+  "_comment": "THE single place to name the AI assistant. Candidates: Codi, Nova, Volt, Byte, Zaki (ذكي), Nabigh (نابغ).",
   "id": "zaki",
   "name": { "en": "Zaki", "ar": "ذكي" },
   "tagline": {
@@ -7,10 +7,9 @@
     "ar": "رفيقك في التعلّم مع EGY STEM"
   },
   "limits": {
-    "questionsPerDay": 25,
+    "questionsPerDay": 10,
     "questionsPerMinute": 3,
     "maxQuestionChars": 600,
-    "maxAnswerTokens": 400,
-    "monthlyBudgetUsd": 10
+    "maxAnswerTokens": 400
   }
 }

@@ -11,7 +11,7 @@ const STOP = new Set(
   ).split(/\s+/)
 );
 
-function normalize(text) {
+export function normalize(text) {
   return String(text || "")
     .toLowerCase()
     .replace(AR_DIACRITICS, "")
@@ -36,7 +36,7 @@ function stem(t) {
   return s;
 }
 
-function tokenize(text) {
+export function tokenize(text) {
   return normalize(text)
     .split(/\s+/)
     .filter((t) => t.length > 1 && !STOP.has(t))
@@ -45,7 +45,7 @@ function tokenize(text) {
 }
 
 /** Splits materials into ~700-character chunks on paragraph boundaries. */
-function chunkMaterials(materials, size = 700) {
+export function chunkMaterials(materials, size = 700) {
   const chunks = [];
   for (const m of materials) {
     const paras = String(m.text || "").split(/\n\s*\n/);
@@ -67,7 +67,7 @@ function chunkMaterials(materials, size = 700) {
  * Returns the best chunks with a normalised relevance score 0..1
  * (share of distinct question terms the chunk covers, weighted by rarity).
  */
-function retrieve(question, materials, { k = 4, minScore = 0.34 } = {}) {
+export function retrieve(question, materials, { k = 4, minScore = 0.34 } = {}) {
   const chunks = chunkMaterials(materials).map((c) => ({ ...c, terms: tokenize(`${c.title} ${c.text}`) }));
   const qTerms = [...new Set(tokenize(question))];
   if (!qTerms.length || !chunks.length) return { hits: [], bestScore: 0 };
@@ -93,5 +93,3 @@ function retrieve(question, materials, { k = 4, minScore = 0.34 } = {}) {
   const hits = scored.filter((c) => c.score >= minScore).slice(0, k).map(({ terms, ...rest }) => rest);
   return { hits, bestScore: scored[0] ? scored[0].score : 0 };
 }
-
-module.exports = { normalize, tokenize, chunkMaterials, retrieve };

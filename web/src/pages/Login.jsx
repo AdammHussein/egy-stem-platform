@@ -5,7 +5,8 @@ import { auth } from "../firebase/config";
 import { useI18n } from "../i18n/I18nProvider";
 import { Button, Field, Notice } from "../components/ui";
 
-function Login() {
+/** intro: shown in the Windows player, which stays on its page after signing in and has no sign-up link. */
+export function LoginForm({ intro }) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const location = useLocation();
@@ -21,7 +22,7 @@ function Login() {
     setError("");
     try {
       await signInWithEmailAndPassword(auth, email.trim(), password);
-      navigate(location.state?.from || "/learn", { replace: true });
+      if (!intro) navigate(location.state?.from || "/learn", { replace: true });
     } catch (err) {
       setError(t(`err.${err.code}`) === `err.${err.code}` ? t("err.generic") : t(`err.${err.code}`));
     } finally {
@@ -40,9 +41,9 @@ function Login() {
   };
 
   return (
-    <div className="auth-page">
-      <form className="auth-card" onSubmit={handleLogin} noValidate>
+    <form className="auth-card" onSubmit={handleLogin} noValidate>
         <h1>{t("auth.loginTitle")}</h1>
+        {intro && <p className="small muted">{intro}</p>}
         {error && <Notice tone="bad">{error}</Notice>}
         {info && <Notice tone="ok">{info}</Notice>}
         <Field label={t("auth.email")}>
@@ -53,12 +54,17 @@ function Login() {
         </Field>
         <Button type="submit" block loading={busy}>{t("auth.login")}</Button>
         <button type="button" className="btn ghost sm" onClick={handleReset}>{t("auth.forgot")}</button>
-        <p className="foot">
-          {t("auth.noAccount")} <Link to="/register">{t("nav.register")}</Link>
-        </p>
-      </form>
-    </div>
+        {!intro && (
+          <p className="foot">
+            {t("auth.noAccount")} <Link to="/register">{t("nav.register")}</Link>
+          </p>
+        )}
+    </form>
   );
+}
+
+function Login() {
+  return <div className="auth-page"><LoginForm /></div>;
 }
 
 export default Login;

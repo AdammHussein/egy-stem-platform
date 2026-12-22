@@ -7,12 +7,14 @@ const AuthContext = createContext(null);
 
 /**
  * user    - Firebase user (or null)
- * role    - from the ID token's custom claim, set only by the setRole function. Default "student".
+ * role    - from roles/{uid}, which only admins can write; without one, the ID token's claim
+ *           (the first admin, scripts/make-admin.mjs). Default "student". firestore.rules use the same order.
  * profile - users/{uid} document
  */
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(undefined);
-  const [role, setRole] = useState("student");
+  const [claim, setClaim] = useState("student");
+  const [roleDoc, setRoleDoc] = useState(undefined); // undefined = still loading, null = none
   const [profile, setProfile] = useState(null);
 
   useEffect(
@@ -20,43 +22,54 @@ export function AuthProvider({ children }) {
       onIdTokenChanged(auth, async (u) => {
         if (!u) {
           setUser(null);
-          setRole("student");
+          setClaim("student");
+          setRoleDoc(undefined);
           setProfile(null);
           return;
         }
         const token = await u.getIdTokenResult();
-        setRole(token.claims.role || "student");
+        setClaim(token.claims.role || "student");
         setUser(u);
       }),
     []
   );
 
+  const uid = user?.uid;
   useEffect(() => {
-    if (!user) return undefined;
-    return onSnapshot(
-      doc(db, "users", user.uid),
+    if (!uid) return undefined;
+    const stopRole = onSnapshot(
+      doc(db, "roles", uid),
       (snap) => {
-        const data = snap.exists() ? { id: snap.id, ...snap.data() } : null;
-        setProfile(data);
-        // Role changed on the server (mirror field): refresh the token so the claim updates.
-        // setRole revokes refresh tokens, so a failed refresh means: sign in again.
-        if (data?.role && data.role !== role) user.getIdToken(true).catch(() => signOut(auth));
+        if (snap.data()?.disabled) signOut(auth);
+        setRoleDoc(snap.exists() ? snap.data() : null);
       },
+      () => setRoleDoc(null)
+    );
+    const stopProfile = onSnapshot(
+      doc(db, "users", uid),
+      (snap) => setProfile(snap.exists() ? { id: snap.id, ...snap.data() } : null),
       () => setProfile(null)
     );
-  }, [user, role]);
+    return () => {
+      stopRole();
+      stopProfile();
+      setRoleDoc(undefined);
+    };
+  }, [uid]);
 
+  const role = roleDoc?.role || claim;
+  const loading = user === undefined || (!!user && roleDoc === undefined);
   const value = useMemo(
     () => ({
       user,
       role,
       profile,
-      loading: user === undefined,
+      loading,
       isAdmin: role === "admin",
       isStaff: role === "admin" || role === "instructor",
       logout: () => signOut(auth),
     }),
-    [user, role, profile]
+    [user, role, profile, loading]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

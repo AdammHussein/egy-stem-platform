@@ -1,0 +1,26 @@
+/* The Windows app: only the video, filling the window. */
+.player-page {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: 24px;
+}
+.player-page > * { width: 100%; max-width: 560px; }
+.player-page:has(.sv-wrap) {
+  padding: 0;
+  background: #000;
+}
+.player-page:has(.sv-wrap) > * { max-width: none; }
+.player-page .sv-wrap {
+  width: 100vw;
+  height: 100vh;
+  aspect-ratio: auto;
+  border-radius: 0;
+}
+/* The live badge sits over the picture instead of pushing it down. */
+.player-page .stack:has(> .sv-wrap) > .row {
+  position: fixed;
+  z-index: 5;
+  top: 12px;
+  inset-inline-start: 12px;
+}

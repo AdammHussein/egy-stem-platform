@@ -1,33 +1,101 @@
-import { httpsCallable } from "firebase/functions";
-import { functions } from "./config";
+import {
+  collection, deleteDoc, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, setDoc, Timestamp, where, writeBatch,
+} from "firebase/firestore";
+import { auth, db } from "./config";
 
-const call = (name) => async (data) => (await httpsCallable(functions, name)(data)).data;
+// Staff actions, written straight to Firestore. firestore.rules decide who may do each one, so a
+// student calling these from the browser console is refused by the database itself.
 
-// Admin
-export const setRole = call("setRole");
-export const setEnrollment = call("setEnrollment");
-export const reviewConsent = call("reviewConsent");
-export const findUsers = call("findUsers");
-export const setUserDisabled = call("setUserDisabled");
-export const listDevices = call("listDevices");
-export const resetDevices = call("resetDevices");
-export const issueLicense = call("issueLicense");
+const me = () => auth.currentUser.uid;
 
-// Instructor
-export const refreshCourseStats = call("refreshCourseStats");
+function addAudit(batch, action, details) {
+  batch.set(doc(collection(db, "auditLog")), { actorUid: me(), action, details, at: serverTimestamp() });
+}
 
-// Student
-export const askAssistant = call("askAssistant");
+/** Admin: change a user's role or switch the account off. Takes effect at once, without signing in again. */
+export async function setRole({ uid, role, disabled = false }) {
+  const batch = writeBatch(db);
+  batch.set(doc(db, "roles", uid), { role, disabled, updatedAt: serverTimestamp(), updatedBy: me() });
+  addAudit(batch, "setRole", { uid, role, disabled });
+  await batch.commit();
+}
 
-/** Human-readable message for callable errors. */
+/** Admin: the only way a course opens for a student. expiresAt: millis or null. */
+export async function setEnrollment({ uid, courseId, active, expiresAt = null }) {
+  const id = `${uid}_${courseId}`;
+  const ref = doc(db, "enrollments", id);
+  const [prev, course] = await Promise.all([getDoc(ref), getDoc(doc(db, "courses", courseId))]);
+  const batch = writeBatch(db);
+  batch.set(
+    ref,
+    {
+      uid,
+      courseId,
+      active,
+      expiresAt: expiresAt ? Timestamp.fromMillis(expiresAt) : null,
+      updatedAt: serverTimestamp(),
+      updatedBy: me(),
+      ...(prev.exists() ? {} : { createdAt: serverTimestamp() }),
+    },
+    { merge: true }
+  );
+  batch.delete(doc(db, "enrollmentRequests", id));
+  if (active && !prev.data()?.active) {
+    const title = course.data()?.title || {};
+    batch.set(doc(collection(db, "notifications")), {
+      uid,
+      type: "enrolled",
+      courseId,
+      title: { en: `You're in: ${title.en || courseId}`, ar: `تم تفعيل اشتراكك: ${title.ar || courseId}` },
+      createdAt: serverTimestamp(),
+      readAt: null,
+    });
+  }
+  addAudit(batch, "setEnrollment", { uid, courseId, active, expiresAt });
+  await batch.commit();
+}
+
+/** Admin confirms (or rejects) parental consent after contacting the parent. */
+export async function reviewConsent({ uid, status }) {
+  const batch = writeBatch(db);
+  batch.update(doc(db, "consents", uid), { status, reviewedBy: me(), reviewedAt: serverTimestamp() });
+  addAudit(batch, "reviewConsent", { uid, status });
+  await batch.commit();
+}
+
+/** Admin: everyone who signed up, newest first, with their role. (Emails stay in Firebase Auth.) */
+export async function listUsers() {
+  const [users, roles] = await Promise.all([
+    getDocs(query(collection(db, "users"), orderBy("createdAt", "desc"), limit(1000))),
+    getDocs(collection(db, "roles")),
+  ]);
+  const roleOf = Object.fromEntries(roles.docs.map((d) => [d.id, d.data()]));
+  return users.docs.map((d) => {
+    const u = d.data();
+    const r = roleOf[d.id];
+    return {
+      uid: d.id, name: u.name || "", ageGroup: u.ageGroup || null, createdAt: u.createdAt,
+      role: r?.role || u.role || "student", // u.role: accounts made admin by scripts/make-admin.mjs
+      disabled: r?.disabled === true,
+    };
+  });
+}
+
+/** Student settings. Turning the leaderboard off also takes the student's name off every board now. */
+export async function saveLeaderboardChoice({ uid, nickname, optIn }) {
+  await setDoc(doc(db, "users", uid), { nickname, leaderboardOptIn: optIn }, { merge: true });
+  if (optIn) return;
+  const mine = await getDocs(query(collection(db, "leaderboard"), where("uid", "==", uid)));
+  await Promise.all(mine.docs.map((d) => deleteDoc(d.ref)));
+}
+
+/** Human-readable message for a failed action. */
 export function errorMessage(err, t) {
-  const code = String(err?.code || "").replace("functions/", "");
-  if (err?.message === "parental-consent-required") return t("err.consent");
   const map = {
     "permission-denied": t("err.permission"),
     unauthenticated: t("err.login"),
     unavailable: t("err.unavailable"),
     "not-found": t("err.notFound"),
   };
-  return map[code] || err?.message || t("err.generic");
+  return map[String(err?.code || "").replace("firestore/", "")] || t("err.generic");
 }

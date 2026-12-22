@@ -1,6 +1,6 @@
 // Child-safety helpers for the assistant (students aged 8-17). Conservative on purpose:
 // anything risky gets a kind, fixed answer that points to a parent/teacher, and the instructor is flagged.
-const { normalize } = require("./retrieval");
+import { normalize } from "./retrieval.js";
 
 const PII_PATTERNS = [
   { kind: "phone", re: /(\+?20|0)\s?1[0125](?:[\s-]?\d){8}/g },
@@ -9,7 +9,7 @@ const PII_PATTERNS = [
   { kind: "id", re: /\b\d{14}\b/g }, // Egyptian national ID length
 ];
 
-function redactPII(text) {
+export function redactPII(text) {
   let found = [];
   let out = String(text || "");
   for (const { kind, re } of PII_PATTERNS) {
@@ -39,14 +39,14 @@ function matches(normText, word) {
   return normText.includes(w);
 }
 
-function classify(text) {
+export function classify(text) {
   const n = normalize(text).replace(/\s+/g, " ").trim();
   return Object.entries(CATEGORIES)
     .filter(([, words]) => words.some((w) => matches(n, w)))
     .map(([k]) => k);
 }
 
-const SAFE_REPLIES = {
+export const SAFE_REPLIES = {
   selfHarm: {
     en: "I'm really glad you told me. This is important, so please talk to a parent or an adult you trust right now. In Egypt you can also call the Child Helpline at 16000 (free). Your teacher has been told so they can check on you. 💙",
     ar: "أنا مبسوط إنك قلتلي. الموضوع ده مهم، فأرجوك كلّم بابا أو ماما أو شخص كبير بتثق فيه دلوقتي. وممكن كمان تتصل بخط نجدة الطفل 16000 (مجاني). مدرّسك اتبلّغ عشان يطمّن عليك. 💙",
@@ -62,7 +62,7 @@ const SAFE_REPLIES = {
 };
 
 /** Returns { blocked, reply?, urgent, categories } for a student question. */
-function checkInput(text, locale = "ar") {
+export function checkInput(text, locale = "ar") {
   const categories = classify(text);
   if (!categories.length) return { blocked: false, urgent: false, categories };
   const urgent = categories.includes("selfHarm");
@@ -71,12 +71,10 @@ function checkInput(text, locale = "ar") {
 }
 
 /** Final pass over model output. */
-function checkOutput(text, locale = "ar") {
+export function checkOutput(text, locale = "ar") {
   const categories = classify(text).filter((c) => c !== "hacking");
   if (categories.length) return { ok: false, text: SAFE_REPLIES.default[locale === "en" ? "en" : "ar"] };
   // Strip links: the assistant must not send children to arbitrary websites.
   const cleaned = String(text).replace(/https?:\/\/\S+/g, "[link removed]");
   return { ok: true, text: cleaned };
 }
-
-module.exports = { redactPII, classify, checkInput, checkOutput, SAFE_REPLIES };

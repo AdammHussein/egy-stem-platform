@@ -10,7 +10,11 @@ EGY STEM's video protection is **deterrence and traceability, not DRM**. It make
 
 This is why every video carries the student's name. If a recording leaks, the watermark shows whose account it came from.
 
-## Web player (default)
+## What is in use today
+
+Lectures are YouTube links played in the **Windows player**, with the watermark. The encrypted player below is built and tested but **not in use**: its key server needs Firebase's paid plan. Without it there is also **no 2-device limit**.
+
+## Encrypted web player (not in use yet)
 
 | Layer | How it works | Where |
 |---|---|---|
@@ -27,15 +31,14 @@ This is why every video carries the student's name. If a recording leaks, the wa
 
 - `setContentProtection(true)` removes the window from screenshots, screen recordings and screen sharing on **Windows 10 version 2004 or later and Windows 11**. Captures show what's behind the window instead of the video.
 - Known recording programs (OBS, Bandicam, Camtasia and others) are detected. Recorded video pauses and live classes are hidden while they run.
-- The device ID comes from the PC's hardware ID, so reinstalling or clearing data doesn't free a device slot. The same 2-device limit applies as on the web.
-- Students sign in with their normal account. Videos stream encrypted from R2 with the same key checks as the web. Details: [desktop-player-api.md](desktop-player-api.md).
+- It shows only the video. Students log in once with their normal account and open lectures from the website.
 - Live classes: YouTube streams play inside the protected window. **Zoom and Meet links open in the normal browser, so they are not protected.** Prefer YouTube Live for anything you want protected.
 - The installed app refuses to start with a remote-debugging port, and never opens YouTube links in the normal browser.
-- Later (server side ready): offline `.egyv` files with device-bound, expiring Ed25519 licenses from `issueLicense`.
+- Later (server code ready): offline `.egyv` files with device-bound, expiring Ed25519 licenses from `issueLicense`.
 
 **Known limits of the Desktop Player:**
 - **macOS 15 and later:** capture protection is unreliable, so there is no macOS build.
-- **No mobile version.** Phone and tablet students use the web player.
+- **No mobile version.** On a phone, a recording plays only if the instructor unticks "opens only in the Windows player".
 - **Virtual machines and HDMI capture cards** get around it.
 - Detecting recorders by process name catches common tools, not renamed or custom ones.
 - **"Windows app only" is a rule in the page, not a lock on YouTube.** Recordings show a download button on the website and play in the app. For encrypted videos the key checks still apply. For a YouTube video, an enrolled student with technical skills can still read its id or imitate the app, and then watch it on YouTube.
@@ -44,11 +47,13 @@ This is why every video carries the student's name. If a recording leaks, the wa
 
 ## Accounts and data
 
-- Roles live only in Firebase Auth custom claims, set by the `setRole` function (admin only). Students cannot change `role`, `points`, achievements, grades or enrollments. 58 emulator tests check this (`npm run test:rules`).
+- There is no server: every access decision is made by `firestore.rules`, inside the database. Only an admin can write `roles/{uid}` and `enrollments`, and never their own role. Each of these changes adds an entry to `auditLog`, which nobody can edit. 70 emulator tests check the rules (`npm run test:rules`).
+- A student's own badges and points are worked out in their browser from their real records. Changing them there changes only what that student sees. The leaderboard is written by course staff. The streak badge counts days the student's own browser reports, so it is the easiest one to fake.
 - Grades are stored apart from submissions. A student can read a grade only after the instructor publishes it.
 - AI grading suggestions go to `aiSuggestions` as `pending`. They become a grade only when an instructor writes the grade.
 - Data about children is kept to a minimum: name, age group, language, and a parent's name and phone for consent. AI logs strip phone numbers and emails before saving.
-- Secrets (AI API key, license signing key) are kept in Firebase Secret Manager, never in the repository. `.env` files contain only non-secret settings and are git-ignored.
+- The AI Worker holds no key or password. It reads the database with the student's own sign-in, so the same rules apply. Questions go to Cloudflare Workers AI with phone numbers and emails removed.
+- The Firebase service-account key gives full control of the database. Keep it out of the repository and revoke it after use.
 
 ## What to tell students and parents
 

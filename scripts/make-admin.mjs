@@ -26,5 +26,10 @@ if (!user) {
   process.exit(1);
 }
 await getAuth().setCustomUserClaims(user.uid, { ...(user.customClaims || {}), role: "admin" });
-await getFirestore().doc(`users/${user.uid}`).set({ role: "admin" }, { merge: true });
+const db = getFirestore();
+await db.doc(`users/${user.uid}`).set({ role: "admin" }, { merge: true });
+// A roles/{uid} document wins over the claim, so an existing one must say admin too.
+if ((await db.doc(`roles/${user.uid}`).get()).exists) {
+  await db.doc(`roles/${user.uid}`).set({ role: "admin", disabled: false }, { merge: true });
+}
 console.log(`${email} is now an admin. Sign out and back in to pick up the new role.`);

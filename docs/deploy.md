@@ -1,99 +1,68 @@
 # رفع المنصة أونلاين (Deploy)
 
-الخطوات دي بتتعمل مرة واحدة. كل حاجة هنا على باقات مجانية أو قريبة من المجانية، والتكلفة مكتوبة جنب كل خدمة.
+المنصة كلها شغالة **من غير كارت ومن غير باقة Blaze**.
 
-| الخدمة | بنستخدمها في إيه | التكلفة المتوقعة |
+| الخدمة | بنستخدمها في إيه | التكلفة |
 |---|---|---|
-| Firebase (Blaze) | الدخول، قاعدة البيانات، الـ Functions، استضافة الموقع | **$0** في الاستخدام ده (جوه الحصة المجانية). Blaze محتاج كارت بس. |
-| Cloudflare R2 | تخزين الفيديوهات المشفّرة | حوالي **$0.66 في الشهر** (`npm run cost`). مفيش رسوم على المشاهدة. |
-| YouTube Live | الحصص اللايف | **$0** |
-| GitHub | الكود + الاختبارات التلقائية | **$0** (مستودع خاص، 2000 دقيقة اختبارات في الشهر) |
+| Firebase (باقة Spark المجانية) | الدخول وقاعدة البيانات | **$0** |
+| GitHub Pages | الموقع والاختبارات التلقائية | **$0** |
+| YouTube (Unlisted) | الفيديوهات واللايف | **$0** |
+| Cloudflare Workers (اختياري) | المساعد الذكي بالذكاء الاصطناعي | **$0**، ولما الحصة المجانية تخلص بيقف ومفيش فاتورة |
 
-> حط حد للميزانية في Google Cloud (Billing > Budgets) على **$5 في الشهر** عشان يجيلك إيميل لو حصل أي حاجة غريبة.
+## 1. تحديث الموقع
 
-## 1. Firebase
+أي تعديل يترفع على فرع `main` بينزل على الموقع لوحده بعد ما الاختبارات تنجح.
 
-1. من [console.firebase.google.com](https://console.firebase.google.com) افتح مشروع `egy-stem` وحوّله لباقة **Blaze**.
-2. فعّل **Authentication > Email/Password**.
-3. فعّل **Firestore** (اختار `eur3` أو أقرب منطقة).
-4. من الترمينال، جوه فولدر المشروع:
-   ```powershell
-   npx firebase login
-   ```
-   ```powershell
-   npx firebase use egy-stem
-   ```
+## 2. تحديث قواعد قاعدة البيانات
 
-## 2. الإعدادات (مش بتترفع على GitHub)
-
-1. انسخ `web/.env.example` لـ `web/.env.production.local` وحط فيه بيانات Firebase من **Project settings > Your apps** (الـ `appId` لازم يكون الحقيقي).
-2. انسخ `functions/.env.example` لـ `functions/.env`. سيب `AI_PROVIDER=stub` دلوقتي (مجاني).
-
-## 3. Cloudflare R2 (الفيديوهات)
-
-1. من لوحة Cloudflare: **R2 > Create bucket** باسم `egy-stem-videos`.
-2. **Settings > Custom domain**: اربطه بـ `videos.egystem.com` (أو أي دومين عندك). لو لسه مفيش دومين، استخدم الـ `r2.dev` المؤقت.
-3. **Settings > CORS policy**:
-   ```json
-   [{ "AllowedOrigins": ["https://egy-stem.web.app"], "AllowedMethods": ["GET", "HEAD"], "AllowedHeaders": ["Range"], "MaxAgeSeconds": 86400 }]
-   ```
-   لما تضيف دومين للمنصة بعدين، زوّده في `AllowedOrigins`.
-4. حط عنوان الفيديوهات في `VITE_VIDEO_BASE_URL` في `web/.env.production.local`.
-
-## 4. الرفع
+لازم بعد أي تعديل في `firestore.rules` أو `firestore.indexes.json`:
 
 ```powershell
-npx firebase deploy
+npx firebase deploy --only firestore --project egy-stem
 ```
 
-ده بيرفع الموقع والـ Functions والـ rules مع بعض. المنصة هتبقى على `https://egy-stem.web.app`.
+## 3. أول أدمن
 
-## 5. أول أدمن
+الخطوات في [user-guide.md](user-guide.md). بعد كده الأدمن بيعيّن الباقي من الموقع.
 
-1. اعمل حساب عادي من الموقع.
-2. نزّل مفتاح Service Account من **Project settings > Service accounts > Generate new private key** واحفظه **برّه** فولدر المشروع.
-3. ```powershell
-   $env:GOOGLE_APPLICATION_CREDENTIALS = "C:\path\to\key.json"; node scripts/make-admin.mjs your@email.com --project egy-stem
+## 4. تشغيل المساعد بالذكاء الاصطناعي (اختياري)
+
+من غير الخطوة دي المساعد شغال وبيجاوب من شرح الكورس اللي بتحطه في **التدريس > محتوى المساعد**. الخطوة دي بتخليه يشرح بأسلوبه.
+
+1. اعمل حساب مجاني على [dash.cloudflare.com](https://dash.cloudflare.com/sign-up).
+2. من فولدر المشروع:
+   ```powershell
+   npm --prefix worker install
    ```
-4. اخرج وادخل تاني. من **Admin > Users** تقدر تعمل مدرّسين وأدمنز من غير السكريبت ده.
+   ```powershell
+   npm --prefix worker run login
+   ```
+   ```powershell
+   npm --prefix worker run deploy
+   ```
+3. هيطلعلك لينك آخره `workers.dev`. حطه على GitHub في **Settings > Secrets and variables > Actions > Variables** باسم `VITE_AI_URL`.
+4. من **Actions > Pages** دوس **Run workflow**.
 
-## 6. برنامج الويندوز (EGY STEM Player)
+الحصة المجانية بتكفي تقريباً 400 إجابة في اليوم لكل الطلاب مع بعض، وكل طالب له 10 أسئلة في اليوم. ولما تخلص، المساعد بيرجع يجاوب من شرح الكورس لحد تاني يوم.
+
+## 5. مشغّل الويندوز (EGY STEM Player)
 
 ```powershell
 npm --prefix desktop install; npm --prefix desktop run dist
 ```
 
-الملف بيطلع في `desktop/dist/EGY-STEM-Player-Setup-1.0.0.exe`. ارفعه في **GitHub > Releases** وحط اللينك في الموقع.
+الملف بيطلع في `desktop/dist/EGY-STEM-Player-Setup.exe`. ارفعه في **GitHub > Releases** بنفس الاسم، وزرار التنزيل في الموقع بياخد آخر نسخة لوحده.
 
-- البرنامج بيفتح المنصة من العنوان اللي في `desktop/config.json`. لو غيّرت الدومين، غيّره هناك واعمل build جديد.
-- البرنامج **مش موقّع** (Code signing)، فويندوز هيظهر تحذير SmartScreen أول مرة: الطالب يدوس **More info > Run anyway**. الشهادة بتتكلف حوالي $100–$300 في السنة، فممكن نأجلها.
+- المشغّل بيفتح الموقع من العنوان اللي في `desktop/config.json`. لو غيّرت الدومين، غيّره هناك واعمل نسخة جديدة.
+- المشغّل **مش موقّع**، فالويندوز هيطلع تحذير أول مرة: **More info > Run anyway**. شهادة التوقيع بتتكلف حوالي $100–$300 في السنة.
 
-## 7. إضافة دومين بعدين
+## 6. إضافة دومين بعدين
 
-1. **Firebase Hosting > Add custom domain** (مثلاً `learn.egystem.com`) وحط سجلات الـ DNS اللي هيطلبها.
-2. زوّد الدومين في:
-   - **Authentication > Settings > Authorized domains**
-   - `ALLOWED_ORIGINS` في `functions/src/core.js`
-   - CORS بتاع R2
-   - `desktop/config.json` (وبعدين build جديد للبرنامج)
-3. `npx firebase deploy` تاني.
+زوّد الدومين في:
+- **Firebase > Authentication > Settings > Authorized domains**
+- `ALLOWED_ORIGINS` في `worker/wrangler.jsonc`
+- `desktop/config.json`
 
-## إضافة فيديو مسجّل
+## 7. الفيديوهات المتشفّرة وحد الجهازين (مؤجلة)
 
-```powershell
-node video/encode.mjs lesson1.mp4 arduino-kids-s1 --course arduino-kids --title "Blink an LED" --register
-```
-```powershell
-rclone copy video/out/arduino-kids-s1 r2:egy-stem-videos/arduino-kids-s1
-```
-
-بعدها من **Teach > Sessions** اختار الفيديو للحصة. فولدر `video/keys/` بيفضل على جهازك بس.
-
-## حصة لايف
-
-1. ابدأ بث على YouTube Live واختار **Unlisted** (مش Public).
-2. من **Teach > Sessions** افتح الحصة وحط ميعادها ولينك البث.
-3. الطلاب المشتركين بس هيشوفوا البث جوه المنصة بعلامة مائية عليها اسمهم، والحضور بيتسجّل لوحده كل دقيقة.
-4. بعد الحصة، نفس اللينك بيبقى هو التسجيل، وبيشتغل من برنامج الويندوز. ولحماية أقوى: نزّل التسجيل من YouTube Studio، شفّره بـ `encode.mjs`، واختاره لنفس الحصة.
-
-> لينك YouTube Unlisted ممكن يتسرّب لو حد نسخه. عشان كده التسجيل الدائم بيبقى الفيديو المشفّر، مش لينك يوتيوب. ممكن تمسح البث من YouTube بعد ما ترفع النسخة المشفّرة.
+الكود جاهز ومتجرّب في `functions/` و`video/`، بس سيرفر المفاتيح محتاج باقة Blaze (كارت)، والتخزين محتاج Cloudflare R2 (حوالي $0.66 في الشهر). التجربة على جهازك من غير كارت: [try-a-video.md](try-a-video.md).

@@ -1,45 +1,30 @@
-import { useState } from "react";
-import { Download, KeyRound, MonitorSmartphone, Search, Users } from "lucide-react";
-import {
-  errorMessage, findUsers, issueLicense, listDevices, resetDevices, setEnrollment, setRole, setUserDisabled,
-} from "../../firebase/api";
+import { useCallback, useEffect, useState } from "react";
+import { Search, Users } from "lucide-react";
+import { errorMessage, listUsers, setEnrollment, setRole } from "../../firebase/api";
+import { useAuth } from "../../auth/AuthProvider";
 import { useI18n } from "../../i18n/I18nProvider";
-import { Button, Empty, Field, Pill, useToast } from "../../components/ui";
+import { Button, Empty, Field, Pill, Skeleton, useToast } from "../../components/ui";
 
 function UserDetail({ u, courses, onChanged }) {
-  const { t, L, fmtDate } = useI18n();
+  const { t, L } = useI18n();
+  const { user } = useAuth();
   const toast = useToast();
   const [role, setRoleVal] = useState(u.role);
-  const [devices, setDevices] = useState(null);
   const [enr, setEnr] = useState({ courseId: "", expires: "" });
-  const [lic, setLic] = useState({ courseId: "", deviceId: "", days: 0 });
   const [busy, setBusy] = useState(null);
+  const isMe = u.uid === user.uid;
 
-  const run = async (key, fn, okMsg = t("admin.done")) => {
+  const run = async (key, fn) => {
     setBusy(key);
     try {
-      const r = await fn();
-      toast(okMsg);
-      return r;
+      await fn();
+      toast(t("admin.done"));
+      onChanged();
     } catch (err) {
       toast(errorMessage(err, t));
-      return null;
     } finally {
       setBusy(null);
     }
-  };
-
-  const loadDevices = () => run("dev", async () => setDevices(await listDevices({ uid: u.uid })), "");
-
-  const downloadLicense = async () => {
-    const r = await run("lic", () => issueLicense({ uid: u.uid, courseId: lic.courseId, deviceId: lic.deviceId.trim(), days: Number(lic.days) || 0 }));
-    if (!r) return;
-    const blob = new Blob([JSON.stringify(r.license, null, 2)], { type: "application/json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = r.fileName;
-    a.click();
-    URL.revokeObjectURL(a.href);
   };
 
   return (
@@ -47,20 +32,27 @@ function UserDetail({ u, courses, onChanged }) {
       <div className="form-grid">
         <div className="panel stack">
           <h4>{t("admin.role")}</h4>
-          <div className="row">
-            <select className="select" style={{ maxWidth: 200 }} value={role} onChange={(e) => setRoleVal(e.target.value)} aria-label={t("admin.role")}>
-              <option value="student">{t("admin.student")}</option>
-              <option value="instructor">{t("admin.instructor")}</option>
-              <option value="admin">{t("admin.admin")}</option>
-            </select>
-            <Button size="sm" variant="secondary" disabled={role === u.role} loading={busy === "role"} onClick={() => run("role", () => setRole({ uid: u.uid, role })).then(onChanged)}>
-              {t("common.save")}
-            </Button>
-          </div>
-          <Button size="sm" variant={u.disabled ? "secondary" : "danger"} loading={busy === "dis"} onClick={() => run("dis", () => setUserDisabled({ uid: u.uid, disabled: !u.disabled })).then(onChanged)}>
-            {u.disabled ? t("admin.enable") : t("admin.disable")}
-          </Button>
-          <p className="tiny muted" dir="ltr">uid: {u.uid}</p>
+          {isMe ? (
+            <p className="small muted">{t("admin.ownRole")}</p>
+          ) : (
+            <>
+              <div className="row">
+                <select className="select" style={{ maxWidth: 200 }} value={role} onChange={(e) => setRoleVal(e.target.value)} aria-label={t("admin.role")}>
+                  <option value="student">{t("admin.student")}</option>
+                  <option value="instructor">{t("admin.instructor")}</option>
+                  <option value="admin">{t("admin.admin")}</option>
+                </select>
+                <Button size="sm" variant="secondary" disabled={role === u.role} loading={busy === "role"} onClick={() => run("role", () => setRole({ uid: u.uid, role, disabled: u.disabled }))}>
+                  {t("common.save")}
+                </Button>
+              </div>
+              <div>
+                <Button size="sm" variant={u.disabled ? "secondary" : "danger"} loading={busy === "dis"} onClick={() => run("dis", () => setRole({ uid: u.uid, role: u.role, disabled: !u.disabled }))}>
+                  {u.disabled ? t("admin.enable") : t("admin.disable")}
+                </Button>
+              </div>
+            </>
+          )}
         </div>
 
         <div className="panel stack">
@@ -84,84 +76,42 @@ function UserDetail({ u, courses, onChanged }) {
             </Button>
           </div>
         </div>
-
-        <div className="panel stack">
-          <h4 className="row" style={{ gap: 6 }}><MonitorSmartphone aria-hidden="true" width={18} />{t("admin.devices")}</h4>
-          {devices === null ? (
-            <div><Button size="sm" variant="secondary" loading={busy === "dev"} onClick={loadDevices}>{t("admin.devices")}</Button></div>
-          ) : devices.length === 0 ? (
-            <p className="small muted">{t("admin.noDevices")}</p>
-          ) : (
-            <ul className="stack small" style={{ gap: 6, listStyle: "none" }}>
-              {devices.map((d) => (
-                <li key={d.id} className="row-between">
-                  <span><Pill>{d.kind}</Pill> <span className="tiny muted">{fmtDate(d.lastSeen)}</span></span>
-                  <button type="button" className="btn ghost sm" onClick={() => run("dev1", () => resetDevices({ uid: u.uid, deviceId: d.id })).then(loadDevices)}>✕</button>
-                </li>
-              ))}
-            </ul>
-          )}
-          <Button size="sm" variant="danger" loading={busy === "reset"} onClick={() => run("reset", () => resetDevices({ uid: u.uid })).then(() => setDevices([]))}>
-            {t("admin.resetDevices")}
-          </Button>
-        </div>
-
-        <div className="panel stack">
-          <h4 className="row" style={{ gap: 6 }}><KeyRound aria-hidden="true" width={18} />{t("admin.license")}</h4>
-          <Field label={t("admin.courses")}>
-            <select className="select" value={lic.courseId} onChange={(e) => setLic({ ...lic, courseId: e.target.value })}>
-              <option value="">—</option>
-              {courses.map((c) => <option key={c.id} value={c.id}>{L(c.title)}</option>)}
-            </select>
-          </Field>
-          <Field label={t("admin.deviceId")}>
-            <input className="input" dir="ltr" value={lic.deviceId} onChange={(e) => setLic({ ...lic, deviceId: e.target.value })} />
-          </Field>
-          <Field label={t("admin.days")}>
-            <input className="input num" type="number" min="0" value={lic.days} onChange={(e) => setLic({ ...lic, days: e.target.value })} />
-          </Field>
-          <div>
-            <Button size="sm" disabled={!lic.courseId || lic.deviceId.trim().length < 8} loading={busy === "lic"} onClick={downloadLicense}>
-              <Download aria-hidden="true" />{t("admin.issue")}
-            </Button>
-          </div>
-        </div>
       </div>
     </div>
   );
 }
 
 export default function UsersTab({ courses }) {
-  const { t } = useI18n();
+  const { t, fmtDate } = useI18n();
   const toast = useToast();
   const [q, setQ] = useState("");
-  const [results, setResults] = useState(null);
+  const [users, setUsers] = useState(null);
   const [open, setOpen] = useState(null);
-  const [busy, setBusy] = useState(false);
 
-  const search = async (e) => {
-    e?.preventDefault();
-    setBusy(true);
-    try {
-      setResults(await findUsers({ query: q }));
-    } catch (err) {
+  const load = useCallback(() => {
+    listUsers().then(setUsers).catch((err) => {
+      setUsers([]);
       toast(errorMessage(err, t));
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(load, [load]);
+
+  if (!users) return <Skeleton h={240} />;
+  const needle = q.trim().toLowerCase();
+  const found = users.filter((u) => !needle || u.name.toLowerCase().includes(needle));
 
   return (
     <div className="stack">
-      <form className="row" onSubmit={search}>
+      <div className="row">
+        <Search aria-hidden="true" width={18} />
         <label className="sr-only" htmlFor="user-q">{t("admin.search")}</label>
         <input id="user-q" className="input grow" style={{ maxWidth: 420 }} placeholder={t("admin.search")} value={q} onChange={(e) => setQ(e.target.value)} />
-        <Button type="submit" loading={busy}>{!busy && <Search aria-hidden="true" />}{t("admin.searchBtn")}</Button>
-      </form>
-      {results && results.length === 0 && <Empty icon={Users}>{t("err.notFound")}</Empty>}
-      {results && results.length > 0 && (
+        <span className="small muted num">{found.length}</span>
+      </div>
+      {found.length === 0 ? <Empty icon={Users}>{t("err.notFound")}</Empty> : (
         <ul className="panel flush list">
-          {results.map((u) => (
+          {found.slice(0, 100).map((u) => (
             <li key={u.uid}>
               <button
                 type="button"
@@ -171,7 +121,7 @@ export default function UsersTab({ courses }) {
                 onClick={() => setOpen(open === u.uid ? null : u.uid)}
               >
                 <span>
-                  <strong>{u.name || "—"}</strong> <span className="small muted" dir="ltr">{u.email}</span>
+                  <strong>{u.name || "—"}</strong> <span className="tiny muted">{fmtDate(u.createdAt, { dateStyle: "medium" })}</span>
                 </span>
                 <span className="row">
                   {u.ageGroup && <Pill>{u.ageGroup}</Pill>}
@@ -179,7 +129,7 @@ export default function UsersTab({ courses }) {
                   {u.disabled && <Pill tone="warn">{t("admin.inactive")}</Pill>}
                 </span>
               </button>
-              {open === u.uid && <UserDetail u={u} courses={courses} onChanged={search} />}
+              {open === u.uid && <UserDetail key={`${u.role}-${u.disabled}`} u={u} courses={courses} onChanged={load} />}
             </li>
           ))}
         </ul>
@@ -187,4 +137,3 @@ export default function UsersTab({ courses }) {
     </div>
   );
 }
-

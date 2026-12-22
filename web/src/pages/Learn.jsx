@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { collection, doc, limit, orderBy, query, updateDoc, where } from "firebase/firestore";
+import { collection, doc, limit, orderBy, query, where } from "firebase/firestore";
 import { Award, BookOpen, Clapperboard, Flame, Puzzle, Rocket, Star, Trophy, Zap } from "lucide-react";
 import { db } from "../firebase/config";
+import { saveLeaderboardChoice } from "../firebase/api";
+import { useMyBadges } from "../lib/useMyBadges";
+import { BADGES } from "../../../shared/logic/badges.js";
 import { useAuth } from "../auth/AuthProvider";
 import { useI18n } from "../i18n/I18nProvider";
 import { useLive } from "../lib/useFirestore";
@@ -25,11 +28,14 @@ function CourseRow({ courseId, uid }) {
   const { t, L, fmtDate } = useI18n();
   const now = useNow();
   const course = useLive(doc(db, "courses", courseId), `course-${courseId}`);
-  const stats = useLive(doc(db, "courseStudentStats", `${uid}_${courseId}`), `css-${uid}-${courseId}`);
+  const sessions = useLive(query(collection(db, "sessions"), where("courseId", "==", courseId), orderBy("order")), `sessions-${courseId}`);
+  const progress = useLive(query(collection(db, "progress"), where("uid", "==", uid), where("courseId", "==", courseId)), `progress-${uid}-${courseId}`);
   const tasks = useLive(query(collection(db, "tasks"), where("courseId", "==", courseId), orderBy("dueAt")), `tasks-${courseId}`);
   const subs = useLive(query(collection(db, "submissions"), where("uid", "==", uid), where("courseId", "==", courseId)), `subs-${uid}-${courseId}`);
   if (!course.data) return null;
-  const s = stats.data;
+  const videoIds = (sessions.data || []).map((x) => x.videoId).filter(Boolean);
+  const watched = new Set((progress.data || []).filter((p) => p.completed).map((p) => p.videoId));
+  const s = { videosTotal: videoIds.length, videosCompleted: videoIds.filter((v) => watched.has(v)).length };
   const submitted = new Set((subs.data || []).map((x) => x.taskId));
   const upcoming = (tasks.data || []).filter((tk) => !submitted.has(tk.id) && toMillis(tk.dueAt) > now - 14 * 86400000).slice(0, 3);
 
@@ -42,7 +48,7 @@ function CourseRow({ courseId, uid }) {
             <h3><Link to={`/courses/${courseId}`}>{L(course.data.title)}</Link></h3>
             <Link className="btn primary sm" to={`/courses/${courseId}`}>{t("course.continue")}</Link>
           </div>
-          {s && s.videosTotal > 0 && (
+          {s.videosTotal > 0 && (
             <div className="stack" style={{ gap: 4 }}>
               <span className="tiny muted num">{t("course.progress", { done: s.videosCompleted, total: s.videosTotal })}</span>
               <Progress value={(s.videosCompleted / s.videosTotal) * 100} label={L(course.data.title)} />
@@ -82,7 +88,7 @@ function Settings({ profile }) {
     e.preventDefault();
     setBusy(true);
     try {
-      await updateDoc(doc(db, "users", profile.id), { nickname: nickname.trim().slice(0, 24) || null, leaderboardOptIn: optIn });
+      await saveLeaderboardChoice({ uid: profile.id, nickname: nickname.trim().slice(0, 24) || null, optIn });
       toast(t("dash.saved"));
     } catch {
       toast(t("err.generic"));
@@ -106,22 +112,37 @@ function Settings({ profile }) {
   );
 }
 
-function Leaderboard({ optedIn }) {
+function Board({ courseId }) {
+  const { L } = useI18n();
+  const course = useLive(doc(db, "courses", courseId), `course-${courseId}`);
+  const board = useLive(query(collection(db, "leaderboard"), where("courseId", "==", courseId), orderBy("points", "desc"), limit(10)), `board-${courseId}`);
+  if (!board.data?.length) return null;
+  return (
+    <div className="stack" style={{ gap: 6 }}>
+      <span className="small muted">{L(course.data?.title)}</span>
+      <ol className="stack" style={{ gap: 6, paddingInlineStart: 20 }}>
+        {board.data.map((r) => (
+          <li key={r.id} className="small">
+            <span className="row-between"><span>{r.nickname}</span><strong className="num">{r.points}</strong></span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+function Leaderboard({ optedIn, courseIds }) {
   const { t } = useI18n();
-  const board = useLive(optedIn ? query(collection(db, "leaderboard"), orderBy("points", "desc"), limit(10)) : null, optedIn ? "leaderboard" : null);
   return (
     <div className="panel stack">
       <h3>{t("dash.leaderboard")}</h3>
       {!optedIn ? (
         <p className="small muted">{t("dash.leaderboardOff")}</p>
       ) : (
-        <ol className="stack" style={{ gap: 6, paddingInlineStart: 20 }}>
-          {(board.data || []).map((r) => (
-            <li key={r.id} className="small">
-              <span className="row-between"><span>{r.nickname}</span><strong className="num">{r.points}</strong></span>
-            </li>
-          ))}
-        </ol>
+        <>
+          <p className="small muted">{t("dash.leaderboardHint")}</p>
+          {courseIds.map((id) => <Board key={id} courseId={id} />)}
+        </>
       )}
     </div>
   );
@@ -131,15 +152,13 @@ function Learn() {
   const { t, L } = useI18n();
   const { user, profile } = useAuth();
   const enrollments = useLive(query(collection(db, "enrollments"), where("uid", "==", user.uid)), `enr-${user.uid}`);
-  const stats = useLive(doc(db, "userStats", user.uid), `stats-${user.uid}`);
-  const mine = useLive(query(collection(db, "userAchievements"), where("uid", "==", user.uid)), `ua-${user.uid}`);
-  const all = useLive(collection(db, "achievements"), "achievements");
   const needsConsent = profile && profile.ageGroup !== "18+";
+  const active = (enrollments.data || []).filter((e) => isEnrollmentActive(e));
+  const badges = useMyBadges(user.uid, enrollments.loading ? null : active.map((e) => e.courseId));
   const consent = useLive(needsConsent ? doc(db, "consents", user.uid) : null, needsConsent ? `consent-${user.uid}` : null);
 
   if (enrollments.loading || !profile) return <PageSkeleton />;
-  const active = (enrollments.data || []).filter((e) => isEnrollmentActive(e));
-  const earned = new Set((mine.data || []).map((a) => a.achievementId));
+  const earned = new Set(badges.earned.map((b) => b.id));
 
   return (
     <div className="container page">
@@ -180,13 +199,11 @@ function Learn() {
               <h3>{t("dash.points")}</h3>
               <Award aria-hidden="true" width={20} />
             </div>
-            <div className="points num">{stats.data?.points || 0}</div>
+            <div className="points num">{badges.points}</div>
             <h3 style={{ marginBlockStart: 8 }}>{t("dash.badges")}</h3>
-            {(all.data || []).length === 0 && earned.size === 0 ? (
-              <p className="small muted">{t("dash.noBadges")}</p>
-            ) : (
+            {earned.size === 0 && <p className="small muted">{t("dash.noBadges")}</p>}
               <div className="badges">
-                {(all.data || []).sort((a, b) => (a.order || 0) - (b.order || 0)).map((b) => {
+                {Object.entries(BADGES).map(([id, badge]) => ({ id, ...badge })).map((b) => {
                   const Icon = BADGE_ICONS[b.id] || Award;
                   const has = earned.has(b.id);
                   return (
@@ -198,9 +215,8 @@ function Learn() {
                   );
                 })}
               </div>
-            )}
           </div>
-          <Leaderboard optedIn={!!profile.leaderboardOptIn} />
+          <Leaderboard optedIn={!!profile.leaderboardOptIn} courseIds={active.map((e) => e.courseId)} />
           <Settings profile={profile} />
         </aside>
       </div>

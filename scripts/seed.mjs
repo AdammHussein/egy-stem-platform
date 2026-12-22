@@ -11,8 +11,6 @@
 //   student2@egystem.test    not enrolled (use it to test the 403 / request-to-join flow)
 const DEMO_PASSWORD = "egystem-demo-123";
 
-import { createRequire } from "node:module";
-
 const PROJECT = "demo-egy-stem";
 process.env.FIRESTORE_EMULATOR_HOST ||= "127.0.0.1:8080";
 process.env.FIREBASE_AUTH_EMULATOR_HOST ||= "127.0.0.1:9099";
@@ -27,8 +25,6 @@ const { default: admin } = await import("firebase-admin");
 admin.initializeApp({ projectId: PROJECT });
 const db = admin.firestore();
 const { Timestamp } = admin.firestore;
-const require = createRequire(import.meta.url);
-const { BADGES } = require("../functions/src/achievements.js");
 
 const days = (n) => Timestamp.fromMillis(Date.now() + n * 86_400_000);
 
@@ -40,9 +36,11 @@ async function user(key, name, { role, ageGroup = "18+", locale = "ar" } = {}) {
   } catch {
     u = await admin.auth().createUser({ email, password: DEMO_PASSWORD, displayName: name, emailVerified: true });
   }
-  await admin.auth().setCustomUserClaims(u.uid, role ? { role } : null);
+  // Like production: the first admin has a claim, everyone else gets a roles/{uid} doc from the admin.
+  await admin.auth().setCustomUserClaims(u.uid, role === "admin" ? { role } : null);
+  if (role && role !== "admin") await db.doc(`roles/${u.uid}`).set({ role, disabled: false, updatedAt: Timestamp.now(), updatedBy: "seed" });
   await db.doc(`users/${u.uid}`).set(
-    { name, locale, ageGroup, leaderboardOptIn: false, createdAt: Timestamp.now(), ...(role ? { role } : {}) },
+    { name, locale, ageGroup, leaderboardOptIn: false, createdAt: Timestamp.now(), ...(role === "admin" ? { role } : {}) },
     { merge: true }
   );
   return u.uid;
@@ -87,7 +85,7 @@ for (const c of courses) {
   batch.set(db.doc(`tasks/${c.id}-t1`), {
     courseId: c.id, sessionId: `${c.id}-s2`, title: "Share your first circuit",
     description: "Build the circuit from session 2 and share a link to a photo or a Tinkercad design.",
-    dueAt: days(7), maxScore: 10, links: ["https://www.tinkercad.com/circuits"], aiSuggest: true,
+    dueAt: days(7), maxScore: 10, links: ["https://www.tinkercad.com/circuits"],
     rubric: "Circuit works (5). Explains what each part does (3). Neat wiring (2).",
   });
   batch.set(db.doc(`tasks/${c.id}-t0`), {
@@ -103,11 +101,8 @@ for (const c of courses) {
 }
 batch.set(db.doc(`enrollments/${student}_arduino-kids`), {
   uid: student, courseId: "arduino-kids", active: true, expiresAt: days(90),
-  note: "seed", updatedBy: adminUid, updatedAt: Timestamp.now(),
+  note: "seed", updatedBy: adminUid, createdAt: Timestamp.now(), updatedAt: Timestamp.now(),
 });
-for (const [id, b] of Object.entries(BADGES)) {
-  batch.set(db.doc(`achievements/${id}`), { title: b.title, description: b.description, icon: b.icon, points: b.points });
-}
 batch.set(db.doc("announcements/welcome"), {
   courseId: null, title: "أهلا بيكم في منصة EGY STEM", body: "Welcome! Sessions, tasks and grades are all here.",
   createdBy: adminUid, createdAt: Timestamp.now(),
@@ -121,6 +116,6 @@ await db.doc("liveLinks/arduino-kids-s3").set({
 });
 await db.doc("sessions/arduino-kids-s4").set({ liveAt: days(1), liveDurationMin: 90 }, { merge: true });
 
-console.log("Seeded the emulators: 4 users, 2 courses x 8 sessions, 4 tasks, 1 enrollment, badges.");
+console.log("Seeded the emulators: 4 users, 2 courses x 8 sessions, 4 tasks, 1 enrollment.");
 console.log("Sign-ins are listed at the top of scripts/seed.mjs. Videos: run video/encode.mjs with --register.");
 process.exit(0);

@@ -9,6 +9,7 @@ import { useLive } from "../lib/useFirestore";
 import { submissionId, taskStatus, toMillis } from "../lib/data";
 import { Button, Empty, Field, Notice, PageSkeleton, Pill, useToast } from "../components/ui";
 import Assistant from "../components/Assistant";
+import { touchActivity } from "../lib/activity";
 import { STATUS_TONE } from "../lib/course";
 
 function TaskPage() {
@@ -66,6 +67,7 @@ function TaskPage() {
     const late = Date.now() > toMillis(tk.dueAt);
     try {
       await write(late);
+      touchActivity(user.uid);
       toast(t("task.saved"));
     } catch {
       // Clock skew right at the deadline: the server decides "late", so try the other value once.

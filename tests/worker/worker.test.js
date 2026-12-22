@@ -1,0 +1,114 @@
+// The AI Worker's handler against the Firestore emulator and its real rules, with a fake model.
+// Run: npm run test:worker
+import { after, before, beforeEach, describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import admin from "firebase-admin";
+import { Timestamp } from "firebase-admin/firestore";
+import { handle } from "../../worker/src/handler.js";
+import { take } from "../../worker/src/limits.js";
+
+const PROJECT = "demo-egy-stem";
+process.env.GCLOUD_PROJECT = PROJECT;
+const FS = process.env.FIRESTORE_EMULATOR_HOST;
+const ORIGIN = "https://site.test";
+admin.initializeApp({ projectId: PROJECT });
+const db = admin.firestore();
+
+const token = (uid, claims = {}) => {
+  const b = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+  const now = Math.floor(Date.now() / 1000);
+  return `${b({ alg: "none", typ: "JWT" })}.${b({ sub: uid, user_id: uid, aud: PROJECT, iss: `https://securetoken.google.com/${PROJECT}`, iat: now, exp: now + 3600, ...claims })}.`;
+};
+
+let model;
+let calls;
+let counters;
+const env = {
+  AI: { run: async (_m, input) => { calls.push(input); return model(input); } },
+  AI_MODEL: "fake", ALLOWED_ORIGINS: ORIGIN, FIREBASE_PROJECT_ID: PROJECT, FIRESTORE_URL: `http://${FS}`,
+  LIMITS: { take: async (k, m, d) => { const r = take(counters[k] || {}, m, d); counters[k] = r.state; return r.result; } },
+};
+const post = async (path, body, { uid = "wkid", auth = token(uid), origin = ORIGIN } = {}) => {
+  const r = await handle(new Request(`https://w.test${path}`, { method: "POST", headers: { Authorization: `Bearer ${auth}`, Origin: origin }, body: JSON.stringify(body) }), env);
+  return { status: r.status, body: await r.json() };
+};
+const says = (text) => async () => ({ choices: [{ message: { content: text } }] });
+const logs = async (uid) => (await db.collection("aiLogs").where("uid", "==", uid).get()).docs.map((d) => d.data());
+
+before(async () => {
+  const r = await fetch(`http://${FS}/emulator/v1/projects/${PROJECT}:securityRules`, {
+    method: "PUT", body: JSON.stringify({ rules: { files: [{ name: "firestore.rules", content: readFileSync("firestore.rules", "utf8") }] } }),
+  });
+  assert.equal(r.status, 200);
+  const user = (id, ageGroup) => db.doc(`users/${id}`).set({ name: id, locale: "en", ageGroup, createdAt: Timestamp.now() });
+  const enroll = (id) => db.doc(`enrollments/${id}_wcourse`).set({ uid: id, courseId: "wcourse", active: true, expiresAt: null });
+  await Promise.all([
+    user("wkid", "8-12"), user("wminor", "13-17"), user("wadult", "18+"), user("wout", "18+"), user("wteach", "18+"),
+    enroll("wkid"), enroll("wminor"), enroll("wadult"),
+    db.doc("consents/wkid").set({ status: "verified" }),
+    db.doc("roles/wteach").set({ role: "instructor", disabled: false }),
+    db.doc("courses/wcourse").set({ title: { en: "Arduino", ar: "أردوينو" }, published: true, instructorIds: ["wteach"] }),
+    db.doc("courseMaterials/wm1").set({ courseId: "wcourse", title: "LEDs", text: "An LED needs a resistor so it doesn't burn out." }),
+    db.doc("tasks/wt").set({ courseId: "wcourse", title: "Blink", description: "Blink an LED", maxScore: 10, dueAt: Timestamp.now(), links: [] }),
+    db.doc("submissions/wt_wkid").set({ uid: "wkid", taskId: "wt", courseId: "wcourse", text: "I used a resistor. Call 01012345678", status: "submitted" }),
+  ]);
+});
+beforeEach(() => {
+  calls = [];
+  counters = {};
+  model = says("Because the resistor limits the current.");
+});
+after(() => admin.app().delete());
+
+describe("ask", () => {
+  const q = { courseId: "wcourse", question: "Why does an LED need a resistor?", locale: "en" };
+  test("answers an enrolled student from the course material and logs it", async () => {
+    const r = await post("/ask", q);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.answer, "Because the resistor limits the current.");
+    assert.deepEqual(r.body.sources, [{ id: "wm1", title: "LEDs" }]);
+    assert.match(calls[0].messages[1].content, /burn out/);
+    const l = (await logs("wkid"))[0];
+    assert.equal(l.provider, "workers-ai");
+    assert.ok(l.createdAt.toMillis() > Date.now() - 60_000);
+  });
+  test("not enrolled, no parent consent, no login or another site: refused before the model runs", async () => {
+    assert.equal((await post("/ask", q, { uid: "wout" })).status, 403);
+    assert.equal((await post("/ask", q, { uid: "wminor" })).status, 403);
+    assert.equal((await post("/ask", q, { auth: "junk" })).status, 401);
+    assert.equal((await post("/ask", q, { origin: "https://evil.test" })).status, 403);
+    assert.equal(calls.length, 0);
+  });
+  test("an unsure model flags the question for the instructor", async () => {
+    model = says("[[NOT_SURE]]");
+    const r = await post("/ask", q, { uid: "wadult" });
+    assert.equal(r.body.flagged, true);
+    const f = await db.collection("aiFlags").where("uid", "==", "wadult").get();
+    assert.equal(f.docs[0].data().reason, "model-unsure");
+  });
+  test("a used-up free allowance is a 503, so the website can fall back to the notes", async () => {
+    model = async () => { throw new Error("3036: daily free allocation"); };
+    assert.equal((await post("/ask", q)).status, 503);
+  });
+  test("one student can't use up everyone's questions", async () => {
+    const status = [];
+    for (let i = 0; i < 4; i++) status.push((await post("/ask", q)).status);
+    assert.deepEqual(status, [200, 200, 200, 429]);
+    assert.equal(take({ day: Math.floor(Date.now() / 86_400_000), inDay: 10 }, 3, 10).result, "day");
+  });
+});
+
+describe("suggest", () => {
+  test("the course's instructor gets a suggestion; no grade is written", async () => {
+    model = says('{"score": 8, "feedback": "Nice work"}');
+    const r = await post("/suggest", { taskId: "wt", uid: "wkid" }, { uid: "wteach" });
+    assert.deepEqual(r.body, { score: 8, feedback: "Nice work", provider: "workers-ai" });
+    assert.ok(!calls[0].messages[1].content.includes("01012345678"));
+    assert.equal((await db.doc("grades/wt_wkid").get()).exists, false);
+  });
+  test("students can't ask for their own or anyone's score", async () => {
+    assert.equal((await post("/suggest", { taskId: "wt", uid: "wkid" })).status, 400);
+    assert.equal((await post("/suggest", { taskId: "wt", uid: "wkid" }, { uid: "wadult" })).status, 403);
+  });
+});

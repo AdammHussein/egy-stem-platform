@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { collection, deleteDoc, doc, getDoc, query, setDoc, where } from "firebase/firestore";
-import { BookOpen, Bot, Inbox, Megaphone, MessageCircle, ShieldCheck, Users } from "lucide-react";
+import { BookOpen, Inbox, Megaphone, MessageCircle, ShieldCheck, Users } from "lucide-react";
 import { db } from "../../firebase/config";
 import { errorMessage, reviewConsent, setEnrollment } from "../../firebase/api";
 import { useI18n } from "../../i18n/I18nProvider";
 import { useLive } from "../../lib/useFirestore";
 import { isEnrollmentActive, toMillis } from "../../lib/data";
-import { Button, Empty, Field, Notice, Pill, Progress, Tabs, useToast } from "../../components/ui";
+import { Button, Empty, Field, Pill, Tabs, useToast } from "../../components/ui";
 import UsersTab from "./UsersTab";
 import { AnnouncementForm, AnnouncementList } from "../teach/CommsTab";
 
@@ -112,12 +112,16 @@ function EnrollmentsTab({ courses }) {
   );
 }
 
-const EMPTY_COURSE = { id: "", titleEn: "", titleAr: "", descEn: "", descAr: "", track: "kids", ageRange: "8-12", sessionsCount: 8, order: 1, coverUrl: "", instructorIds: "", published: false };
+const EMPTY_COURSE = { id: "", titleEn: "", titleAr: "", descEn: "", descAr: "", track: "kids", ageRange: "8-12", sessionsCount: 8, order: 1, coverUrl: "", instructorIds: [], published: false };
 
 function CoursesTab({ courses }) {
   const { t, L } = useI18n();
   const toast = useToast();
   const [f, setF] = useState(null);
+  const staff = useLive(query(collection(db, "roles"), where("role", "==", "instructor")), "a-instructors");
+  const names = useNames((staff.data || []).map((r) => r.id));
+  const toggleInstructor = (uid) =>
+    setF((x) => ({ ...x, instructorIds: x.instructorIds.includes(uid) ? x.instructorIds.filter((i) => i !== uid) : [...x.instructorIds, uid] }));
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value }));
 
@@ -125,7 +129,7 @@ function CoursesTab({ courses }) {
     setF(c ? {
       id: c.id, titleEn: c.title?.en || "", titleAr: c.title?.ar || "", descEn: c.description?.en || "", descAr: c.description?.ar || "",
       track: c.track || "kids", ageRange: c.ageRange || "", sessionsCount: c.sessionsCount || 0, order: c.order || 0,
-      coverUrl: c.coverUrl || "", instructorIds: (c.instructorIds || []).join(", "), published: !!c.published, existing: true,
+      coverUrl: c.coverUrl || "", instructorIds: c.instructorIds || [], published: !!c.published, existing: true,
     } : { ...EMPTY_COURSE });
 
   const save = async (e) => {
@@ -141,7 +145,7 @@ function CoursesTab({ courses }) {
         sessionsCount: Number(f.sessionsCount) || 0,
         order: Number(f.order) || 0,
         coverUrl: f.coverUrl.trim() || null,
-        instructorIds: f.instructorIds.split(",").map((s) => s.trim()).filter(Boolean),
+        instructorIds: f.instructorIds,
         published: f.published,
       }, { merge: true });
       setF(null);
@@ -173,7 +177,13 @@ function CoursesTab({ courses }) {
             <Field label={t("admin.descEn")} className="full"><textarea className="textarea" dir="ltr" value={f.descEn} onChange={set("descEn")} /></Field>
             <Field label={t("admin.descAr")} className="full"><textarea className="textarea" dir="rtl" value={f.descAr} onChange={set("descAr")} /></Field>
             <Field label="Cover image URL" className="full"><input className="input" dir="ltr" value={f.coverUrl} onChange={set("coverUrl")} /></Field>
-            <Field label={t("admin.instructorIds")} className="full"><input className="input" dir="ltr" value={f.instructorIds} onChange={set("instructorIds")} /></Field>
+            <fieldset className="full stack" style={{ border: 0, padding: 0, gap: 6 }}>
+              <legend className="small">{t("admin.instructorIds")}</legend>
+              {(staff.data || []).length === 0 && <p className="small muted">{t("admin.noInstructors")}</p>}
+              {(staff.data || []).map((r) => (
+                <label key={r.id} className="check"><input type="checkbox" checked={f.instructorIds.includes(r.id)} onChange={() => toggleInstructor(r.id)} /><span>{names[r.id]?.name || r.id.slice(0, 8)}</span></label>
+              ))}
+            </fieldset>
             <label className="check full"><input type="checkbox" checked={f.published} onChange={set("published")} /><span>{t("admin.publishedToggle")}</span></label>
           </div>
           <div className="row">
@@ -238,27 +248,6 @@ function ConsentsTab() {
   );
 }
 
-function UsageTab() {
-  const { t } = useI18n();
-  const month = new Date().toISOString().slice(0, 7);
-  const usage = useLive(doc(db, "aiUsage", month), `a-usage-${month}`);
-  const u = usage.data || {};
-  const budget = u.budgetUsd || 10;
-  const spent = u.costUsd || 0;
-  return (
-    <div className="panel stack" style={{ maxWidth: 520 }}>
-      <h3>{month}</h3>
-      <dl className="kv">
-        <dt>{t("admin.spent")}</dt><dd className="num">${spent.toFixed(4)}</dd>
-        <dt>{t("admin.budget")}</dt><dd className="num">${budget}</dd>
-        <dt>{t("admin.calls")}</dt><dd className="num">{Object.entries(u.calls || {}).map(([k, v]) => `${k}: ${v}`).join(" · ") || 0}</dd>
-      </dl>
-      <Progress value={(spent / budget) * 100} label={t("admin.spent")} />
-      {spent / budget > 0.8 && <Notice tone="warn">{Math.round((spent / budget) * 100)}%</Notice>}
-    </div>
-  );
-}
-
 function Admin() {
   const { t } = useI18n();
   const [params, setParams] = useSearchParams();
@@ -275,7 +264,6 @@ function Admin() {
     { id: "courses", label: t("admin.courses"), icon: BookOpen },
     { id: "consents", label: t("admin.consents"), icon: ShieldCheck, count: consents.data?.length || 0 },
     { id: "announcements", label: t("admin.announcements"), icon: Megaphone },
-    { id: "usage", label: t("admin.usage"), icon: Bot },
   ];
 
   return (
@@ -293,7 +281,6 @@ function Admin() {
           <AnnouncementForm courseId={null} />
         </div>
       )}
-      {tab === "usage" && <UsageTab />}
     </div>
   );
 }

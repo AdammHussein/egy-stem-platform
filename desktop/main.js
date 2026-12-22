@@ -1,6 +1,6 @@
-// EGY STEM Player (Windows). Opens the EGY STEM platform in a window that is excluded from
-// screenshots and screen recordings (setContentProtection, Windows 10 2004+ / 11), pauses video
-// while known recording programs run, and gives the site a hardware-bound device id.
+// EGY STEM Player (Windows): a video player and nothing else. The website opens a lecture in it with an
+// egystem://watch/{sessionId} link. Its window is excluded from screenshots and screen recordings
+// (setContentProtection, Windows 10 2004+ / 11) and it pauses while known recording programs run.
 // Honest limits (see docs/security-and-limits.md): phone cameras, HDMI capture cards and
 // virtual machines are not blocked by any software.
 const { app, BrowserWindow, Menu, ipcMain, session, shell } = require("electron");
@@ -9,11 +9,10 @@ const crypto = require("node:crypto");
 const os = require("node:os");
 const path = require("node:path");
 const { findRecorders } = require("./recorders");
-const { canOpenExternally } = require("./links");
+const { canOpenExternally, findSession, playerUrl, PROTOCOL } = require("./links");
 
 const DEV = !app.isPackaged;
 const APP_URL = (DEV && process.env.EGY_APP_URL) || require("./config.json").appUrl;
-const ORIGIN = new URL(APP_URL).origin;
 const RECORDER_POLL_MS = 3000;
 
 // A debugging port would let another program copy the picture past the capture protection.
@@ -49,19 +48,11 @@ function pollRecorders() {
   return setInterval(tick, RECORDER_POLL_MS);
 }
 
-function isAppUrl(url) {
-  try {
-    return new URL(url).origin === ORIGIN;
-  } catch {
-    return false;
-  }
-}
-
 function openExternal(url) {
   if (canOpenExternally(url)) shell.openExternal(url);
 }
 
-function createWindow() {
+function createWindow(url) {
   win = new BrowserWindow({
     width: 1280,
     height: 820,
@@ -87,28 +78,30 @@ function createWindow() {
 
   win.once("ready-to-show", () => win.show());
 
-  // Stay on the platform. Other https links (Zoom/Meet live classes, WhatsApp) open in the browser.
+  // Only the player page runs in here. Other https links (Zoom/Meet live classes, the website) open in the browser.
   win.webContents.setWindowOpenHandler(({ url }) => {
     openExternal(url);
     return { action: "deny" };
   });
-  win.webContents.on("will-navigate", (e, url) => {
-    if (!isAppUrl(url)) {
-      e.preventDefault();
-      openExternal(url);
-    }
+  win.webContents.on("will-navigate", (e, to) => {
+    if (to.startsWith(playerUrl(APP_URL, null))) return;
+    e.preventDefault();
+    openExternal(to);
   });
 
-  win.webContents.on("did-fail-load", (_e, code, _desc, url, isMainFrame) => {
-    if (isMainFrame && code !== -3) win.loadFile(path.join(__dirname, "offline.html"), { query: { url: APP_URL } });
+  win.webContents.on("did-fail-load", (_e, code, _desc, failedUrl, isMainFrame) => {
+    if (isMainFrame && code !== -3) win.loadFile(path.join(__dirname, "offline.html"), { query: { url: failedUrl } });
   });
   win.webContents.on("did-finish-load", () => win.webContents.send("egy:recorders", recorders));
 
-  win.loadURL(APP_URL);
+  win.loadURL(url);
 }
 
-app.on("second-instance", () => {
+// The website's "open in the player" link while the player is already running.
+app.on("second-instance", (_e, argv) => {
   if (win) {
+    const id = findSession(argv);
+    if (id) win.loadURL(playerUrl(APP_URL, id));
     if (win.isMinimized()) win.restore();
     win.focus();
   }
@@ -124,8 +117,10 @@ app.whenReady().then(async () => {
   session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => cb(permission === "fullscreen"));
 
   if (!DEV) Menu.setApplicationMenu(null);
+  // Makes the website's egystem:// links open this program (for this Windows user only).
+  if (!DEV) app.setAsDefaultProtocolClient(PROTOCOL);
   pollRecorders();
-  createWindow();
+  createWindow(playerUrl(APP_URL, findSession(process.argv)));
 });
 
 app.on("window-all-closed", () => app.quit());

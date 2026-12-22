@@ -8,14 +8,13 @@
       "source": "functions",
       "codebase": "default",
       "runtime": "nodejs22",
-      "ignore": ["node_modules", ".git", "test", "*.local", ".env.*.local"],
-      "predeploy": ["node scripts/sync-shared.mjs"]
+      "ignore": ["node_modules", ".git", "test", "*.local", ".env.*.local"]
     }
   ],
   "hosting": {
     "public": "web/dist",
     "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
-    "predeploy": ["node scripts/sync-shared.mjs", "npm --prefix web run build"],
+    "predeploy": ["npm --prefix web run build"],
     "rewrites": [
       { "source": "/getKey", "function": { "functionId": "getKey", "region": "us-central1" } },
       { "source": "/api/playerKey", "function": { "functionId": "playerKey", "region": "us-central1" } },

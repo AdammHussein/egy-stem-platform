@@ -7,6 +7,7 @@ import "../styles/SecureVideoPlayer.css";
 const YT_ORIGIN = "https://www.youtube-nocookie.com";
 const PLAYING = 1;
 const BUFFERING = 3;
+const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 
 function clock(sec) {
   const s = Math.max(0, Math.floor(sec || 0));
@@ -23,7 +24,8 @@ function clock(sec) {
  * YouTube's own controls are off and a transparent layer covers the whole iframe, so its title,
  * "Copy link", "Watch on YouTube" and right-click menu can't be reached; the controls here are ours.
  * If a browser (some phones) refuses to start from our button, the layer opens until playback starts.
- *   live  hides the seek bar Honest limit: a YouTube video can't be encrypted, and an enrolled student with
+ *   live  hides the seek bar and speed
+ * Honest limit: a YouTube video can't be encrypted, and an enrolled student with
  * technical skills can still find its id. Use the encrypted player for the most valuable videos.
  */
 export default function YouTubePlayer({ youtubeId, watermark, title, labels = {}, startAt = 0, live = false, onTick, onPause }) {
@@ -38,6 +40,7 @@ export default function YouTubePlayer({ youtubeId, watermark, title, labels = {}
   const [isPlaying, setIsPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
   const [time, setTime] = useState({ now: startAt, total: 0 });
+  const [speed, setSpeed] = useState(1);
   const [needsTap, setNeedsTap] = useState(false);
   const tapTimer = useRef(null);
   const recorders = useRecorderGuard();
@@ -132,6 +135,12 @@ export default function YouTubePlayer({ youtubeId, watermark, title, labels = {}
     command("seekTo", [now, true]);
   };
 
+  const changeSpeed = (e) => {
+    const v = Number(e.target.value);
+    setSpeed(v);
+    command("setPlaybackRate", [v]);
+  };
+
   const toggleMute = () => {
     command(muted ? "unMute" : "mute");
     setMuted(!muted);
@@ -175,6 +184,9 @@ export default function YouTubePlayer({ youtubeId, watermark, title, labels = {}
               <>
                 <input type="range" min="0" max={Math.max(1, Math.floor(time.total))} value={Math.floor(time.now)} onChange={seek} aria-label={labels.seek || "Seek"} />
                 <span className="num">{clock(time.now)} / {clock(time.total)}</span>
+                <select value={speed} onChange={changeSpeed} aria-label={labels.speed || "Speed"}>
+                  {SPEEDS.map((v) => <option key={v} value={v}>{v}×</option>)}
+                </select>
               </>
             )}
           </div>

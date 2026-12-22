@@ -1,9 +1,10 @@
 rules_version = '2';
 
 // EGY STEM - least-privilege Firestore rules.
-// Roles live ONLY in Firebase Auth custom claims (token.role), set by Cloud Functions / scripts.
-// Anything that grants access (enrollments, devices, keys, grades visibility, points, achievements)
-// is written by the Admin SDK on the server, or by staff under the checks below.
+// These rules ARE the server-side access control: the platform needs no paid server (Firebase Spark plan).
+// Roles live in roles/{uid}, which only admins can write. The very first admin comes from a custom
+// claim (token.role) set by scripts/make-admin.mjs. A roles/{uid} doc always wins over the claim.
+// Anything that grants access (enrollments, consent, grades) can be written only by staff, below.
 // Tests: tests/rules/*.test.js (run with `npm run test:rules`).
 
 service cloud.firestore {
@@ -12,12 +13,17 @@ service cloud.firestore {
     // ---------- helpers ----------
     function signedIn() { return request.auth != null; }
     function me() { return request.auth.uid; }
-    function claimRole() { return signedIn() ? request.auth.token.get('role', 'student') : ''; }
-    function isAdmin() { return claimRole() == 'admin'; }
-    function isInstructor() { return claimRole() == 'instructor'; }
-    function isStaff() { return isAdmin() || isInstructor(); }
-
     function docPath(coll, id) { return /databases/$(database)/documents/$(coll)/$(id); }
+    function hasRoleDoc() { return exists(docPath('roles', me())); }
+    function roleDoc() { return get(docPath('roles', me())).data; }
+    function myRole() {
+      return !signedIn() ? ''
+        : hasRoleDoc() ? (roleDoc().disabled == true ? 'disabled' : roleDoc().role)
+        : request.auth.token.get('role', 'student');
+    }
+    function isAdmin() { return myRole() == 'admin'; }
+    function isInstructor() { return myRole() == 'instructor'; }
+    function isStaff() { return myRole() in ['admin', 'instructor']; }
     function course(courseId) { return get(docPath('courses', courseId)).data; }
 
     // Admins teach everything; instructors only courses listing them in instructorIds.
@@ -34,12 +40,30 @@ service cloud.firestore {
         && get(p).data.active == true
         && (get(p).data.get('expiresAt', null) == null || get(p).data.expiresAt > request.time);
     }
-    function enrolled(courseId) { return signedIn() && courseId is string && enrollmentActive(me(), courseId); }
+    // An account an admin has switched off loses its courses even while its enrollment is active.
+    function enrolled(courseId) {
+      return signedIn() && courseId is string && enrollmentActive(me(), courseId) && myRole() != 'disabled';
+    }
 
     function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
     function str(v, min, max) { return v is string && v.size() >= min && v.size() <= max; }
     function optStr(data, key, max) { return !(key in data) || data[key] == null || str(data[key], 0, max); }
     function httpsUrl(v) { return str(v, 9, 500) && v.matches('^https://[^\\s]+$'); }
+
+    // ---------- roles (admin-only) ----------
+    // An admin can't change their own record, so nobody can lock the last admin out by mistake.
+    match /roles/{userId} {
+      allow read: if signedIn() && (me() == userId || isAdmin());
+      allow create, update: if isAdmin()
+        && userId != me()
+        && exists(docPath('users', userId))
+        && request.resource.data.keys().hasOnly(['role', 'disabled', 'updatedAt', 'updatedBy'])
+        && request.resource.data.role in ['student', 'instructor', 'admin']
+        && request.resource.data.disabled is bool
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.updatedBy == me();
+      allow delete: if false;
+    }
 
     // ---------- users ----------
     // Students may only touch harmless profile fields. role/grades/points/achievements are
@@ -63,7 +87,7 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Parental consent (students under 18). Student/parent submits; only an admin verifies (via function).
+    // Parental consent (students under 18). Student/parent submits; only an admin verifies.
     match /consents/{userId} {
       allow read: if signedIn() && (me() == userId || isAdmin());
       allow create: if signedIn() && me() == userId
@@ -75,7 +99,12 @@ service cloud.firestore {
         && request.resource.data.agreed == true
         && request.resource.data.status == 'pending'
         && request.resource.data.createdAt == request.time;
-      allow update, delete: if false;
+      allow update: if isAdmin()
+        && changed().hasOnly(['status', 'reviewedBy', 'reviewedAt'])
+        && request.resource.data.status in ['verified', 'rejected']
+        && request.resource.data.reviewedBy == me()
+        && request.resource.data.reviewedAt == request.time;
+      allow delete: if false;
     }
 
     // ---------- catalog ----------
@@ -85,8 +114,9 @@ service cloud.firestore {
         || (isInstructor() && me() in resource.data.get('instructorIds', []));
       allow create, delete: if isAdmin();
       // Instructors may edit descriptive fields of courses they teach, never instructorIds/published/price.
+      // stats = the student and at-risk counts their dashboard works out.
       allow update: if isAdmin()
-        || (teaches(courseId) && changed().hasOnly(['title', 'description', 'outcomes', 'coverUrl', 'updatedAt']));
+        || (teaches(courseId) && changed().hasOnly(['title', 'description', 'outcomes', 'coverUrl', 'updatedAt', 'stats']));
     }
 
     match /sessions/{sessionId} {
@@ -178,18 +208,47 @@ service cloud.firestore {
     match /videoKeys/{id}   { allow read, write: if false; }
     match /courseKeys/{id}  { allow read, write: if false; }
     match /devices/{id}     { allow read, write: if false; }
-    match /licenses/{id}    { allow read: if isAdmin(); allow write: if false; }
-    match /rateLimits/{id}  { allow read, write: if false; }
-    match /aiUsage/{id}     { allow read: if isAdmin(); allow write: if false; }
-    match /auditLog/{id}    { allow read: if isAdmin(); allow write: if false; }
 
-    // ---------- enrollments (server-controlled) ----------
-    match /enrollments/{enrollmentId} {
-      allow read: if signedIn() && (resource.data.uid == me() || teaches(resource.data.courseId));
-      allow write: if false; // only the setEnrollment Cloud Function (Admin SDK) writes here
+    // Who did what: admins add entries, nobody can edit or remove one.
+    match /auditLog/{id} {
+      allow read: if isAdmin();
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly(['actorUid', 'action', 'details', 'at'])
+        && request.resource.data.actorUid == me()
+        && str(request.resource.data.action, 1, 40)
+        && request.resource.data.details is map
+        && request.resource.data.at == request.time;
+      allow update, delete: if false;
     }
 
-    // A student may *ask* to join; this grants nothing. Admin activates via setEnrollment.
+    // ---------- enrollments (admin-only) ----------
+    // The only thing that opens a course. Students and instructors can never write one.
+    function validEnrollment(id, d) {
+      return d.keys().hasOnly(['uid', 'courseId', 'active', 'expiresAt', 'note', 'createdAt', 'updatedAt', 'updatedBy'])
+        && d.uid is string && d.courseId is string
+        && id == d.uid + '_' + d.courseId
+        && d.active is bool
+        && (d.expiresAt == null || d.expiresAt is timestamp)
+        && optStr(d, 'note', 200)
+        && d.updatedAt == request.time
+        && d.updatedBy == me();
+    }
+    match /enrollments/{enrollmentId} {
+      // Admins may look up an enrollment that doesn't exist yet (resource == null) before creating it.
+      allow get: if isAdmin();
+      allow read: if signedIn() && (resource.data.uid == me() || teaches(resource.data.courseId));
+      allow create: if isAdmin()
+        && validEnrollment(enrollmentId, request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && exists(docPath('users', request.resource.data.uid))
+        && exists(docPath('courses', request.resource.data.courseId));
+      allow update: if isAdmin()
+        && validEnrollment(enrollmentId, request.resource.data)
+        && !changed().hasAny(['createdAt']);
+      allow delete: if false;
+    }
+
+    // A student may *ask* to join; this grants nothing. An admin activates it by writing the enrollment.
     match /enrollmentRequests/{requestId} {
       allow read: if signedIn() && (resource.data.uid == me() || isAdmin());
       allow create: if signedIn()
@@ -245,7 +304,11 @@ service cloud.firestore {
         && request.resource.data.late == (request.time > task(request.resource.data.taskId).dueAt)
         && validSubmissionContent(request.resource.data);
 
-      // Resubmission is allowed until the grade is published (status becomes 'graded' server-side).
+      // Resubmission is allowed until the grade is published: saving a published grade also sets
+      // status 'graded', and that status is the only thing staff can change on a student's work.
+      allow update: if teaches(resource.data.courseId)
+        && changed().hasOnly(['status'])
+        && request.resource.data.status in ['submitted', 'graded'];
       allow update: if signedIn()
         && resource.data.uid == me()
         && resource.data.status == 'submitted'
@@ -319,31 +382,47 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // ---------- follow-up aggregates (server-written) ----------
-    match /courseStudentStats/{id} {
-      // `resource == null`: a student's live listener may start before the server creates the doc.
-      allow get: if signedIn() && (resource == null || resource.data.uid == me() || teaches(resource.data.courseId));
-      allow list: if signedIn() && (resource.data.uid == me() || teaches(resource.data.courseId));
-      allow write: if false;
+    // ---------- activity & points ----------
+    // Nothing here grants access. A student's points and badges are worked out from their own records
+    // (submissions, published grades, progress), so there is no points field anyone could edit.
+
+    // activity/{uid}: the days a student learned, for streaks. Only today (Cairo, UTC+2 or +3) can be added.
+    function pad(n) { return n < 10 ? '0' + string(n) : string(n); }
+    function dayOf(t) { return string(t.year()) + '-' + pad(t.month()) + '-' + pad(t.day()); }
+    function isToday(d) {
+      return d == dayOf(request.time + duration.value(2, 'h')) || d == dayOf(request.time + duration.value(3, 'h'));
     }
-    match /userStats/{userId} {
+    match /activity/{userId} {
       allow read: if signedIn() && (me() == userId || isStaff());
-      allow write: if false;
+      allow create: if signedIn() && me() == userId
+        && request.resource.data.keys().hasOnly(['days', 'lastAt'])
+        && request.resource.data.days is list && request.resource.data.days.size() == 1
+        && isToday(request.resource.data.days[0])
+        && request.resource.data.lastAt == request.time;
+      allow update: if signedIn() && me() == userId
+        && request.resource.data.keys().hasOnly(['days', 'lastAt'])
+        && request.resource.data.lastAt == request.time
+        && (request.resource.data.days == resource.data.days
+            || (resource.data.days.size() < 400
+                && isToday(request.resource.data.days[request.resource.data.days.size() - 1])
+                && !(request.resource.data.days[request.resource.data.days.size() - 1] in resource.data.days)
+                && request.resource.data.days == resource.data.days.concat([request.resource.data.days[request.resource.data.days.size() - 1]])));
+      allow delete: if false;
     }
 
-    // ---------- achievements ----------
-    match /achievements/{achievementId} {
-      allow read: if true;
-      allow write: if isAdmin();
-    }
-    match /userAchievements/{id} {
-      allow read: if signedIn() && (resource.data.uid == me() || isStaff());
-      allow write: if false;
-    }
-    // Opt-in only: a doc exists here only while users/{uid}.leaderboardOptIn == true (server-maintained).
-    match /leaderboard/{userId} {
-      allow read: if signedIn();
-      allow write: if false;
+    // Opt-in only, one board per course: leaderboard/{courseId}_{uid}. Course staff write the points
+    // (from the dashboard), only for students who opted in. A student can only take themselves off.
+    match /leaderboard/{entryId} {
+      allow read: if signedIn()
+        && (resource.data.uid == me() || enrolled(resource.data.courseId) || teaches(resource.data.courseId));
+      allow create, update: if teaches(request.resource.data.courseId)
+        && request.resource.data.keys().hasOnly(['uid', 'courseId', 'nickname', 'points', 'updatedAt'])
+        && entryId == request.resource.data.courseId + '_' + request.resource.data.uid
+        && str(request.resource.data.nickname, 1, 24)
+        && request.resource.data.points is int && request.resource.data.points >= 0
+        && request.resource.data.updatedAt == request.time
+        && get(docPath('users', request.resource.data.uid)).data.leaderboardOptIn == true;
+      allow delete: if signedIn() && (resource.data.uid == me() || teaches(resource.data.courseId));
     }
 
     // ---------- communication ----------
@@ -377,20 +456,37 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Nudges, grade notices, badges (server-written).
+    // Notices to one student: "you're in" and "your grade is ready", written by the staff member who did it.
     match /notifications/{notificationId} {
       allow read: if signedIn() && resource.data.uid == me();
       allow update: if signedIn() && resource.data.uid == me()
         && changed().hasOnly(['readAt']) && request.resource.data.readAt == request.time;
-      allow create, delete: if false;
+      allow create: if teaches(request.resource.data.courseId)
+        && request.resource.data.keys().hasOnly(['uid', 'type', 'courseId', 'taskId', 'title', 'createdAt', 'readAt'])
+        && request.resource.data.uid is string
+        && request.resource.data.type in ['enrolled', 'grade']
+        && request.resource.data.title is map
+        && str(request.resource.data.title.en, 1, 300) && str(request.resource.data.title.ar, 1, 300)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.readAt == null
+        && existsAfter(docPath('enrollments', request.resource.data.uid + '_' + request.resource.data.courseId));
+      allow delete: if false;
     }
 
     // ---------- AI ----------
-    // Suggestions are created by the server and NEVER become grades on their own.
+    // Suggestions are requested by course staff and NEVER become grades on their own.
     // Course staff review them; approving means staff write a grade themselves (rules above).
     match /aiSuggestions/{suggestionId} {
       allow read: if teaches(resource.data.courseId);
-      allow create, delete: if false;
+      allow create: if teaches(request.resource.data.courseId)
+        && request.resource.data.keys().hasOnly(['submissionId', 'taskId', 'uid', 'courseId', 'score', 'maxScore', 'feedback', 'provider', 'status', 'createdAt'])
+        && request.resource.data.status == 'pending'
+        && request.resource.data.submissionId == request.resource.data.taskId + '_' + request.resource.data.uid
+        && (request.resource.data.score == null || request.resource.data.score is number)
+        && str(request.resource.data.feedback, 0, 3000)
+        && str(request.resource.data.provider, 1, 40)
+        && request.resource.data.createdAt == request.time;
+      allow delete: if false;
       allow update: if teaches(resource.data.courseId)
         && resource.data.status == 'pending'
         && changed().hasOnly(['status', 'reviewedBy', 'reviewedAt'])
@@ -398,9 +494,28 @@ service cloud.firestore {
         && request.resource.data.reviewedBy == me()
         && request.resource.data.reviewedAt == request.time;
     }
+    // Every question and answer is logged for the instructor, under the student's own name. Nobody can
+    // edit a log; admins may delete old ones (privacy).
+    function under18Cleared() {
+      return get(docPath('users', me())).data.ageGroup == '18+'
+        || (exists(docPath('consents', me())) && get(docPath('consents', me())).data.status == 'verified');
+    }
     match /aiLogs/{logId} {
       allow read: if signedIn() && (resource.data.uid == me() || teaches(resource.data.courseId));
-      allow write: if false;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'courseId', 'question', 'answer', 'locale', 'grounded', 'flagged', 'sources', 'provider', 'createdAt'])
+        && request.resource.data.uid == me()
+        && enrolled(request.resource.data.courseId)
+        && under18Cleared()
+        && str(request.resource.data.question, 1, 700)
+        && str(request.resource.data.answer, 1, 6000)
+        && request.resource.data.locale in ['ar', 'en']
+        && request.resource.data.grounded is bool && request.resource.data.flagged is bool
+        && request.resource.data.sources is list && request.resource.data.sources.size() <= 5
+        && str(request.resource.data.provider, 1, 40)
+        && request.resource.data.createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin();
     }
     match /aiFlags/{flagId} {
       allow read: if teaches(resource.data.courseId);
@@ -409,7 +524,16 @@ service cloud.firestore {
         && request.resource.data.status == 'resolved'
         && request.resource.data.resolvedBy == me()
         && request.resource.data.resolvedAt == request.time;
-      allow create, delete: if false;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'courseId', 'question', 'reason', 'urgent', 'status', 'createdAt'])
+        && request.resource.data.uid == me()
+        && enrolled(request.resource.data.courseId)
+        && str(request.resource.data.question, 1, 700)
+        && str(request.resource.data.reason, 1, 80)
+        && request.resource.data.urgent is bool
+        && request.resource.data.status == 'open'
+        && request.resource.data.createdAt == request.time;
+      allow delete: if false;
     }
 
     // Public, non-secret app config (e.g. feature flags). Admin-editable.

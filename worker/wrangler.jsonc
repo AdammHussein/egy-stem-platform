@@ -1,0 +1,17 @@
+{
+  // The free AI assistant (Cloudflare Workers Free plan: no monthly fee, it stops at the free limit).
+  // Deploy: npm --prefix worker run deploy
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "egy-stem-assistant",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "ai": { "binding": "AI" },
+  "durable_objects": { "bindings": [{ "name": "COUNTERS", "class_name": "Limits" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Limits"] }],
+  "vars": {
+    "AI_MODEL": "@cf/google/gemma-4-26b-a4b-it",
+    "FIREBASE_PROJECT_ID": "egy-stem",
+    "ALLOWED_ORIGINS": "https://adammhussein.github.io,https://egy-stem.web.app,http://localhost:5173"
+  }
+}

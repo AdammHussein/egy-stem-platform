@@ -111,7 +111,7 @@
 .progress > span { display: block; height: 100%; background: var(--teal); border-radius: inherit; transition: width 0.4s var(--ease); }
 
 /* ---------- tabs ---------- */
-.tabs { display: flex; gap: 4px; overflow-x: auto; border-block-end: 1px solid var(--border); margin-block-end: 24px; scrollbar-width: thin; }
+.tabs { display: flex; gap: 4px; overflow-x: auto; overflow-y: hidden; border-block-end: 1px solid var(--border); margin-block-end: 24px; scrollbar-width: thin; }
 .tabs button, .tabs a {
   flex: none; display: inline-flex; align-items: center; gap: 8px;
   padding: 12px 14px; background: none; border: 0; border-block-end: 2px solid transparent;
@@ -134,7 +134,8 @@ table.table { width: 100%; border-collapse: collapse; font-size: 0.9375rem; }
 /* ---------- navbar ---------- */
 .navbar { position: sticky; top: 0; z-index: 50; height: var(--nav-h); background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: saturate(1.4) blur(10px); border-block-end: 1px solid var(--border); }
 .nav-inner { height: 100%; display: flex; align-items: center; gap: 16px; }
-.logo img { height: 40px; width: auto; }
+.logo { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; color: var(--text); white-space: nowrap; }
+.logo img { height: 48px; width: 48px; }
 .nav-links { display: flex; align-items: center; gap: 4px; list-style: none; margin-inline-start: 12px; }
 .nav-links a { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: var(--radius-sm); font-weight: 500; color: var(--text-2); }
 .nav-links a:hover { color: var(--text); background: var(--surface-2); }
@@ -177,7 +178,7 @@ table.table { width: 100%; border-collapse: collapse; font-size: 0.9375rem; }
 .home-hero .btn.secondary:hover { border-color: #fff; color: #fff; background: rgba(255,255,255,0.08); }
 .home-hero .btn.primary { background: #4cb3f5; color: #06121f; }
 .home-hero .btn.primary:hover { background: #7cc8f8; }
-.hero-logo { height: 64px; width: auto; background: #fff; border-radius: 10px; padding: 6px 12px; }
+.hero-logo { height: 144px; width: 144px; }
 .home-section { padding-block: 64px; }
 .home-section h2 { font-size: clamp(1.5rem, 3vw, 2rem); margin-block-end: 24px; }
 .tracks { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }

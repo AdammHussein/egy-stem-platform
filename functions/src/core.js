@@ -7,7 +7,6 @@ const { FieldValue, Timestamp } = require("firebase-admin/firestore");
 
 const REGION = "us-central1";
 const MAX_DEVICES = 2;
-const ROLES = ["student", "instructor", "admin"];
 
 // Origins allowed to call the HTTP endpoints from a browser. The project's own Firebase Hosting
 // addresses are derived from the project id, so moving to another Firebase project needs no edit here.
@@ -81,12 +80,19 @@ async function registerDevice(uid, deviceId, kind = "web") {
   });
 }
 
+/** Same order as firestore.rules: roles/{uid} (admin-written) wins over the token's claim. */
+async function roleOf(uid, claim) {
+  const r = await db.doc(`roles/${uid}`).get();
+  if (!r.exists) return claim || "student";
+  return r.data().disabled ? "disabled" : r.data().role;
+}
+
 async function verifyBearer(req) {
   const m = (req.get("Authorization") || "").match(/^Bearer (.+)$/);
   if (!m) return null;
   try {
     const decoded = await admin.auth().verifyIdToken(m[1]);
-    return { ...decoded, role: decoded.role || "student" };
+    return { ...decoded, role: await roleOf(decoded.uid, decoded.role) };
   } catch {
     return null;
   }
@@ -103,7 +109,6 @@ module.exports = {
   Timestamp,
   REGION,
   MAX_DEVICES,
-  ROLES,
   ALLOWED_ORIGINS,
   ID_RE,
   DEVICE_RE,
@@ -112,6 +117,7 @@ module.exports = {
   hasActiveEnrollment,
   teachesCourse,
   registerDevice,
+  roleOf,
   verifyBearer,
   audit,
 };

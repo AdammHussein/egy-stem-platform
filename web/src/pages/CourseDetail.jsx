@@ -12,6 +12,7 @@ import Assistant from "../components/Assistant";
 import { CourseCover } from "./Courses";
 import { liveState, recordingReady } from "../lib/live";
 import { useNow } from "../lib/useNow";
+import { openInPlayer } from "../lib/desktop";
 
 function CourseDetail() {
   const { courseId } = useParams();
@@ -40,6 +41,10 @@ function CourseDetail() {
   const withVideo = sess.filter((s) => s.videoId).length;
   const subByTask = Object.fromEntries((subs.data || []).map((s) => [s.taskId, s]));
   const gradeByTask = Object.fromEntries((grades.data || []).map((g) => [g.taskId, g]));
+  // Opens the installed player at once; the watch page behind it offers the download if it isn't installed.
+  const openPlayer = (s) => {
+    if (s.appOnly !== false) openInPlayer(s.id);
+  };
   const nextSession = sess.find((s) => recordingReady(s, now) && !progByVideo[s.videoId]?.completed);
 
   return (
@@ -65,7 +70,7 @@ function CourseDetail() {
             )}
             {canSee && nextSession && (
               <div>
-                <Link className="btn primary" to={`/watch/${nextSession.id}`}>
+                <Link className="btn primary" to={`/watch/${nextSession.id}`} onClick={() => openPlayer(nextSession)}>
                   <Play aria-hidden="true" />
                   {watched > 0 ? t("course.continue") : t("course.watch")}: {nextSession.title}
                 </Link>
@@ -105,7 +110,7 @@ function CourseDetail() {
                             {t("live.join")}
                           </Link>
                         ) : canSee && recordingReady(s, now) ? (
-                          <Link className="btn secondary sm" to={`/watch/${s.id}`} aria-label={`${t("course.watch")}: ${s.title}`}>
+                          <Link className="btn secondary sm" to={`/watch/${s.id}`} onClick={() => openPlayer(s)} aria-label={`${t("course.watch")}: ${s.title}`}>
                             <Play aria-hidden="true" />
                             {t("course.watch")}
                           </Link>

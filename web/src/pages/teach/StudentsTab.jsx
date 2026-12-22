@@ -1,13 +1,11 @@
-import { Fragment, useState } from "react";
-import { addDoc, collection, query, serverTimestamp, where } from "firebase/firestore";
+import { Fragment, useCallback, useEffect, useState } from "react";
+import { addDoc, collection, serverTimestamp } from "firebase/firestore";
 import { AlertTriangle, MessageSquare, RefreshCw, Users } from "lucide-react";
 import { auth, db } from "../../firebase/config";
-import { refreshCourseStats, errorMessage } from "../../firebase/api";
+import { errorMessage } from "../../firebase/api";
 import { useI18n } from "../../i18n/I18nProvider";
-import { useLive } from "../../lib/useFirestore";
-import { toMillis } from "../../lib/data";
+import { loadFollowUp } from "../../lib/followup";
 import { Button, Empty, Notice, Pill, Progress, Skeleton, useToast } from "../../components/ui";
-import { useStudents } from "./useStudents";
 
 function MessageRow({ uid, courseId, onDone }) {
   const { t } = useI18n();
@@ -42,30 +40,31 @@ function MessageRow({ uid, courseId, onDone }) {
 export default function StudentsTab({ courseId }) {
   const { t } = useI18n();
   const toast = useToast();
-  const { students, loading } = useStudents(courseId);
-  const stats = useLive(query(collection(db, "courseStudentStats"), where("courseId", "==", courseId)), `t-css-${courseId}`);
+  const [students, setStudents] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
   const [openMsg, setOpenMsg] = useState(null);
 
-  const refresh = async () => {
+  const refresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      await refreshCourseStats({ courseId });
+      setStudents(await loadFollowUp(courseId));
     } catch (err) {
+      setStudents((s) => s || []);
       toast(errorMessage(err, t));
     } finally {
       setRefreshing(false);
     }
-  };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [courseId]);
+  useEffect(() => void refresh(), [refresh]);
 
-  if (loading) return <Skeleton h={240} />;
-  const byUid = Object.fromEntries((stats.data || []).map((s) => [s.uid, s]));
+  if (!students) return <Skeleton h={240} />;
   const rows = students
-    .map((s) => ({ ...s, st: byUid[s.uid] || {} }))
+    .map((st) => ({ uid: st.uid, name: st.name, st }))
     .sort((a, b) => (b.st.atRisk ? 1 : 0) - (a.st.atRisk ? 1 : 0) || a.name.localeCompare(b.name));
 
   const lastActive = (st) => {
-    const ms = toMillis(st.lastActiveAt);
+    const ms = st.lastActiveAt;
     if (!ms) return t("teach.never");
     const d = Math.floor((Date.now() - ms) / 86400000);
     return d < 1 ? t("teach.today") : t("teach.daysAgo", { n: d });
@@ -98,6 +97,7 @@ export default function StudentsTab({ courseId }) {
                 <th scope="col" className="num">{t("teach.pending")}</th>
                 <th scope="col" className="num">{t("teach.late")}</th>
                 <th scope="col" className="num">{t("teach.score")}</th>
+                <th scope="col" className="num">{t("dash.points")}</th>
                 <th scope="col"><span className="sr-only">{t("teach.message")}</span></th>
               </tr>
             </thead>
@@ -128,6 +128,7 @@ export default function StudentsTab({ courseId }) {
                     <td className="num">{st.pendingTaskIds?.length ?? "–"}</td>
                     <td className="num">{st.lateTaskIds?.length ? <Pill tone="warn" icon={false}>{st.lateTaskIds.length}</Pill> : st.lateTaskIds ? 0 : "–"}</td>
                     <td className="num">{st.scorePct != null ? `${st.scorePct}%` : "–"}</td>
+                    <td className="num">{st.points}</td>
                     <td>
                       <button type="button" className="icon-btn" aria-label={`${t("teach.message")}: ${name}`} aria-expanded={openMsg === uid} onClick={() => setOpenMsg(openMsg === uid ? null : uid)}>
                         <MessageSquare aria-hidden="true" />
@@ -136,7 +137,7 @@ export default function StudentsTab({ courseId }) {
                   </tr>
                   {openMsg === uid && (
                     <tr>
-                      <td colSpan={7}><MessageRow uid={uid} courseId={courseId} onDone={() => setOpenMsg(null)} /></td>
+                      <td colSpan={8}><MessageRow uid={uid} courseId={courseId} onDone={() => setOpenMsg(null)} /></td>
                     </tr>
                   )}
                 </Fragment>

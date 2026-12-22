@@ -12,7 +12,9 @@ function SuggestionCard({ s, task, name }) {
   const { t } = useI18n();
   const toast = useToast();
   const [score, setScore] = useState(s.score ?? "");
-  const [feedback, setFeedback] = useState(s.feedback || "");
+  // The keyword check's text is a note for the instructor, so it never becomes the student's feedback.
+  const isNote = s.provider === "keywords";
+  const [feedback, setFeedback] = useState(isNote ? "" : s.feedback || "");
   const [busy, setBusy] = useState(null);
 
   const approve = async (publish) => {
@@ -20,7 +22,7 @@ function SuggestionCard({ s, task, name }) {
     if (score === "" || !(n >= 0 && n <= s.maxScore)) return toast(`0 – ${s.maxScore}`);
     setBusy(publish ? "pub" : "ok");
     try {
-      await saveGrade({ task: task || { id: s.taskId, courseId: s.courseId, title: s.taskId, maxScore: s.maxScore }, uid: s.uid, score: n, feedback, published: publish, suggestion: s });
+      await saveGrade({ task: task || { id: s.taskId, courseId: s.courseId, title: s.taskId, maxScore: s.maxScore }, uid: s.uid, score: n, feedback, published: publish, suggestion: s, hasSubmission: true, notify: true });
       toast(t("admin.done"));
     } catch {
       toast(t("err.generic"));
@@ -43,6 +45,7 @@ function SuggestionCard({ s, task, name }) {
         <strong>{name} · {task?.title || s.taskId}</strong>
         <Pill tone="info" icon={false}><Sparkles aria-hidden="true" />{s.provider}</Pill>
       </div>
+      {isNote && <p dir="auto" className="small muted">{s.feedback}</p>}
       <div className="form-grid" style={{ gridTemplateColumns: "140px 1fr" }}>
         <Field label={`${t("teach.score_")} / ${s.maxScore}`}>
           <input className="input num" type="number" min="0" max={s.maxScore} step="0.5" value={score} onChange={(e) => setScore(e.target.value)} />

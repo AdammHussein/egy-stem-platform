@@ -1,0 +1,17 @@
+{
+  "name": "egy-stem-assistant",
+  "private": true,
+  "type": "module",
+  "description": "Free AI assistant: Cloudflare Worker + Workers AI.",
+  "scripts": {
+    "login": "wrangler login",
+    "check": "wrangler deploy --dry-run --outdir dist",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  },
+  "dependencies": {
+    "egy-stem-platform": "file:.."
+  }
+}

@@ -13,7 +13,7 @@ const { onRequest, onCall, HttpsError } = require("firebase-functions/v2/https")
 const { logger } = require("firebase-functions");
 const {
   db, FieldValue, Timestamp, REGION, ALLOWED_ORIGINS, ID_RE, DEVICE_RE,
-  hasActiveEnrollment, teachesCourse, registerDevice, verifyBearer, audit,
+  hasActiveEnrollment, teachesCourse, registerDevice, roleOf, verifyBearer, audit,
 } = require("./core");
 const { LICENSE_SIGNING_KEY, licenseSecrets, readSecret } = require("./secrets");
 
@@ -41,6 +41,7 @@ async function authorizeKeyRequest({ req, decoded, courseId, deviceId, kind }) {
   if (decoded === undefined) decoded = await verifyBearer(req);
   if (!decoded) return { status: 401, message: "login required" };
 
+  if (decoded.role === "disabled") return { status: 403, message: "account disabled" };
   if (await teachesCourse(decoded, courseId)) return { ok: true, decoded, staff: true };
 
   if (!(await hasActiveEnrollment(decoded.uid, courseId))) {
@@ -128,15 +129,15 @@ exports.playerKey = onRequest(
   }
 );
 
-function requireAdmin(request) {
+async function requireAdmin(request) {
   if (!request.auth) throw new HttpsError("unauthenticated", "login required");
-  if (request.auth.token.role !== "admin") throw new HttpsError("permission-denied", "admin only");
+  if ((await roleOf(request.auth.uid, request.auth.token.role)) !== "admin") throw new HttpsError("permission-denied", "admin only");
   return request.auth.uid;
 }
 
 /** Admin: remove one device (or all) so the student can register a new one. */
 exports.resetDevices = onCall({ region: REGION }, async (request) => {
-  const actor = requireAdmin(request);
+  const actor = await requireAdmin(request);
   const { uid, deviceId } = request.data || {};
   if (typeof uid !== "string" || !uid) throw new HttpsError("invalid-argument", "uid required");
   const ref = db.doc(`devices/${uid}`);
@@ -151,7 +152,7 @@ exports.resetDevices = onCall({ region: REGION }, async (request) => {
 
 /** Admin: list a student's registered devices (devices/ is not client-readable). */
 exports.listDevices = onCall({ region: REGION }, async (request) => {
-  requireAdmin(request);
+  await requireAdmin(request);
   const uid = String(request.data?.uid || "");
   const snap = await db.doc(`devices/${uid}`).get();
   const list = snap.exists ? snap.data().list || {} : {};
@@ -176,7 +177,7 @@ function signLicense(payload, privateKeyPem) {
 exports.signLicense = signLicense;
 
 exports.issueLicense = onCall({ region: REGION, secrets: licenseSecrets() }, async (request) => {
-  const actor = requireAdmin(request);
+  const actor = await requireAdmin(request);
   const { uid, courseId, deviceId, days } = request.data || {};
   if (typeof uid !== "string" || !uid) throw new HttpsError("invalid-argument", "uid required");
   if (!ID_RE.test(String(courseId || ""))) throw new HttpsError("invalid-argument", "bad course id");

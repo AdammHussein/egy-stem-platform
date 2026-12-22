@@ -22,7 +22,7 @@ function Home() {
       <section className="home-hero">
         <FloatingIcons />
         <div className="container">
-          <img className="hero-logo" src={LOGO_URL} alt="" width="256" height="64" />
+          <img className="hero-logo" src={LOGO_URL} alt="" width="144" height="144" />
           <h1>{t("home.title")}</h1>
           <p className="lead">{t("home.lead")}</p>
           <div className="row">

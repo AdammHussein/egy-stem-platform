@@ -43,16 +43,6 @@ async function callable(name, data, token) {
   return r.json();
 }
 
-async function waitFor(fn, ms = 15000) {
-  const end = Date.now() + ms;
-  while (Date.now() < end) {
-    const v = await fn();
-    if (v) return v;
-    await new Promise((r) => setTimeout(r, 300));
-  }
-  return null;
-}
-
 const enroll = (uid, courseId, extra = {}) =>
   db.doc(`enrollments/${uid}_${courseId}`).set({ uid, courseId, active: true, expiresAt: null, createdAt: Timestamp.now(), ...extra });
 
@@ -67,11 +57,6 @@ before(async () => {
   await db.doc("videos/v1").set({ courseId: "arduino", title: "S1", r2Path: "arduino-s1" });
   await db.doc("videoKeys/v1").set({ keyHex: "00112233445566778899aabbccddeeff" });
   await db.doc("courseKeys/arduino").set({ keyHex: "ab".repeat(32) });
-  await db.doc("courseMaterials/m1").set({
-    courseId: "arduino",
-    title: "Session 1: Blink",
-    text: "An LED always needs a resistor in series, usually 220 ohm, so the current is limited.\n\nUse pinMode(13, OUTPUT) then digitalWrite(13, HIGH) to turn the LED on.",
-  });
   await Promise.all([
     enroll(users.alice.uid, "arduino"),
     enroll(users.carol.uid, "arduino"),
@@ -149,94 +134,11 @@ describe("device limit (2 per student)", () => {
   });
 });
 
-describe("server-controlled enrollment and roles", () => {
-  test("students cannot call setEnrollment or setRole", async () => {
-    const e = await callable("setEnrollment", { uid: users.bob.uid, courseId: "arduino", active: true }, users.bob.token);
-    assert.equal(e.error?.status, "PERMISSION_DENIED");
-    const r = await callable("setRole", { uid: users.bob.uid, role: "admin" }, users.bob.token);
-    assert.equal(r.error?.status, "PERMISSION_DENIED");
-    const tr = await callable("setEnrollment", { uid: users.bob.uid, courseId: "arduino", active: true }, users.teacher.token);
-    assert.equal(tr.error?.status, "PERMISSION_DENIED");
-  });
-  test("admin activates bob, then bob can get the key", async () => {
-    await db.doc(`enrollmentRequests/${users.bob.uid}_arduino`).set({ uid: users.bob.uid, courseId: "arduino" });
-    const r = await callable("setEnrollment", { uid: users.bob.uid, courseId: "arduino", active: true }, users.boss.token);
-    assert.equal(r.result?.ok, true);
-    assert.equal((await db.doc(`enrollmentRequests/${users.bob.uid}_arduino`).get()).exists, false);
+describe("roles and enrollments from the database", () => {
+  test("a freshly enrolled student gets the key; a switched-off one doesn't", async () => {
+    await enroll(users.bob.uid, "arduino");
     assert.equal((await getKey("v1", { token: users.bob.token, device: "bob-device-0001" })).status, 200);
-  });
-});
-
-describe("AI grading suggestion -> approval queue only", () => {
-  test("a submission creates a pending suggestion and never a grade", async () => {
-    await db.doc("tasks/ai1").set({
-      courseId: "arduino", title: "Blink", description: "Make the LED blink", rubric: "resistor pinMode digitalWrite delay",
-      dueAt: Timestamp.fromMillis(Date.now() + 86400000), maxScore: 10, links: [], aiSuggest: true,
-    });
-    await db.doc(`submissions/ai1_${users.alice.uid}`).set({
-      uid: users.alice.uid, taskId: "ai1", courseId: "arduino", text: "I used a resistor and digitalWrite with delay",
-      status: "submitted", late: false, submittedAt: Timestamp.now(),
-    });
-    const sugg = await waitFor(async () => {
-      const q = await db.collection("aiSuggestions").where("submissionId", "==", `ai1_${users.alice.uid}`).get();
-      return q.empty ? null : q.docs[0].data();
-    });
-    assert.ok(sugg, "suggestion was created");
-    assert.equal(sugg.status, "pending");
-    assert.ok(sugg.score >= 0 && sugg.score <= 10);
-    await new Promise((r) => setTimeout(r, 1500));
-    assert.equal((await db.doc(`grades/ai1_${users.alice.uid}`).get()).exists, false, "no grade may exist before approval");
-    assert.equal((await db.doc(`submissions/ai1_${users.alice.uid}`).get()).data().status, "submitted");
-  });
-  test("first submission awards a badge and points (server-side)", async () => {
-    const ua = await waitFor(async () => {
-      const d = await db.doc(`userAchievements/${users.alice.uid}_first_submission`).get();
-      return d.exists ? d.data() : null;
-    });
-    assert.ok(ua);
-    assert.ok((await db.doc(`userStats/${users.alice.uid}`).get()).data().points >= 10);
-  });
-});
-
-describe("askAssistant", () => {
-  test("non-enrolled -> permission denied; unauthenticated -> unauthenticated", async () => {
-    const x = await callable("askAssistant", { courseId: "arduino", question: "LED?" }, users.erin.token);
-    assert.equal(x.error?.status, "PERMISSION_DENIED");
-    const y = await callable("askAssistant", { courseId: "arduino", question: "LED?" });
-    assert.equal(y.error?.status, "UNAUTHENTICATED");
-  });
-  test("under-18 without verified parental consent is blocked", async () => {
-    const r = await callable("askAssistant", { courseId: "arduino", question: "why does the LED need a resistor?" }, users.kid.token);
-    assert.equal(r.error?.message, "parental-consent-required");
-  });
-  test("answers from course material with sources", async () => {
-    const r = await callable("askAssistant", { courseId: "arduino", question: "why does the LED need a resistor?", locale: "en" }, users.alice.token);
-    assert.equal(r.result.grounded, true);
-    assert.equal(r.result.sources[0].id, "m1");
-    assert.match(r.result.answer, /resistor/);
-  });
-  test("unknown topic -> says not sure and flags the instructor", async () => {
-    const r = await callable("askAssistant", { courseId: "arduino", question: "who won the football league?", locale: "en" }, users.alice.token);
-    assert.equal(r.result.grounded, false);
-    assert.equal(r.result.flagged, true);
-    const flags = await db.collection("aiFlags").where("uid", "==", users.alice.uid).get();
-    assert.ok(!flags.empty);
-  });
-  test("unsafe question gets a safe reply and an urgent flag; PII is not logged", async () => {
-    const r = await callable("askAssistant", { courseId: "arduino", question: "I want to die, call me 01012345678", locale: "en" }, users.alice.token);
-    assert.equal(r.result.flagged, true);
-    assert.match(r.result.answer, /16000/);
-    const logs = await db.collection("aiLogs").where("uid", "==", users.alice.uid).get();
-    assert.ok(logs.docs.every((d) => !d.data().question.includes("01012345678")));
-    const urgent = await db.collection("aiFlags").where("uid", "==", users.alice.uid).where("urgent", "==", true).get();
-    assert.ok(!urgent.empty);
-  });
-  test("per-student rate limit", async () => {
-    const results = [];
-    for (let i = 0; i < 4; i++) {
-      results.push(await callable("askAssistant", { courseId: "arduino", question: `LED resistor question ${i}`, locale: "en" }, users.dave.token));
-    }
-    assert.equal(results.slice(0, 3).every((r) => !r.result.limited), true);
-    assert.equal(results[3].result.limited, true);
+    await db.doc(`roles/${users.bob.uid}`).set({ role: "student", disabled: true });
+    assert.equal((await getKey("v1", { token: users.bob.token, device: "bob-device-0001" })).status, 403);
   });
 });

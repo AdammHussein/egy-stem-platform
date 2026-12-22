@@ -2,13 +2,13 @@
 
 ## What ships now (`desktop/`)
 
-The EGY STEM Player opens the platform itself in an Electron window, so students sign in, watch encrypted HLS and join live classes exactly as on the web, with these additions:
+The EGY STEM Player is only a video player. The website opens a lecture in it with `egystem://watch/{sessionId}`; the Player loads the site's `/player/{sessionId}` page, which has no menus: play, seek, speed, sound and full screen. Students log in once.
 
 | Protection | How |
 |---|---|
 | Window left out of screenshots, recordings and screen sharing | `BrowserWindow.setContentProtection(true)` (Windows display affinity `WDA_EXCLUDEFROMCAPTURE`, Windows 10 2004+ / 11). Checked on a real window: affinity `0x11`, and a full-screen capture shows what's behind it. |
 | Pause when a recorder runs | `tasklist` every 3 s, matched against `desktop/recorders.js` (OBS, Bandicam, Camtasia, ShareX, XSplit and more). The page pauses the video, or hides the live stream, and names the program. |
-| Device limit | `window.egyDesktop.deviceId` = SHA-256 of the Windows MachineGuid. Same PC gives the same ID after a reinstall. Sent as `X-Device-Id` (plus `X-Device-Kind: desktop`) to `getKey`, which applies the same 2-device limit. |
+| Device ID (for encrypted videos, not in use yet) | `window.egyDesktop.deviceId` = SHA-256 of the Windows MachineGuid. Same PC gives the same ID after a reinstall. Sent as `X-Device-Id` (plus `X-Device-Kind: desktop`) to `getKey`, which applies the same 2-device limit. |
 | Locked-down window | No Node in the page (context isolation and sandbox), no DevTools in the installed app, no camera, microphone or screen-capture permissions, other sites open in the normal browser. |
 
 The bridge the page sees (`desktop/preload.js`):
