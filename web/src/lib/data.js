@@ -67,3 +67,5 @@ export const PLAYER_DOWNLOAD_URL = "https://github.com/AdammHussein/egy-stem-pla
 export const WHATSAPP_URL = "https://wa.me/201554883300";
 export const SITE_URL = import.meta.env.BASE_URL;
 export const LOGO_URL = `${import.meta.env.BASE_URL}logo.png`;
+/** The logo with the name beside it (top bar). */
+export const LOGO_WIDE_URL = `${import.meta.env.BASE_URL}logo-wide.png`;

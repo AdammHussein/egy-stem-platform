@@ -108,15 +108,22 @@ service cloud.firestore {
     }
 
     // ---------- catalog ----------
+    // The cover is a picture stored in the document itself (shrunk in the browser), or an https link.
+    function validCover(d) {
+      return d.get('coverUrl', null) == null
+        || httpsUrl(d.coverUrl)
+        || (str(d.coverUrl, 30, 200000) && d.coverUrl[0:30].matches('^data:image/(webp|jpeg);base64,.*'));
+    }
     match /courses/{courseId} {
       allow read: if resource.data.get('published', false) == true
         || isAdmin()
         || (isInstructor() && me() in resource.data.get('instructorIds', []));
-      allow create, delete: if isAdmin();
+      allow create: if isAdmin() && validCover(request.resource.data);
+      allow delete: if isAdmin();
       // Instructors may edit descriptive fields of courses they teach, never instructorIds/published/price.
       // stats = the student and at-risk counts their dashboard works out.
-      allow update: if isAdmin()
-        || (teaches(courseId) && changed().hasOnly(['title', 'description', 'outcomes', 'coverUrl', 'updatedAt', 'stats']));
+      allow update: if validCover(request.resource.data) && (isAdmin()
+        || (teaches(courseId) && changed().hasOnly(['title', 'description', 'outcomes', 'coverUrl', 'updatedAt', 'stats'])));
     }
 
     match /sessions/{sessionId} {

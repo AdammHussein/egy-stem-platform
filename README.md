@@ -59,10 +59,10 @@ npm test
 | Suite | Count | Covers |
 |---|---|---|
 | `test:unit` | 27 | Badges and points, at-risk logic, assistant answers and safety, enrollment expiry, license signatures |
-| `test:rules` | 70 | Students can't write roles, grades, points or enrollments. Only admins activate and give roles. Grades are hidden until published. AI suggestions can't publish. Live links are for enrolled students only. |
+| `test:rules` | 71 | Students can't write roles, grades, points or enrollments. Only admins activate and give roles. Grades are hidden until published. AI suggestions can't publish. Live links are for enrolled students only. |
 | `test:worker` | 7 | The AI Worker against the real rules: enrollment, parental consent, limits, no grade is ever written |
 | `test:integration` | 9 | Encrypted-video key server: 401/403/404/200 and the 2-device limit |
-| `test:web` | 24 | Removing, hiding or covering the watermark pauses the video. Live link parsing and class windows. |
+| `test:web` | 25 | Removing, hiding or covering the watermark pauses the video. Live link parsing and class windows. |
 | `test:desktop` | 6 | Recording-program detection, and which links the Player opens |
 
 ## Acceptance criteria (spec section 11)

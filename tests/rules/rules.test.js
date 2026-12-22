@@ -349,6 +349,17 @@ describe("catalog", () => {
     await assertFails(updateDoc(doc(as.teacher(), "courses/arduino"), { instructorIds: ["teacher1", "teacher2"] }));
     await assertSucceeds(updateDoc(doc(as.teacher(), "courses/arduino"), { description: { en: "Updated" } }));
   });
+  test("a course cover is a small picture or an https link; everyone can see it", async () => {
+    const cover = (coverUrl) => setDoc(doc(as.admin(), "courses/arduino"), { coverUrl }, { merge: true });
+    await assertSucceeds(cover("data:image/webp;base64," + "A".repeat(150000)));
+    await assertSucceeds(getDoc(doc(as.anon(), "courses/arduino")));
+    await assertSucceeds(cover("https://example.com/a.png"));
+    await assertSucceeds(cover(null));
+    await assertFails(cover("data:image/webp;base64," + "A".repeat(210000)));
+    await assertFails(cover("data:text/html;base64," + "A".repeat(100)));
+    await assertFails(cover("javascript:alert(1)//" + "A".repeat(20)));
+    await assertFails(updateDoc(doc(as.alice(), "courses/arduino"), { coverUrl: "https://example.com/a.png" }));
+  });
   test("tasks readable only by enrolled students and course staff", async () => {
     await assertSucceeds(getDoc(doc(as.alice(), "tasks/t1")));
     await assertFails(getDoc(doc(as.bob(), "tasks/t1")));

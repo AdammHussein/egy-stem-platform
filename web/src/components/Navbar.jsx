@@ -7,7 +7,7 @@ import { db } from "../firebase/config";
 import { useAuth } from "../auth/AuthProvider";
 import { useI18n } from "../i18n/I18nProvider";
 import { useLive } from "../lib/useFirestore";
-import { LOGO_URL } from "../lib/data";
+import { LOGO_WIDE_URL } from "../lib/data";
 
 function Navbar() {
   const { user, role, logout } = useAuth();
@@ -46,8 +46,7 @@ function Navbar() {
       <nav className="navbar" aria-label="Main">
         <div className="container nav-inner">
           <Link to="/" className="logo" aria-label="EGY STEM">
-            <img src={LOGO_URL} alt="" width="48" height="48" />
-            <span>EGY STEM</span>
+            <img src={LOGO_WIDE_URL} alt="EGY STEM" width="174" height="40" />
           </Link>
 
           <ul className="nav-links">

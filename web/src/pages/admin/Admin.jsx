@@ -8,6 +8,7 @@ import { useI18n } from "../../i18n/I18nProvider";
 import { useLive } from "../../lib/useFirestore";
 import { isEnrollmentActive, toMillis } from "../../lib/data";
 import { Button, Empty, Field, Pill, Tabs, useToast } from "../../components/ui";
+import ImageUpload from "../../components/ImageUpload";
 import UsersTab from "./UsersTab";
 import { AnnouncementForm, AnnouncementList } from "../teach/CommsTab";
 
@@ -144,7 +145,7 @@ function CoursesTab({ courses }) {
         ageRange: f.ageRange.trim(),
         sessionsCount: Number(f.sessionsCount) || 0,
         order: Number(f.order) || 0,
-        coverUrl: f.coverUrl.trim() || null,
+        coverUrl: f.coverUrl || null,
         instructorIds: f.instructorIds,
         published: f.published,
       }, { merge: true });
@@ -176,7 +177,7 @@ function CoursesTab({ courses }) {
             <Field label={t("admin.titleAr")}><input className="input" dir="rtl" value={f.titleAr} onChange={set("titleAr")} required /></Field>
             <Field label={t("admin.descEn")} className="full"><textarea className="textarea" dir="ltr" value={f.descEn} onChange={set("descEn")} /></Field>
             <Field label={t("admin.descAr")} className="full"><textarea className="textarea" dir="rtl" value={f.descAr} onChange={set("descAr")} /></Field>
-            <Field label="Cover image URL" className="full"><input className="input" dir="ltr" value={f.coverUrl} onChange={set("coverUrl")} /></Field>
+            <ImageUpload label={t("admin.cover")} value={f.coverUrl} onChange={(url) => setF((x) => ({ ...x, coverUrl: url }))} />
             <fieldset className="full stack" style={{ border: 0, padding: 0, gap: 6 }}>
               <legend className="small">{t("admin.instructorIds")}</legend>
               {(staff.data || []).length === 0 && <p className="small muted">{t("admin.noInstructors")}</p>}

@@ -47,7 +47,7 @@ Lectures are YouTube links played in the **Windows player**, with the watermark.
 
 ## Accounts and data
 
-- There is no server: every access decision is made by `firestore.rules`, inside the database. Only an admin can write `roles/{uid}` and `enrollments`, and never their own role. Each of these changes adds an entry to `auditLog`, which nobody can edit. 70 emulator tests check the rules (`npm run test:rules`).
+- There is no server: every access decision is made by `firestore.rules`, inside the database. Only an admin can write `roles/{uid}` and `enrollments`, and never their own role. Each of these changes adds an entry to `auditLog`, which nobody can edit. 71 emulator tests check the rules (`npm run test:rules`).
 - A student's own badges and points are worked out in their browser from their real records. Changing them there changes only what that student sees. The leaderboard is written by course staff. The streak badge counts days the student's own browser reports, so it is the easiest one to fake.
 - Grades are stored apart from submissions. A student can read a grade only after the instructor publishes it.
 - AI grading suggestions go to `aiSuggestions` as `pending`. They become a grade only when an instructor writes the grade.
