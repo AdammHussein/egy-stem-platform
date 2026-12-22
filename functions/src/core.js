@@ -9,10 +9,12 @@ const REGION = "us-central1";
 const MAX_DEVICES = 2;
 const ROLES = ["student", "instructor", "admin"];
 
-// Origins allowed to call the HTTP endpoints from a browser.
+// Origins allowed to call the HTTP endpoints from a browser. The project's own Firebase Hosting
+// addresses are derived from the project id, so moving to another Firebase project needs no edit here.
+// Add a custom domain to this list when you connect one.
+const PROJECT_ID = process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT || "";
 const ALLOWED_ORIGINS = [
-  "https://egy-stem.web.app",
-  "https://egy-stem.firebaseapp.com",
+  ...(PROJECT_ID ? [`https://${PROJECT_ID}.web.app`, `https://${PROJECT_ID}.firebaseapp.com`] : []),
   "https://egystem.com",
   "https://www.egystem.com",
   "https://learn.egystem.com",

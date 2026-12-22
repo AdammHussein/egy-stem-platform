@@ -12,7 +12,7 @@
   },
   "dependencies": {
     "@fontsource/ibm-plex-sans-arabic": "^5.2.5",
-    "firebase": "^12.7.0",
+    "firebase": "^12.19.0",
     "hls.js": "^1.6.0",
     "lucide-react": "^0.468.0",
     "react": "^19.2.0",

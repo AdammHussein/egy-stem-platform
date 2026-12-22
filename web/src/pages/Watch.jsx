@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { Link, useParams } from "react-router-dom";
 import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
 import { ArrowLeft, ArrowRight, CalendarClock, Monitor, Radio, ShieldCheck } from "lucide-react";
-import { auth, db, VIDEO_BASE } from "../firebase/config";
+import { auth, db, KEY_ENDPOINT, VIDEO_BASE } from "../firebase/config";
 import { useAuth } from "../auth/AuthProvider";
 import { useI18n } from "../i18n/I18nProvider";
 import { useLive } from "../lib/useFirestore";
@@ -232,6 +232,7 @@ function Watch() {
               onPause={flushNow}
               onEnded={flushNow}
               labels={labels}
+              keyEndpoint={KEY_ENDPOINT}
             />
           )}
           <div className="row-between">

@@ -12,7 +12,7 @@ Courses, manual subscriptions, protected video sessions, tasks, grades, instruct
 | `video/encode.mjs` | MP4 to encrypted HLS (AES-128, 480p and 720p), with optional Firestore registration |
 | `shared/assistant.config.json` | **The one place** to name the AI assistant and set its limits |
 | `scripts/` | Seed data, cost estimate, license key generator, shared-config sync |
-| `docs/` | [Deploy guide (Arabic)](docs/deploy.md), [Security and limits](docs/security-and-limits.md), [Desktop Player](docs/desktop-player-api.md) |
+| `docs/` | [User guide: students, instructors, admins (Arabic)](docs/user-guide.md), [Try a video locally (Arabic)](docs/try-a-video.md), [Deploy guide (Arabic)](docs/deploy.md), [Security and limits](docs/security-and-limits.md), [Desktop Player](docs/desktop-player-api.md) |
 | `.github/workflows/ci.yml` | Lint, build and every test on each push |
 | `tools/video-tester/` | CLI and HTML tester for an encoded video |
 | `_secure-video-original/` | The first secure-video version, kept for reference |

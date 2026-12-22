@@ -92,14 +92,23 @@ export default function SecureVideoPlayer({ src, getToken, watermark, startAt = 
       });
       hlsRef.current = hls;
 
+      // Fatal network errors get a few retries with growing pauses, then an error message.
+      // (Retrying at once and forever re-downloaded the first segment in a tight loop.)
+      let retries = 0;
       hls.on(Hls.Events.ERROR, (_e, data) => {
         if (!data.fatal) return;
         const status = data.response?.code;
         if (status === 401) setError(labels.loginRequired || "Please log in again.");
         else if (status === 403) setError(labels.forbidden || "Not enrolled or device limit reached.");
         else if (status === 429) setError(labels.rate || "Too many requests.");
-        else if (data.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad();
-        else setError(labels.error || "The video couldn't load.");
+        else if (data.type === Hls.ErrorTypes.NETWORK_ERROR && retries < 4) {
+          retries += 1;
+          setTimeout(() => !cancelled && hls.startLoad(), 1000 * 2 ** retries);
+        } else setError(labels.error || "The video couldn't load.");
+      });
+      // Reset only once a segment actually decrypted and played (a failing key still loads segments).
+      hls.on(Hls.Events.FRAG_BUFFERED, () => {
+        retries = 0;
       });
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
         if (startAt > 5 && video) video.currentTime = startAt;
