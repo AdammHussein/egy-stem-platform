@@ -4,11 +4,14 @@ import assistantConfig from "../../../shared/assistant.config.json";
 
 const I18nContext = createContext(null);
 
+// English unless this visitor picked Arabic. Saved only when they choose (also read in index.html).
+const LANG_KEY = "lang";
+
 function initialLocale() {
   try {
-    return localStorage.getItem("locale") || "ar";
+    return localStorage.getItem(LANG_KEY) === "ar" ? "ar" : "en";
   } catch {
-    return "ar";
+    return "en";
   }
 }
 
@@ -18,12 +21,16 @@ export function I18nProvider({ children }) {
   useEffect(() => {
     document.documentElement.lang = locale;
     document.documentElement.dir = locale === "ar" ? "rtl" : "ltr";
+  }, [locale]);
+
+  const setLocale = useCallback((next) => {
+    setLocaleState(next);
     try {
-      localStorage.setItem("locale", locale);
+      localStorage.setItem(LANG_KEY, next);
     } catch {
       /* private mode */
     }
-  }, [locale]);
+  }, []);
 
   const assistantName = assistantConfig.name[locale] || assistantConfig.name.en;
 
@@ -51,8 +58,8 @@ export function I18nProvider({ children }) {
   );
 
   const value = useMemo(
-    () => ({ locale, setLocale: setLocaleState, t, L, fmtDate, assistantName, dir: locale === "ar" ? "rtl" : "ltr" }),
-    [locale, t, L, fmtDate, assistantName]
+    () => ({ locale, setLocale, t, L, fmtDate, assistantName, dir: locale === "ar" ? "rtl" : "ltr" }),
+    [locale, setLocale, t, L, fmtDate, assistantName]
   );
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;

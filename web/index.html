@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ar" dir="rtl">
+<html lang="en" dir="ltr">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/png" href="https://ik.imagekit.io/bqpjqxdxd/Website/Eg%20stem%2002%20small.png" />
@@ -11,7 +11,7 @@
       // Apply saved theme + language before first paint (no flash).
       try {
         document.documentElement.setAttribute("data-theme", localStorage.getItem("theme") || "light");
-        var l = localStorage.getItem("locale") || "ar";
+        var l = localStorage.getItem("lang") === "ar" ? "ar" : "en";
         document.documentElement.lang = l;
         document.documentElement.dir = l === "ar" ? "rtl" : "ltr";
       } catch (e) {}
