@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useRef } from "react";
 import { Link, useParams } from "react-router-dom";
 import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
-import { ArrowLeft, ArrowRight, CalendarClock, Monitor, Radio, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarClock, Download, Monitor, Radio, ShieldCheck } from "lucide-react";
 import { auth, db, KEY_ENDPOINT, VIDEO_BASE } from "../firebase/config";
 import { useAuth } from "../auth/AuthProvider";
 import { useI18n } from "../i18n/I18nProvider";
 import { useLive } from "../lib/useFirestore";
-import { progressId } from "../lib/data";
+import { PLAYER_DOWNLOAD_URL, progressId } from "../lib/data";
 import { Empty, Notice, PageSkeleton, Pill } from "../components/ui";
 import SecureVideoPlayer from "../components/SecureVideoPlayer";
-import LivePlayer from "../components/LivePlayer";
-import { liveState } from "../lib/live";
+import YouTubePlayer from "../components/YouTubePlayer";
+import { isYoutubeVideo, liveState, recordingReady } from "../lib/live";
 import { useNow } from "../lib/useNow";
 import { desktop } from "../lib/desktop";
 import Assistant from "../components/Assistant";
@@ -156,7 +156,7 @@ function LiveSection({ s, canSee, enrolled, watermark, labels }) {
     return (
       <div className="stack" style={{ gap: 8 }}>
         <span className="row"><Pill tone="bad" icon={false}><Radio aria-hidden="true" width={14} /> {t("live.now")}</Pill></span>
-        <LivePlayer youtubeId={l.youtubeId} watermark={watermark} title={s.title} labels={labels} />
+        <YouTubePlayer live youtubeId={l.youtubeId} watermark={watermark} title={s.title} labels={labels} />
       </div>
     );
   }
@@ -165,6 +165,30 @@ function LiveSection({ s, canSee, enrolled, watermark, labels }) {
       <strong>{t("live.now")}</strong> {t(`live.via.${l.provider}`)}
     </Notice>
   );
+}
+
+/** Shown on the website instead of a recording that plays only in the Windows app. */
+function AppOnly() {
+  const { t } = useI18n();
+  return (
+    <div className="panel stack">
+      <span className="row" style={{ gap: 12 }}><Monitor aria-hidden="true" /> <strong>{t("app.onlyTitle")}</strong></span>
+      <p style={{ maxWidth: "60ch" }}>{t("app.onlyBody")}</p>
+      <div>
+        <a className="btn primary" href={PLAYER_DOWNLOAD_URL}><Download aria-hidden="true" />{t("app.download")}</a>
+      </div>
+      <p className="small muted" style={{ maxWidth: "60ch" }}>{t("app.installHint")}</p>
+    </div>
+  );
+}
+
+/** A YouTube recording. Its id is read from liveLinks, which only enrolled students and staff can open. */
+function YoutubeRecording({ s, ...player }) {
+  const { t } = useI18n();
+  const link = useLive(doc(db, "liveLinks", s.id), `live-${s.id}`);
+  if (link.loading) return <PageSkeleton />;
+  if (!link.data?.youtubeId) return <Empty>{t("course.noVideo")}</Empty>;
+  return <YouTubePlayer youtubeId={link.data.youtubeId} title={s.title} {...player} />;
 }
 
 function Watch() {
@@ -187,7 +211,9 @@ function Watch() {
   const idx = list.findIndex((x) => x.id === s.id);
   const next = list.slice(idx + 1).find((x) => x.videoId || x.liveAt);
   const watermark = `${profile?.name || user.email || ""} · ${user.uid.slice(0, 6)}`;
-  const liveOpen = liveState(s) === "open";
+  const live = liveState(s);
+  const ready = recordingReady(s);
+  const appOnly = s.appOnly !== false && !desktop;
   const BackIcon = document.documentElement.dir === "rtl" ? ArrowRight : ArrowLeft;
   const NextIcon = document.documentElement.dir === "rtl" ? ArrowLeft : ArrowRight;
 
@@ -201,6 +227,10 @@ function Watch() {
     tampered: t("player.tampered"),
     rate: t("player.rate"),
     recorder: t("player.recorder"),
+    youtubeError: t("player.youtubeError"),
+    playPause: t("player.playPause"),
+    mute: t("player.mute"),
+    seek: t("player.seek"),
   };
 
   return (
@@ -215,13 +245,27 @@ function Watch() {
             <Notice tone="warn" action={<Link className="btn primary sm" to="/courses">{t("courses.request")}</Link>}>
               {t("course.notEnrolled")}
             </Notice>
-          ) : s.liveAt && (liveOpen || !s.videoId) ? (
+          ) : s.liveAt && (live === "open" || !ready) ? (
             <>
               <LiveSection s={s} canSee={canSee} enrolled={enrolled} watermark={watermark} labels={labels} />
-              {!liveOpen && !s.videoId && liveState(s) === "ended" && <Empty>{t("live.recordingSoon")}</Empty>}
+              {live === "ended" && <Empty>{t("live.recordingSoon")}</Empty>}
             </>
           ) : !video.data ? (
             video.loading ? <PageSkeleton /> : <Empty>{t("course.noVideo")}</Empty>
+          ) : appOnly ? (
+            <AppOnly />
+          ) : isYoutubeVideo(s.videoId) ? (
+            progress.loading ? <PageSkeleton /> : (
+              <YoutubeRecording
+                key={s.id}
+                s={s}
+                watermark={watermark}
+                labels={labels}
+                startAt={existing?.completed ? 0 : existing?.position || 0}
+                onTick={onTick}
+                onPause={flushNow}
+              />
+            )
           ) : (
             <SecureVideoPlayer
               src={`${VIDEO_BASE}/${video.data.r2Path || video.data.id}/master.m3u8`}

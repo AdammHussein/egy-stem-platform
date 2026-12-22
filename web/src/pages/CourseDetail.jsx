@@ -10,7 +10,7 @@ import { STATUS_TONE, useCourseData } from "../lib/course";
 import { Empty, Notice, PageSkeleton, Pill, Progress } from "../components/ui";
 import Assistant from "../components/Assistant";
 import { CourseCover } from "./Courses";
-import { liveState } from "../lib/live";
+import { liveState, recordingReady } from "../lib/live";
 import { useNow } from "../lib/useNow";
 
 function CourseDetail() {
@@ -40,7 +40,7 @@ function CourseDetail() {
   const withVideo = sess.filter((s) => s.videoId).length;
   const subByTask = Object.fromEntries((subs.data || []).map((s) => [s.taskId, s]));
   const gradeByTask = Object.fromEntries((grades.data || []).map((g) => [g.taskId, g]));
-  const nextSession = sess.find((s) => s.videoId && !progByVideo[s.videoId]?.completed);
+  const nextSession = sess.find((s) => recordingReady(s, now) && !progByVideo[s.videoId]?.completed);
 
   return (
     <div className="container page">
@@ -94,7 +94,7 @@ function CourseDetail() {
                             {s.liveAt && liveState(s, now) !== "ended" && (
                               <span className="row" style={{ gap: 4 }}><Radio aria-hidden="true" width={14} />{t("live.at", { date: fmtDate(s.liveAt) })}</span>
                             )}
-                            {canSee && s.videoId && (
+                            {canSee && recordingReady(s, now) && (
                               <span>{st === "watched" ? t("course.watched") : st === "progress" ? t("course.inProgress") : t("course.notStarted")}</span>
                             )}
                           </div>
@@ -104,12 +104,12 @@ function CourseDetail() {
                             <Radio aria-hidden="true" />
                             {t("live.join")}
                           </Link>
-                        ) : canSee && s.videoId ? (
+                        ) : canSee && recordingReady(s, now) ? (
                           <Link className="btn secondary sm" to={`/watch/${s.id}`} aria-label={`${t("course.watch")}: ${s.title}`}>
                             <Play aria-hidden="true" />
                             {t("course.watch")}
                           </Link>
-                        ) : canSee ? (
+                        ) : canSee && liveState(s, now) !== "upcoming" ? (
                           <span className="tiny muted">{t("course.noVideo")}</span>
                         ) : null}
                       </li>

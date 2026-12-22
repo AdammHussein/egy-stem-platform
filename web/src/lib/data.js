@@ -62,5 +62,7 @@ export function getDeviceId() {
   }
 }
 
+// Windows app installer, attached to the latest GitHub release.
+export const PLAYER_DOWNLOAD_URL = "https://github.com/AdammHussein/egy-stem-platform/releases/latest/download/EGY-STEM-Player-Setup.exe";
 export const WHATSAPP_URL = "https://wa.me/201554883300";
 export const LOGO_URL = "https://ik.imagekit.io/bqpjqxdxd/Website/Eg%20stem%2002%20small.png";

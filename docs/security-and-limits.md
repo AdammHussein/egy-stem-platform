@@ -30,6 +30,7 @@ This is why every video carries the student's name. If a recording leaks, the wa
 - The device ID comes from the PC's hardware ID, so reinstalling or clearing data doesn't free a device slot. The same 2-device limit applies as on the web.
 - Students sign in with their normal account. Videos stream encrypted from R2 with the same key checks as the web. Details: [desktop-player-api.md](desktop-player-api.md).
 - Live classes: YouTube streams play inside the protected window. **Zoom and Meet links open in the normal browser, so they are not protected.** Prefer YouTube Live for anything you want protected.
+- The installed app refuses to start with a remote-debugging port, and never opens YouTube links in the normal browser.
 - Later (server side ready): offline `.egyv` files with device-bound, expiring Ed25519 licenses from `issueLicense`.
 
 **Known limits of the Desktop Player:**
@@ -37,7 +38,8 @@ This is why every video carries the student's name. If a recording leaks, the wa
 - **No mobile version.** Phone and tablet students use the web player.
 - **Virtual machines and HDMI capture cards** get around it.
 - Detecting recorders by process name catches common tools, not renamed or custom ones.
-- **YouTube Unlisted links can leak.** A student can copy the stream link and share it. The watermark only exists inside the platform. Keep sensitive content to encrypted recordings, and remove the YouTube stream after the encrypted copy is up.
+- **"Windows app only" is a rule in the page, not a lock on YouTube.** Recordings show a download button on the website and play in the app. For encrypted videos the key checks still apply. For a YouTube video, an enrolled student with technical skills can still read its id or imitate the app, and then watch it on YouTube.
+- **YouTube Unlisted links can leak.** The player covers YouTube's title, copy-link and "Watch on YouTube" buttons, which stops ordinary copying only. The watermark only exists inside the platform. Keep sensitive content to encrypted recordings, and remove the YouTube stream after the encrypted copy is up.
 - The installer isn't code-signed yet, so Windows shows a SmartScreen warning on first run.
 
 ## Accounts and data

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { liveState, parseLiveUrl } from "./live";
+import { liveState, parseLiveUrl, recordingReady, youtubeEmbedUrl } from "./live";
 
 describe("parseLiveUrl", () => {
   test.each([
@@ -32,4 +32,27 @@ describe("liveState", () => {
     expect(liveState(s, at + 85 * min)).toBe("open");
     expect(liveState(s, at + 95 * min)).toBe("ended");
   });
+});
+
+describe("recordingReady", () => {
+  const at = Date.UTC(2027, 0, 10, 16, 0);
+  const hour = 3_600_000;
+  test("a plain YouTube link is ready at once", () => {
+    expect(recordingReady({ videoId: "yt-s1" }, at)).toBe(true);
+    expect(recordingReady({ videoId: null }, at)).toBe(false);
+  });
+  test("a YouTube live is ready only after it ends", () => {
+    const s = { videoId: "yt-s1", liveAt: at, liveDurationMin: 60 };
+    expect(recordingReady(s, at - hour)).toBe(false);
+    expect(recordingReady(s, at)).toBe(false);
+    expect(recordingReady(s, at + 3 * hour)).toBe(true);
+  });
+  test("an encrypted video doesn't wait for the live class", () => {
+    expect(recordingReady({ videoId: "s1", liveAt: at, liveDurationMin: 60 }, at - hour)).toBe(true);
+  });
+});
+
+test("youtubeEmbedUrl resumes only past the first seconds", () => {
+  expect(youtubeEmbedUrl("dQw4w9WgXcQ", { start: 3 })).not.toContain("start=");
+  expect(youtubeEmbedUrl("dQw4w9WgXcQ", { start: 61.7 })).toContain("start=61");
 });

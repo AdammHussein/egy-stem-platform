@@ -46,8 +46,21 @@ export function liveState(session, now = Date.now()) {
   return "ended";
 }
 
+// A YouTube recording is an ordinary video record named yt-{sessionId}, so progress and follow-up work
+// on it. The record holds no link: the YouTube id stays in liveLinks/{sessionId} (enrolled students only).
+export const youtubeVideoId = (sessionId) => `yt-${sessionId}`;
+export const isYoutubeVideo = (videoId) => String(videoId || "").startsWith("yt-");
+
+/** Can the session's recording be watched now? A YouTube live becomes its own recording once it ends. */
+export function recordingReady(session, now = Date.now()) {
+  if (!session?.videoId) return false;
+  return !isYoutubeVideo(session.videoId) || !["upcoming", "open"].includes(liveState(session, now));
+}
+
 /** YouTube embed URL. Fullscreen and related videos off: the platform's own fullscreen keeps the watermark. */
-export function youtubeEmbedUrl(id) {
-  const p = new URLSearchParams({ rel: "0", modestbranding: "1", playsinline: "1", fs: "0", disablekb: "0" });
+export function youtubeEmbedUrl(id, { start = 0, origin = "" } = {}) {
+  const p = new URLSearchParams({ rel: "0", playsinline: "1", fs: "0", controls: "0", disablekb: "1", iv_load_policy: "3", enablejsapi: "1" });
+  if (origin) p.set("origin", origin);
+  if (start > 5) p.set("start", String(Math.floor(start)));
   return `https://www.youtube-nocookie.com/embed/${id}?${p}`;
 }

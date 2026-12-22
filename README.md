@@ -92,7 +92,9 @@ rclone copy video/out/arduino-kids-s1 r2:egy-stem-videos/arduino-kids-s1
 
 Then pick the video for its session in Teach > Sessions. `video/keys/` stays on your machine and is git-ignored.
 
-## Live classes
+## YouTube videos and live classes
+
+A YouTube link without a start time is an ordinary recording: the session gets a `videos/yt-{sessionId}` record (no link in it) so progress and follow-up work. Recordings play only in the Windows app unless the instructor unticks that option (`sessions.appOnly`).
 
 In Teach > Sessions, give a session a start time, a length and a link:
 

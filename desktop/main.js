@@ -9,14 +9,17 @@ const crypto = require("node:crypto");
 const os = require("node:os");
 const path = require("node:path");
 const { findRecorders } = require("./recorders");
+const { canOpenExternally } = require("./links");
 
-const APP_URL = process.env.EGY_APP_URL || require("./config.json").appUrl;
-const ORIGIN = new URL(APP_URL).origin;
 const DEV = !app.isPackaged;
+const APP_URL = (DEV && process.env.EGY_APP_URL) || require("./config.json").appUrl;
+const ORIGIN = new URL(APP_URL).origin;
 const RECORDER_POLL_MS = 3000;
 
-if (!app.requestSingleInstanceLock()) {
-  app.quit();
+// A debugging port would let another program copy the picture past the capture protection.
+const debugging = ["remote-debugging-port", "remote-debugging-pipe"].some((s) => app.commandLine.hasSwitch(s));
+if ((!DEV && debugging) || !app.requestSingleInstanceLock()) {
+  app.exit();
 }
 
 let win = null;
@@ -55,7 +58,7 @@ function isAppUrl(url) {
 }
 
 function openExternal(url) {
-  if (/^https:\/\//i.test(url)) shell.openExternal(url);
+  if (canOpenExternally(url)) shell.openExternal(url);
 }
 
 function createWindow() {

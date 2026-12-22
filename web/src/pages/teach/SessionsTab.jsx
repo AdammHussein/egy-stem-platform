@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { Timestamp, addDoc, collection, deleteDoc, doc, orderBy, query, serverTimestamp, setDoc, updateDoc, where } from "firebase/firestore";
+import { Timestamp, collection, deleteDoc, doc, orderBy, query, serverTimestamp, setDoc, updateDoc, where } from "firebase/firestore";
 import { Pencil, PlayCircle, Plus, Radio, Trash2 } from "lucide-react";
 import { fromLocalInput, toLocalInput } from "../../lib/data";
-import { parseLiveUrl } from "../../lib/live";
+import { isYoutubeVideo, parseLiveUrl, youtubeVideoId } from "../../lib/live";
 import { db } from "../../firebase/config";
 import { useI18n } from "../../i18n/I18nProvider";
 import { useLive } from "../../lib/useFirestore";
@@ -21,20 +21,22 @@ function SessionFormInner({ courseId, initial, videos, nextOrder, onClose, t, to
     title: initial?.title || "",
     description: initial?.description || "",
     order: initial?.order ?? nextOrder,
-    videoId: initial?.videoId || "",
+    videoId: isYoutubeVideo(initial?.videoId) ? "" : initial?.videoId || "",
     durationMin: initial?.durationMin || 0,
     liveAt: initial?.liveAt ? toLocalInput(initial.liveAt) : "",
     liveDurationMin: initial?.liveDurationMin || 120,
     liveUrl: linkUrl,
+    appOnly: initial?.appOnly !== false,
   });
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
   const parsed = f.liveUrl.trim() ? parseLiveUrl(f.liveUrl) : null;
   const badLink = Boolean(f.liveUrl.trim()) && !parsed;
+  const needsTime = Boolean(parsed) && parsed.provider !== "youtube" && !f.liveAt; // Zoom/Meet links are live only
 
   const save = async (e) => {
     e.preventDefault();
-    if (!f.title.trim() || badLink) return;
+    if (!f.title.trim() || badLink || needsTime) return;
     setBusy(true);
     const data = {
       courseId,
@@ -42,14 +44,22 @@ function SessionFormInner({ courseId, initial, videos, nextOrder, onClose, t, to
       description: f.description.slice(0, 3000),
       order: Number(f.order) || 0,
       videoId: f.videoId || null,
+      appOnly: f.appOnly,
       durationMin: Number(f.durationMin) || 0,
       liveAt: f.liveAt ? Timestamp.fromDate(fromLocalInput(f.liveAt)) : null,
       liveDurationMin: Math.min(600, Math.max(15, Math.round(Number(f.liveDurationMin) || 120))),
     };
     try {
-      let id = initial?.id;
-      if (initial) await updateDoc(doc(db, "sessions", id), data);
-      else id = (await addDoc(collection(db, "sessions"), data)).id;
+      const ref = initial ? doc(db, "sessions", initial.id) : doc(collection(db, "sessions"));
+      const id = ref.id;
+      const ytId = youtubeVideoId(id);
+      if (!data.videoId && parsed?.provider === "youtube") data.videoId = ytId;
+      if (data.videoId === ytId) {
+        await setDoc(doc(db, "videos", ytId), { courseId, title: data.title, createdAt: serverTimestamp() });
+      }
+      if (initial) await updateDoc(ref, data);
+      else await setDoc(ref, data);
+      if (isYoutubeVideo(initial?.videoId) && data.videoId !== ytId) await deleteDoc(doc(db, "videos", ytId));
       // The link is stored apart from the public session doc, readable only by enrolled students.
       const linkRef = doc(db, "liveLinks", id);
       if (parsed) {
@@ -80,7 +90,7 @@ function SessionFormInner({ courseId, initial, videos, nextOrder, onClose, t, to
         <Field label={t("teach.video")} hint="video/encode.mjs --register">
           <select className="select" value={f.videoId} onChange={set("videoId")}>
             <option value="">{t("teach.noVideoOpt")}</option>
-            {videos.map((v) => <option key={v.id} value={v.id}>{v.title || v.id}</option>)}
+            {videos.filter((v) => !isYoutubeVideo(v.id)).map((v) => <option key={v.id} value={v.id}>{v.title || v.id}</option>)}
           </select>
         </Field>
         <fieldset className="full form-grid" style={{ border: 0, padding: 0, margin: 0 }}>
@@ -91,10 +101,14 @@ function SessionFormInner({ courseId, initial, videos, nextOrder, onClose, t, to
           <Field label={t("live.length")}>
             <input className="input num" type="number" min="15" max="600" step="15" value={f.liveDurationMin} onChange={set("liveDurationMin")} />
           </Field>
-          <Field label={t("live.link")} hint={badLink ? t("live.badLink") : parsed ? t(`live.via.${parsed.provider}`) : t("live.linkHint")} className="full">
-            <input className="input" type="url" dir="ltr" placeholder="https://youtube.com/live/…" value={f.liveUrl} onChange={set("liveUrl")} aria-invalid={badLink} />
+          <Field label={t("live.link")} hint={badLink ? t("live.badLink") : needsTime ? t("live.needsTime") : parsed ? t(`live.via.${parsed.provider}`) : t("live.linkHint")} className="full">
+            <input className="input" type="url" dir="ltr" placeholder="https://youtu.be/…" value={f.liveUrl} onChange={set("liveUrl")} aria-invalid={badLink || needsTime} />
           </Field>
         </fieldset>
+        <label className="full row small" style={{ gap: 8 }}>
+          <input type="checkbox" checked={f.appOnly} onChange={(e) => setF((x) => ({ ...x, appOnly: e.target.checked }))} />
+          {t("teach.appOnly")}
+        </label>
         <Field label={t("teach.description")} className="full">
           <textarea className="textarea" value={f.description} onChange={set("description")} maxLength={3000} />
         </Field>
@@ -125,6 +139,10 @@ export default function SessionsTab({ courseId }) {
 
   const remove = async (s) => {
     if (!window.confirm(`${t("teach.delete")}: ${s.title}?`)) return;
+    if (isYoutubeVideo(s.videoId)) {
+      await deleteDoc(doc(db, "liveLinks", s.id));
+      await deleteDoc(doc(db, "videos", s.videoId));
+    }
     await deleteDoc(doc(db, "sessions", s.id));
   };
 
@@ -152,7 +170,7 @@ export default function SessionsTab({ courseId }) {
                 <div>
                   <strong>{s.title}</strong>
                   <div className="row tiny">
-                    {s.videoId ? <Pill tone="ok">{s.videoId}</Pill> : <Pill tone="warn">{t("teach.noVideoOpt")}</Pill>}
+                    {s.videoId ? <Pill tone="ok">{isYoutubeVideo(s.videoId) ? "YouTube" : s.videoId}</Pill> : <Pill tone="warn">{t("teach.noVideoOpt")}</Pill>}
                     {s.liveAt && <Pill tone="info" icon={false}><Radio aria-hidden="true" width={14} /> {fmtDate(s.liveAt)}</Pill>}
                     {s.liveAt && <Attendance courseId={courseId} sessionId={s.id} />}
                   </div>
