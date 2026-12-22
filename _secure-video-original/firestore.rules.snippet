@@ -1,0 +1,29 @@
+// ⚠️ ده مقطع تدمجه مع قواعدك الحالية، مش بديل عنها.
+// الدالة (Admin SDK) بتتخطى القواعد دي، فهي بتقرا كل حاجة عادي.
+
+// الاشتراكات: الطالب يقرا اشتراكه بس، والكتابة من عندك (أو من webhook الدفع) بس.
+// شكل المستند:  enrollments/{uid}_{courseId}
+//   { uid: "...", courseId: "arduino", active: true, expiresAt: <Timestamp اختياري> }
+match /enrollments/{id} {
+  allow read: if request.auth != null && resource.data.uid == request.auth.uid;
+  allow write: if false;
+}
+
+// بيانات الفيديو (courseId + title): الطالب المسجّل يقراها
+match /videos/{id} {
+  allow read: if request.auth != null;
+  allow write: if false;
+}
+
+// مفاتيح التشفير والأجهزة: ممنوعة تماماً من الموقع
+match /videoKeys/{id} { allow read, write: if false; }
+match /devices/{id}   { allow read, write: if false; }
+
+// مستند المستخدم: الطالب ميقدرش يغيّر الحقول الحساسة (درجات، صلاحيات...)
+match /users/{uid} {
+  allow read: if request.auth != null && request.auth.uid == uid;
+  allow create: if request.auth != null && request.auth.uid == uid;
+  allow update: if request.auth != null && request.auth.uid == uid
+    && !request.resource.data.diff(resource.data).affectedKeys()
+         .hasAny(['role', 'grades', 'points', 'achievements']);
+}

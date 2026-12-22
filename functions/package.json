@@ -1,0 +1,17 @@
+{
+  "name": "egy-stem-functions",
+  "private": true,
+  "description": "EGY STEM Cloud Functions: video keys, enrollments, admin actions, AI assistant, achievements, nudges.",
+  "main": "index.js",
+  "engines": { "node": "22" },
+  "scripts": {
+    "presync": "node ../scripts/sync-shared.mjs",
+    "test": "node ../scripts/sync-shared.mjs && node --test test/unit/*.test.js",
+    "serve": "firebase emulators:start --only functions",
+    "logs": "firebase functions:log"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0",
+    "firebase-functions": "^6.3.0"
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "name": "egy-stem-player",
+  "productName": "EGY STEM Player",
+  "version": "1.0.0",
+  "description": "EGY STEM Desktop Player for Windows: the EGY STEM platform in a window protected from screen capture.",
+  "author": "EGY STEM",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "dist": "electron-builder --win nsis --x64"
+  },
+  "build": {
+    "appId": "com.egystem.player",
+    "productName": "EGY STEM Player",
+    "files": [
+      "main.js",
+      "preload.js",
+      "recorders.js",
+      "config.json",
+      "offline.html",
+      "build/icon.png"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "shortcutName": "EGY STEM",
+      "artifactName": "EGY-STEM-Player-Setup-${version}.${ext}"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  }
+}

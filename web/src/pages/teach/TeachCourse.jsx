@@ -1,0 +1,67 @@
+import { Link, useParams, useSearchParams } from "react-router-dom";
+import { collection, doc, query, where } from "firebase/firestore";
+import { ArrowLeft, ArrowRight, Bot, ClipboardCheck, ClipboardList, FileText, Megaphone, PlayCircle, Users } from "lucide-react";
+import { db } from "../../firebase/config";
+import { useI18n } from "../../i18n/I18nProvider";
+import { useLive } from "../../lib/useFirestore";
+import { Empty, PageSkeleton, Tabs } from "../../components/ui";
+import StudentsTab from "./StudentsTab";
+import SessionsTab from "./SessionsTab";
+import TasksTab from "./TasksTab";
+import GradingTab from "./GradingTab";
+import AiTab from "./AiTab";
+import MaterialsTab from "./MaterialsTab";
+import CommsTab from "./CommsTab";
+
+const TABS = {
+  students: StudentsTab,
+  sessions: SessionsTab,
+  tasks: TasksTab,
+  grading: GradingTab,
+  ai: AiTab,
+  materials: MaterialsTab,
+  messages: CommsTab,
+};
+
+function TeachCourse() {
+  const { courseId } = useParams();
+  const { t, L } = useI18n();
+  const [params, setParams] = useSearchParams();
+  const tab = TABS[params.get("tab")] ? params.get("tab") : "students";
+  const course = useLive(doc(db, "courses", courseId), `course-${courseId}`);
+  const pending = useLive(
+    query(collection(db, "aiSuggestions"), where("courseId", "==", courseId), where("status", "==", "pending")),
+    `t-sugg-count-${courseId}`
+  );
+
+  if (course.loading) return <PageSkeleton />;
+  if (!course.data) return <div className="container page"><Empty>{t("err.permission")}</Empty></div>;
+
+  const Active = TABS[tab];
+  const BackIcon = document.documentElement.dir === "rtl" ? ArrowRight : ArrowLeft;
+  const tabs = [
+    { id: "students", label: t("teach.students"), icon: Users },
+    { id: "sessions", label: t("teach.sessions"), icon: PlayCircle },
+    { id: "tasks", label: t("teach.tasks"), icon: ClipboardList },
+    { id: "grading", label: t("teach.grading"), icon: ClipboardCheck },
+    { id: "ai", label: t("teach.ai"), icon: Bot, count: pending.data?.length || 0 },
+    { id: "materials", label: t("teach.materials"), icon: FileText },
+    { id: "messages", label: t("teach.messages"), icon: Megaphone },
+  ];
+
+  return (
+    <div className="container page">
+      <Link to="/teach" className="btn ghost sm" style={{ marginBlockEnd: 8 }}>
+        <BackIcon aria-hidden="true" />
+        {t("teach.myCourses")}
+      </Link>
+      <div className="page-head">
+        <h1>{L(course.data.title)}</h1>
+      </div>
+      <Tabs tabs={tabs} value={tab} onChange={(id) => setParams({ tab: id })} label={t("teach.title")} />
+      <Active courseId={courseId} course={course.data} />
+    </div>
+  );
+}
+
+export default TeachCourse;

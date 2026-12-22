@@ -1,0 +1,53 @@
+// Live classes: link parsing and the class time window. Pure functions (tested in live.test.js).
+
+const YT_HOSTS = new Set(["youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be", "www.youtube-nocookie.com", "youtube-nocookie.com"]);
+const YT_ID = /^[A-Za-z0-9_-]{11}$/;
+
+/**
+ * Accepts what an instructor pastes (a YouTube live/watch/share link, a Zoom or Google Meet link)
+ * and returns { provider, url, youtubeId } or null if it isn't a valid https link.
+ */
+export function parseLiveUrl(raw) {
+  let u;
+  try {
+    u = new URL(String(raw || "").trim());
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "https:") return null;
+  const host = u.hostname.toLowerCase();
+  const url = u.toString();
+
+  if (YT_HOSTS.has(host)) {
+    let id = null;
+    if (host === "youtu.be") id = u.pathname.slice(1).split("/")[0];
+    else if (u.pathname === "/watch") id = u.searchParams.get("v");
+    else {
+      const m = u.pathname.match(/^\/(live|embed|shorts)\/([^/?#]+)/);
+      if (m) id = m[2];
+    }
+    return YT_ID.test(id || "") ? { provider: "youtube", url, youtubeId: id } : null;
+  }
+  if (host === "zoom.us" || host.endsWith(".zoom.us")) return { provider: "zoom", url, youtubeId: null };
+  if (host === "meet.google.com") return { provider: "meet", url, youtubeId: null };
+  return { provider: "other", url, youtubeId: null };
+}
+
+export const OPEN_BEFORE_MIN = 15; // the live page opens 15 minutes early
+export const OPEN_AFTER_MIN = 30;  // and stays open 30 minutes past the planned end
+
+/** "none" | "upcoming" | "open" | "ended" for a session at time `now` (ms). */
+export function liveState(session, now = Date.now()) {
+  const at = session?.liveAt?.toMillis?.() ?? (typeof session?.liveAt === "number" ? session.liveAt : null);
+  if (!at) return "none";
+  const end = at + (Number(session.liveDurationMin) || 120) * 60_000;
+  if (now < at - OPEN_BEFORE_MIN * 60_000) return "upcoming";
+  if (now <= end + OPEN_AFTER_MIN * 60_000) return "open";
+  return "ended";
+}
+
+/** YouTube embed URL. Fullscreen and related videos off: the platform's own fullscreen keeps the watermark. */
+export function youtubeEmbedUrl(id) {
+  const p = new URLSearchParams({ rel: "0", modestbranding: "1", playsinline: "1", fs: "0", disablekb: "0" });
+  return `https://www.youtube-nocookie.com/embed/${id}?${p}`;
+}

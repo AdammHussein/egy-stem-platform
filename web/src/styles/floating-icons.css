@@ -1,0 +1,33 @@
+.floating-icons {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.float-icon {
+  position: absolute;
+  width: 72px;
+  height: auto;
+  opacity: 0.12;
+  filter: grayscale(100%) brightness(2);
+  animation: float 10s ease-in-out infinite;
+}
+
+.float-icon:nth-child(1) { top: 10%; left: 5%; }
+.float-icon:nth-child(2) { top: 15%; right: 10%; }
+.float-icon:nth-child(3) { bottom: 20%; left: 15%; }
+.float-icon:nth-child(4) { bottom: 15%; right: 15%; }
+.float-icon:nth-child(5) { top: 45%; left: 40%; }
+.float-icon:nth-child(6) { top: 55%; right: 30%; }
+.float-icon:nth-child(7) { bottom: 35%; left: 60%; }
+
+@media (max-width: 720px) {
+  .float-icon { width: 48px; }
+  .float-icon:nth-child(n + 5) { display: none; }
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-25px); }
+}

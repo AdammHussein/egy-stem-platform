@@ -1,0 +1,172 @@
+import { useEffect, useState } from "react";
+import { collection, orderBy, query, where } from "firebase/firestore";
+import { ClipboardCheck, ExternalLink, Sparkles } from "lucide-react";
+import { db } from "../../firebase/config";
+import { useI18n } from "../../i18n/I18nProvider";
+import { useLive } from "../../lib/useFirestore";
+import { toMillis } from "../../lib/data";
+import { Button, Empty, Field, Pill, useToast } from "../../components/ui";
+import { useStudents } from "./useStudents";
+import { saveGrade } from "./grading";
+
+function GradeForm({ task, uid, submission, grade, suggestion }) {
+  const { t } = useI18n();
+  const toast = useToast();
+  const [score, setScore] = useState(grade?.score ?? "");
+  const [feedback, setFeedback] = useState(grade?.feedback ?? "");
+  const [published, setPublished] = useState(grade?.published ?? false);
+  const [fromAi, setFromAi] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    setScore(grade?.score ?? "");
+    setFeedback(grade?.feedback ?? "");
+    setPublished(grade?.published ?? false);
+  }, [grade?.score, grade?.feedback, grade?.published]);
+
+  const useSuggestion = () => {
+    setScore(suggestion.score ?? "");
+    setFeedback(suggestion.feedback || "");
+    setFromAi(suggestion);
+  };
+
+  const save = async (e) => {
+    e.preventDefault();
+    const n = Number(score);
+    if (score === "" || !(n >= 0 && n <= task.maxScore)) return toast(`0 – ${task.maxScore}`);
+    setBusy(true);
+    try {
+      await saveGrade({ task, uid, score: n, feedback, published, suggestion: fromAi });
+      setFromAi(null);
+      toast(t("dash.saved"));
+    } catch {
+      toast(t("err.generic"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const resubmitted = grade && submission && toMillis(submission.submittedAt) > toMillis(grade.updatedAt);
+
+  return (
+    <form className="stack" onSubmit={save} style={{ gap: 12 }}>
+      {submission ? (
+        <div className="stack" style={{ gap: 6 }}>
+          {submission.link && (
+            <a className="link row" style={{ display: "inline-flex", gap: 6 }} href={submission.link} target="_blank" rel="noreferrer noopener">
+              <ExternalLink aria-hidden="true" width={16} /><span dir="ltr">{submission.link}</span>
+            </a>
+          )}
+          {submission.text && <p dir="auto" className="small" style={{ whiteSpace: "pre-wrap", background: "var(--surface-2)", padding: 12, borderRadius: 8 }}>{submission.text}</p>}
+          {resubmitted && <Pill tone="warn">{t("teach.resubmittedAfter")}</Pill>}
+        </div>
+      ) : (
+        <p className="small muted">{t("teach.notSubmitted")}</p>
+      )}
+      {suggestion && (
+        <div className="notice">
+          <Sparkles aria-hidden="true" />
+          <div className="grow small">
+            <strong>{t("teach.aiSuggestion")}: <span className="num">{suggestion.score ?? "–"}/{task.maxScore}</span></strong>
+            <p dir="auto" style={{ whiteSpace: "pre-wrap" }}>{suggestion.feedback}</p>
+          </div>
+          <Button type="button" size="sm" variant="secondary" onClick={useSuggestion}>{t("teach.useSuggestion")}</Button>
+        </div>
+      )}
+      <div className="form-grid" style={{ gridTemplateColumns: "140px 1fr" }}>
+        <Field label={`${t("teach.score_")} / ${task.maxScore}`}>
+          <input className="input num" type="number" min="0" max={task.maxScore} step="0.5" value={score} onChange={(e) => setScore(e.target.value)} required />
+        </Field>
+        <Field label={t("teach.feedback")}>
+          <textarea className="textarea" style={{ minHeight: 70 }} value={feedback} onChange={(e) => setFeedback(e.target.value)} maxLength={3000} />
+        </Field>
+      </div>
+      <div className="row-between">
+        <label className="check small">
+          <input type="checkbox" checked={published} onChange={(e) => setPublished(e.target.checked)} />
+          <span>{t("teach.publish")}</span>
+        </label>
+        <Button type="submit" size="sm" loading={busy}>{t("teach.saveGrade")}</Button>
+      </div>
+    </form>
+  );
+}
+
+export default function GradingTab({ courseId }) {
+  const { t, fmtDate } = useI18n();
+  const tasks = useLive(query(collection(db, "tasks"), where("courseId", "==", courseId), orderBy("dueAt")), `tasks-${courseId}`);
+  const [taskId, setTaskId] = useState("");
+  const { students } = useStudents(courseId);
+  const subs = useLive(
+    taskId ? query(collection(db, "submissions"), where("courseId", "==", courseId), where("taskId", "==", taskId)) : null,
+    taskId ? `t-subs-${taskId}` : null
+  );
+  const grades = useLive(
+    taskId ? query(collection(db, "grades"), where("courseId", "==", courseId), where("taskId", "==", taskId)) : null,
+    taskId ? `t-grades-${taskId}` : null
+  );
+  const sugg = useLive(
+    taskId ? query(collection(db, "aiSuggestions"), where("courseId", "==", courseId), where("taskId", "==", taskId), where("status", "==", "pending")) : null,
+    taskId ? `t-sugg-${taskId}` : null
+  );
+  const [open, setOpen] = useState(null);
+
+  const task = (tasks.data || []).find((x) => x.id === taskId);
+  const subBy = Object.fromEntries((subs.data || []).map((s) => [s.uid, s]));
+  const gradeBy = Object.fromEntries((grades.data || []).map((g) => [g.uid, g]));
+  const suggBy = Object.fromEntries((sugg.data || []).map((s) => [s.uid, s]));
+  const rows = students
+    .map((s) => ({ ...s, sub: subBy[s.uid], grade: gradeBy[s.uid] }))
+    .sort((a, b) => (b.sub && !b.grade ? 1 : 0) - (a.sub && !a.grade ? 1 : 0));
+
+  return (
+    <div className="stack">
+      <Field label={t("teach.allTasks")}>
+        <select className="select" style={{ maxWidth: 480 }} value={taskId} onChange={(e) => { setTaskId(e.target.value); setOpen(null); }}>
+          <option value="">—</option>
+          {(tasks.data || []).map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}
+        </select>
+      </Field>
+      {!task ? (
+        <Empty icon={ClipboardCheck}>{t("teach.allTasks")}</Empty>
+      ) : (
+        <ul className="panel flush list">
+          {rows.map(({ uid, name, sub, grade }) => (
+            <li key={uid}>
+              <button
+                type="button"
+                className="row-between"
+                style={{ width: "100%", background: "none", border: 0, cursor: "pointer", textAlign: "start" }}
+                aria-expanded={open === uid}
+                onClick={() => setOpen(open === uid ? null : uid)}
+              >
+                <span className="stack" style={{ gap: 2 }}>
+                  <strong>{name}</strong>
+                  {sub && <span className="tiny muted">{fmtDate(sub.submittedAt)}</span>}
+                </span>
+                <span className="row">
+                  {suggBy[uid] && <Pill tone="info" icon={false}><Sparkles aria-hidden="true" />AI</Pill>}
+                  {sub?.late && <Pill tone="warn">{t("status.late")}</Pill>}
+                  {grade ? (
+                    <Pill tone={grade.published ? "ok" : ""}>
+                      <span className="num">{grade.score}/{grade.maxScore}</span> · {grade.published ? t("teach.published") : t("teach.draft")}
+                    </Pill>
+                  ) : sub ? (
+                    <Pill tone="info">{t("status.submitted")}</Pill>
+                  ) : (
+                    <Pill>{t("status.notSubmitted")}</Pill>
+                  )}
+                </span>
+              </button>
+              {open === uid && (
+                <div style={{ paddingBlockStart: 14 }}>
+                  <GradeForm task={task} uid={uid} submission={sub} grade={grade} suggestion={suggBy[uid]} />
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

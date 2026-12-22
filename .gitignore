@@ -1,0 +1,32 @@
+node_modules/
+dist/
+coverage/
+
+# Secrets & local env - never commit
+.env
+.env.*
+!.env.example
+*.local
+functions/.secret.local
+service-account*.json
+*.pem
+*-firebase-adminsdk-*.json
+
+# Video pipeline output (keys must never be committed)
+video/keys/
+video/out/
+*.key
+*.keyinfo
+*.mp4
+*.egyv
+*.egylic
+
+# Firebase
+.firebase/
+firebase-debug.log*
+firestore-debug.log*
+ui-debug.log*
+emulator-data/
+
+# Generated copies of shared config
+functions/src/generated/

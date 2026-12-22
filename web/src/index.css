@@ -1,0 +1,136 @@
+/* EGY STEM design tokens.
+   Brand: navy #1D3557 (egystem.com), EGY STEM blue (logo), STEM.org teal + orange (badges).
+   --bg / --text / --primary keep the names used by the original app. */
+:root {
+  color-scheme: light;
+  --bg: #f4f7fb;
+  --surface: #ffffff;
+  --surface-2: #eaf0f7;
+  --text: #0f1b2d;
+  --text-2: #475569;
+  --border: #d6e0eb;
+  --border-strong: #b7c6d8;
+
+  --primary: #0a6fc2;        /* 5.0:1 on white */
+  --primary-hover: #085ca2;
+  --primary-soft: #e3f0fb;
+  --on-primary: #ffffff;
+  --navy: #1d3557;
+  --on-navy: #e8eef7;
+  --on-navy-2: #b8c7dc;
+
+  --teal: #0b7f70;           /* success, STEM.org teal */
+  --teal-soft: #dff3ef;
+  --orange: #c2410c;         /* late / warning, STEM.org orange */
+  --orange-soft: #fdeee4;
+  --danger: #b42344;
+  --danger-soft: #fbe7ec;
+  --gold: #a16207;
+  --gold-soft: #fdf3d8;
+
+  --focus: #0a6fc2;
+  --radius: 12px;
+  --radius-sm: 8px;
+  --shadow-1: 0 1px 2px rgba(15, 27, 45, 0.06), 0 2px 8px rgba(15, 27, 45, 0.05);
+  --shadow-2: 0 4px 12px rgba(15, 27, 45, 0.08), 0 16px 32px rgba(15, 27, 45, 0.08);
+
+  --font: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, system-ui, sans-serif;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --nav-h: 64px;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0b1220;
+  --surface: #111a2b;
+  --surface-2: #16223a;
+  --text: #e6edf6;
+  --text-2: #a3b3c9;
+  --border: #24334f;
+  --border-strong: #34476b;
+
+  --primary: #4cb3f5;
+  --primary-hover: #7cc8f8;
+  --primary-soft: #12304d;
+  --on-primary: #06121f;
+  --navy: #0e1a2e;
+  --on-navy: #e6edf6;
+  --on-navy-2: #9fb2cc;
+
+  --teal: #3cc9b4;
+  --teal-soft: #0f3330;
+  --orange: #fb8a52;
+  --orange-soft: #3a2116;
+  --danger: #f27a95;
+  --danger-soft: #3a1823;
+  --gold: #f2c14e;
+  --gold-soft: #33290f;
+
+  --focus: #7cc8f8;
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-2: 0 8px 28px rgba(0, 0, 0, 0.45);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  scroll-behavior: smooth;
+}
+
+body {
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 1rem;
+  line-height: 1.6;
+  transition: background-color 0.2s, color 0.2s;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, h4 {
+  line-height: 1.25;
+  font-weight: 700;
+  text-wrap: balance;
+}
+h1 { font-size: 1.75rem; letter-spacing: -0.01em; }
+h2 { font-size: 1.375rem; }
+h3 { font-size: 1.125rem; }
+h4 { font-size: 1rem; font-weight: 600; }
+p { text-wrap: pretty; }
+
+a { color: inherit; text-decoration: none; }
+a.link, .prose a { color: var(--primary); text-decoration: underline; text-underline-offset: 3px; }
+
+img, video, svg { display: block; max-width: 100%; }
+button, input, select, textarea { font: inherit; color: inherit; }
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+::selection { background: var(--primary); color: var(--on-primary); }
+
+.num { font-variant-numeric: tabular-nums; }
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

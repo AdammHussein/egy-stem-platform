@@ -1,0 +1,6 @@
+{
+  "projects": {
+    "default": "egy-stem",
+    "demo": "demo-egy-stem"
+  }
+}

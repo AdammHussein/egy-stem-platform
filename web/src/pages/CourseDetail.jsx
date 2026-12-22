@@ -1,0 +1,184 @@
+import { Link, useParams } from "react-router-dom";
+import { collection, orderBy, query, where } from "firebase/firestore";
+import { Check, ClipboardList, Lock, Megaphone, Play, Radio } from "lucide-react";
+import { db } from "../firebase/config";
+import { useAuth } from "../auth/AuthProvider";
+import { useI18n } from "../i18n/I18nProvider";
+import { useLive } from "../lib/useFirestore";
+import { sessionState, taskStatus } from "../lib/data";
+import { STATUS_TONE, useCourseData } from "../lib/course";
+import { Empty, Notice, PageSkeleton, Pill, Progress } from "../components/ui";
+import Assistant from "../components/Assistant";
+import { CourseCover } from "./Courses";
+import { liveState } from "../lib/live";
+import { useNow } from "../lib/useNow";
+
+function CourseDetail() {
+  const { courseId } = useParams();
+  const { t, L, fmtDate } = useI18n();
+  const { user } = useAuth();
+  const now = useNow(60_000);
+  const { course, sessions, enrolled, canSee, enr, progress, tasks, subs, grades } = useCourseData(courseId);
+  const announcements = useLive(
+    canSee ? query(collection(db, "announcements"), where("courseId", "==", courseId), orderBy("createdAt", "desc")) : null,
+    canSee ? `ann-${courseId}` : null
+  );
+
+  if (course.loading) return <PageSkeleton />;
+  if (!course.data) {
+    return (
+      <div className="container page">
+        <Empty>{t("common.notFound")}</Empty>
+      </div>
+    );
+  }
+
+  const c = course.data;
+  const sess = sessions.data || [];
+  const progByVideo = Object.fromEntries((progress.data || []).map((p) => [p.videoId, p]));
+  const watched = sess.filter((s) => s.videoId && progByVideo[s.videoId]?.completed).length;
+  const withVideo = sess.filter((s) => s.videoId).length;
+  const subByTask = Object.fromEntries((subs.data || []).map((s) => [s.taskId, s]));
+  const gradeByTask = Object.fromEntries((grades.data || []).map((g) => [g.taskId, g]));
+  const nextSession = sess.find((s) => s.videoId && !progByVideo[s.videoId]?.completed);
+
+  return (
+    <div className="container page">
+      <div className="course-layout">
+        <div className="stack-lg">
+          <header className="stack">
+            <h1>{L(c.title)}</h1>
+            <p className="muted" style={{ maxWidth: "65ch" }}>{L(c.description)}</p>
+            {!canSee && (
+              <Notice
+                tone={enr.data?.[0] ? "warn" : "info"}
+                action={<Link className="btn primary sm" to="/courses">{t("courses.request")}</Link>}
+              >
+                {enr.data?.[0] ? t("courses.expired") : user ? t("course.notEnrolled") : t("courses.loginToJoin")}
+              </Notice>
+            )}
+            {canSee && withVideo > 0 && (
+              <div className="stack" style={{ gap: 8, maxWidth: 420 }}>
+                <span className="small muted num">{t("course.progress", { done: watched, total: withVideo })}</span>
+                <Progress value={(watched / withVideo) * 100} label={t("course.progress", { done: watched, total: withVideo })} />
+              </div>
+            )}
+            {canSee && nextSession && (
+              <div>
+                <Link className="btn primary" to={`/watch/${nextSession.id}`}>
+                  <Play aria-hidden="true" />
+                  {watched > 0 ? t("course.continue") : t("course.watch")}: {nextSession.title}
+                </Link>
+              </div>
+            )}
+          </header>
+
+          <section aria-labelledby="sessions-h">
+            <h2 id="sessions-h" style={{ marginBlockEnd: 12 }}>{canSee ? t("course.sessions") : t("course.outline")}</h2>
+            <div className="panel flush">
+              {sess.length === 0 ? (
+                <Empty>{t("course.noVideo")}</Empty>
+              ) : (
+                <ol className="session-list">
+                  {sess.map((s, i) => {
+                    const st = sessionState(progByVideo[s.videoId]);
+                    return (
+                      <li key={s.id}>
+                        <span className={`session-num ${st}`} aria-hidden="true">
+                          {st === "watched" ? <Check /> : !canSee ? <Lock /> : <span className="num">{i + 1}</span>}
+                        </span>
+                        <div>
+                          <h3 style={{ fontSize: "1rem" }}>{s.title}</h3>
+                          <div className="row tiny muted">
+                            {s.durationMin > 0 && <span className="num">{t("common.minutes", { n: s.durationMin })}</span>}
+                            {s.liveAt && liveState(s, now) !== "ended" && (
+                              <span className="row" style={{ gap: 4 }}><Radio aria-hidden="true" width={14} />{t("live.at", { date: fmtDate(s.liveAt) })}</span>
+                            )}
+                            {canSee && s.videoId && (
+                              <span>{st === "watched" ? t("course.watched") : st === "progress" ? t("course.inProgress") : t("course.notStarted")}</span>
+                            )}
+                          </div>
+                        </div>
+                        {canSee && s.liveAt && liveState(s, now) === "open" ? (
+                          <Link className="btn primary sm" to={`/watch/${s.id}`}>
+                            <Radio aria-hidden="true" />
+                            {t("live.join")}
+                          </Link>
+                        ) : canSee && s.videoId ? (
+                          <Link className="btn secondary sm" to={`/watch/${s.id}`} aria-label={`${t("course.watch")}: ${s.title}`}>
+                            <Play aria-hidden="true" />
+                            {t("course.watch")}
+                          </Link>
+                        ) : canSee ? (
+                          <span className="tiny muted">{t("course.noVideo")}</span>
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
+            </div>
+          </section>
+
+          {canSee && (
+            <section aria-labelledby="tasks-h">
+              <h2 id="tasks-h" style={{ marginBlockEnd: 12 }}>{t("course.tasks")}</h2>
+              <div className="panel flush">
+                {(tasks.data || []).length === 0 ? (
+                  <Empty icon={ClipboardList}>{t("course.noTasks")}</Empty>
+                ) : (
+                  (tasks.data || []).map((task) => {
+                    const status = taskStatus(task, subByTask[task.id], gradeByTask[task.id]);
+                    const g = gradeByTask[task.id];
+                    return (
+                      <Link key={task.id} to={`/tasks/${task.id}`} className="task-row">
+                        <div>
+                          <h3 style={{ fontSize: "1rem" }}>{task.title}</h3>
+                          <span className="tiny muted">{t("course.due", { date: fmtDate(task.dueAt) })}</span>
+                        </div>
+                        <div className="row">
+                          {g && <strong className="num">{g.score}/{g.maxScore}</strong>}
+                          <Pill tone={STATUS_TONE[status]}>{t(`status.${status}`)}</Pill>
+                        </div>
+                      </Link>
+                    );
+                  })
+                )}
+              </div>
+            </section>
+          )}
+        </div>
+
+        <aside className="stack">
+          <div className="panel flush">
+            <CourseCover course={c} />
+          </div>
+          {canSee && (
+            <div className="panel">
+              <div className="panel-title">
+                <h3>{t("course.announcements")}</h3>
+                <Megaphone aria-hidden="true" width={18} />
+              </div>
+              {(announcements.data || []).length === 0 ? (
+                <p className="small muted">{t("course.noAnnouncements")}</p>
+              ) : (
+                <ul className="list" style={{ marginInline: -20 }}>
+                  {announcements.data.slice(0, 5).map((a) => (
+                    <li key={a.id}>
+                      <strong>{a.title}</strong>
+                      <p dir="auto" className="small" style={{ whiteSpace: "pre-wrap" }}>{a.body}</p>
+                      <span className="tiny muted">{fmtDate(a.createdAt, { dateStyle: "medium" })}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </aside>
+      </div>
+      {enrolled && <Assistant courseId={courseId} />}
+    </div>
+  );
+}
+
+export default CourseDetail;

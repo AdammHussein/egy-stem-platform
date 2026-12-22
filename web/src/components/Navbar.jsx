@@ -1,0 +1,120 @@
+import { useState } from "react";
+import { Link, NavLink, useNavigate } from "react-router-dom";
+import { collection, limit, query, where } from "firebase/firestore";
+import { Bell, BookOpen, GraduationCap, Home, LayoutDashboard, LogIn, LogOut, Menu, Presentation, Shield, Star, X } from "lucide-react";
+import ThemeToggle from "./ThemeToggle";
+import { db } from "../firebase/config";
+import { useAuth } from "../auth/AuthProvider";
+import { useI18n } from "../i18n/I18nProvider";
+import { useLive } from "../lib/useFirestore";
+import { LOGO_URL } from "../lib/data";
+
+function Navbar() {
+  const { user, role, logout } = useAuth();
+  const { t, locale, setLocale } = useI18n();
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+
+  const unread = useLive(
+    user ? query(collection(db, "notifications"), where("uid", "==", user.uid), where("readAt", "==", null), limit(1)) : null,
+    user ? `unread-${user.uid}` : null
+  );
+  const hasUnread = (unread.data?.length || 0) > 0;
+
+  const links = [
+    { to: "/", label: t("nav.home"), icon: Home, end: true },
+    { to: "/courses", label: t("nav.courses"), icon: BookOpen },
+    ...(user
+      ? [
+          { to: "/learn", label: t("nav.myLearning"), icon: LayoutDashboard },
+          { to: "/grades", label: t("nav.grades"), icon: Star },
+        ]
+      : []),
+    ...(role === "instructor" || role === "admin" ? [{ to: "/teach", label: t("nav.teach"), icon: Presentation }] : []),
+    ...(role === "admin" ? [{ to: "/admin", label: t("nav.admin"), icon: Shield }] : []),
+  ];
+
+  const handleLogout = async () => {
+    await logout();
+    navigate("/");
+  };
+
+  const toggleLang = () => setLocale(locale === "ar" ? "en" : "ar");
+
+  return (
+    <>
+      <nav className="navbar" aria-label="Main">
+        <div className="container nav-inner">
+          <Link to="/" className="logo" aria-label="EGY STEM">
+            <img src={LOGO_URL} alt="EGY STEM" width="160" height="40" />
+          </Link>
+
+          <ul className="nav-links">
+            {links.map((l) => (
+              <li key={l.to}>
+                <NavLink to={l.to} end={l.end}>{l.label}</NavLink>
+              </li>
+            ))}
+          </ul>
+
+          <div className="nav-actions">
+            <button type="button" className="lang-btn" onClick={toggleLang} lang={locale === "ar" ? "en" : "ar"}>
+              {t("nav.language")}
+            </button>
+            <ThemeToggle />
+            {user && (
+              <Link to="/inbox" className="icon-btn" aria-label={t("nav.inbox")}>
+                <Bell aria-hidden="true" />
+                {hasUnread && <span className="dot" />}
+              </Link>
+            )}
+            {!user && (
+              <>
+                <Link to="/login" className="btn ghost sm desktop-only">{t("nav.login")}</Link>
+                <Link to="/register" className="btn primary sm desktop-only">{t("nav.register")}</Link>
+              </>
+            )}
+            {user && (
+              <button type="button" className="btn ghost sm desktop-only" onClick={handleLogout}>
+                <LogOut aria-hidden="true" />
+                {t("nav.logout")}
+              </button>
+            )}
+            <button
+              type="button"
+              className="icon-btn menu-btn"
+              aria-label={t("nav.menu")}
+              aria-expanded={open}
+              aria-controls="mobile-menu"
+              onClick={() => setOpen((o) => !o)}
+            >
+              {open ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
+            </button>
+          </div>
+        </div>
+      </nav>
+
+      <div id="mobile-menu" className="mobile-menu" data-open={open} onClick={(e) => e.target.closest("a, button") && setOpen(false)}>
+        {links.map(({ to, label, icon: Icon, end }) => (
+          <NavLink key={to} to={to} end={end}>
+            <Icon aria-hidden="true" />
+            {label}
+          </NavLink>
+        ))}
+        {user ? (
+          <button type="button" className="linklike" onClick={handleLogout}>
+            <LogOut aria-hidden="true" />
+            {t("nav.logout")}
+          </button>
+        ) : (
+          <>
+            <NavLink to="/login"><LogIn aria-hidden="true" />{t("nav.login")}</NavLink>
+            <NavLink to="/register"><GraduationCap aria-hidden="true" />{t("nav.register")}</NavLink>
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
+export default Navbar;

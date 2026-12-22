@@ -1,0 +1,72 @@
+import { lazy, Suspense } from "react";
+import { Link, Route, Routes } from "react-router-dom";
+import Navbar from "./components/Navbar";
+import Footer from "./components/Footer";
+import { PageSkeleton } from "./components/ui";
+import { RequireAuth, RequireRole } from "./auth/guards";
+import { useI18n } from "./i18n/I18nProvider";
+
+import Home from "./pages/Home";
+import Login from "./pages/Login";
+import Register from "./pages/Register";
+import Courses from "./pages/Courses";
+
+// Student pages load on demand; staff pages are never downloaded by students.
+const Learn = lazy(() => import("./pages/Learn"));
+const CourseDetail = lazy(() => import("./pages/CourseDetail"));
+const Watch = lazy(() => import("./pages/Watch"));
+const TaskPage = lazy(() => import("./pages/TaskPage"));
+const Grades = lazy(() => import("./pages/Grades"));
+const Inbox = lazy(() => import("./pages/Inbox"));
+const Consent = lazy(() => import("./pages/Consent"));
+const TeachHome = lazy(() => import("./pages/teach/TeachHome"));
+const TeachCourse = lazy(() => import("./pages/teach/TeachCourse"));
+const Admin = lazy(() => import("./pages/admin/Admin"));
+
+function NotFound() {
+  const { t } = useI18n();
+  return (
+    <div className="container page">
+      <div className="empty">
+        <p>{t("common.notFound")}</p>
+        <Link className="btn secondary" to="/">{t("common.goHome")}</Link>
+      </div>
+    </div>
+  );
+}
+
+function App() {
+  const authed = (el) => <RequireAuth>{el}</RequireAuth>;
+  const staff = (el) => <RequireRole roles={["instructor", "admin"]}>{el}</RequireRole>;
+  return (
+    <>
+      <a href="#main" className="sr-only">Skip to content</a>
+      <Navbar />
+      <main id="main">
+        <Suspense fallback={<PageSkeleton />}>
+          <Routes>
+            <Route path="/" element={<Home />} />
+            <Route path="/login" element={<Login />} />
+            <Route path="/register" element={<Register />} />
+            <Route path="/courses" element={<Courses />} />
+            <Route path="/courses/:courseId" element={<CourseDetail />} />
+            <Route path="/learn" element={authed(<Learn />)} />
+            <Route path="/profile" element={authed(<Learn />)} />
+            <Route path="/watch/:sessionId" element={authed(<Watch />)} />
+            <Route path="/tasks/:taskId" element={authed(<TaskPage />)} />
+            <Route path="/grades" element={authed(<Grades />)} />
+            <Route path="/inbox" element={authed(<Inbox />)} />
+            <Route path="/consent" element={authed(<Consent />)} />
+            <Route path="/teach" element={staff(<TeachHome />)} />
+            <Route path="/teach/:courseId" element={staff(<TeachCourse />)} />
+            <Route path="/admin" element={<RequireRole roles={["admin"]}><Admin /></RequireRole>} />
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </Suspense>
+      </main>
+      <Footer />
+    </>
+  );
+}
+
+export default App;

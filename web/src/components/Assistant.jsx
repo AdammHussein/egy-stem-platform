@@ -1,0 +1,138 @@
+import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { collection, doc, limit, orderBy, query, where } from "firebase/firestore";
+import { Bot, Flag, Send, X } from "lucide-react";
+import { db } from "../firebase/config";
+import { askAssistant, errorMessage } from "../firebase/api";
+import { useAuth } from "../auth/AuthProvider";
+import { useI18n } from "../i18n/I18nProvider";
+import { useLive } from "../lib/useFirestore";
+import { Button, Notice, Pill } from "./ui";
+import config from "../../../shared/assistant.config.json";
+
+/** Floating course assistant. All AI calls go through the askAssistant Cloud Function. */
+export default function Assistant({ courseId }) {
+  const { t, locale, assistantName } = useI18n();
+  const { user, profile, isStaff } = useAuth();
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msgs, setMsgs] = useState([]);
+  const listRef = useRef(null);
+  const inputRef = useRef(null);
+
+  const needsConsent = !isStaff && profile && profile.ageGroup !== "18+";
+  const consent = useLive(needsConsent && open ? doc(db, "consents", user.uid) : null, needsConsent && open ? `consent-${user.uid}` : null);
+  const blockedByConsent = needsConsent && !consent.loading && consent.data?.status !== "verified";
+
+  const history = useLive(
+    open && user
+      ? query(collection(db, "aiLogs"), where("uid", "==", user.uid), where("courseId", "==", courseId), orderBy("createdAt", "desc"), limit(6))
+      : null,
+    open && user ? `ailog-${user.uid}-${courseId}` : null
+  );
+
+  useEffect(() => {
+    if (!history.data || msgs.length) return;
+    const past = [...history.data].reverse().flatMap((l) => [
+      { role: "me", text: l.question },
+      { role: "bot", text: l.answer, flagged: l.flagged, sources: l.sources },
+    ]);
+    setMsgs(past);
+  }, [history.data, msgs.length]);
+
+  useEffect(() => {
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
+  }, [msgs, busy]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    inputRef.current?.focus();
+    const onKey = (e) => e.key === "Escape" && setOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  const send = async (e) => {
+    e.preventDefault();
+    const question = q.trim();
+    if (!question || busy) return;
+    setQ("");
+    setMsgs((m) => [...m, { role: "me", text: question }]);
+    setBusy(true);
+    try {
+      const r = await askAssistant({ courseId, question, locale });
+      setMsgs((m) => [...m, { role: "bot", text: r.answer, flagged: r.flagged, sources: r.sources }]);
+    } catch (err) {
+      setMsgs((m) => [...m, { role: "bot", text: errorMessage(err, t), error: true }]);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!open) {
+    return (
+      <Button className="ai-fab" onClick={() => setOpen(true)} aria-haspopup="dialog">
+        <Bot aria-hidden="true" />
+        {t("ai.ask")}
+      </Button>
+    );
+  }
+
+  return (
+    <section className="ai-panel" role="dialog" aria-modal="false" aria-label={t("ai.ask")}>
+      <header className="ai-head">
+        <span className="avatar"><Bot aria-hidden="true" /></span>
+        <div>
+          <strong>{assistantName}</strong>
+          <div className="tiny" style={{ color: "var(--on-navy-2)" }}>{config.tagline[locale]}</div>
+        </div>
+        <button type="button" className="icon-btn" onClick={() => setOpen(false)} aria-label={t("ai.close")}>
+          <X aria-hidden="true" />
+        </button>
+      </header>
+
+      <div className="ai-msgs" ref={listRef} aria-live="polite">
+        <div className="msg bot">{t("ai.intro")}</div>
+        {blockedByConsent && (
+          <Notice tone="warn" action={<Link className="btn primary sm" to="/consent">{t("consent.bannerCta")}</Link>}>
+            {t("consent.banner")}
+          </Notice>
+        )}
+        {msgs.map((m, i) => (
+          <div key={i} className={`msg ${m.role}`}>
+            {m.text}
+            {m.role === "bot" && (m.flagged || m.sources?.length > 0) && (
+              <div className="meta">
+                {m.flagged && <Pill tone="warn" icon={false}><Flag aria-hidden="true" />{t("ai.flagged")}</Pill>}
+                {m.sources?.map((s) => <Pill key={s.id}>{t("ai.sources")}: {s.title}</Pill>)}
+              </div>
+            )}
+          </div>
+        ))}
+        {busy && <div className="msg bot muted">{t("ai.thinking")}</div>}
+      </div>
+
+      <div>
+        <form className="ai-form" onSubmit={send}>
+          <label className="sr-only" htmlFor="ai-q">{t("ai.placeholder")}</label>
+          <input
+            id="ai-q"
+            ref={inputRef}
+            className="input"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder={t("ai.placeholder")}
+            maxLength={config.limits.maxQuestionChars}
+            disabled={blockedByConsent}
+            autoComplete="off"
+          />
+          <Button type="submit" aria-label={t("ai.send")} disabled={!q.trim() || blockedByConsent} loading={busy}>
+            {!busy && <Send aria-hidden="true" style={{ transform: locale === "ar" ? "scaleX(-1)" : undefined }} />}
+          </Button>
+        </form>
+        <p className="ai-privacy">{t("ai.privacy")}</p>
+      </div>
+    </section>
+  );
+}

@@ -1,0 +1,426 @@
+rules_version = '2';
+
+// EGY STEM - least-privilege Firestore rules.
+// Roles live ONLY in Firebase Auth custom claims (token.role), set by Cloud Functions / scripts.
+// Anything that grants access (enrollments, devices, keys, grades visibility, points, achievements)
+// is written by the Admin SDK on the server, or by staff under the checks below.
+// Tests: tests/rules/*.test.js (run with `npm run test:rules`).
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- helpers ----------
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function claimRole() { return signedIn() ? request.auth.token.get('role', 'student') : ''; }
+    function isAdmin() { return claimRole() == 'admin'; }
+    function isInstructor() { return claimRole() == 'instructor'; }
+    function isStaff() { return isAdmin() || isInstructor(); }
+
+    function docPath(coll, id) { return /databases/$(database)/documents/$(coll)/$(id); }
+    function course(courseId) { return get(docPath('courses', courseId)).data; }
+
+    // Admins teach everything; instructors only courses listing them in instructorIds.
+    function teaches(courseId) {
+      return isAdmin()
+        || (isInstructor() && courseId is string
+            && exists(docPath('courses', courseId))
+            && me() in course(courseId).get('instructorIds', []));
+    }
+
+    function enrollmentActive(uid, courseId) {
+      let p = docPath('enrollments', uid + '_' + courseId);
+      return exists(p)
+        && get(p).data.active == true
+        && (get(p).data.get('expiresAt', null) == null || get(p).data.expiresAt > request.time);
+    }
+    function enrolled(courseId) { return signedIn() && courseId is string && enrollmentActive(me(), courseId); }
+
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function str(v, min, max) { return v is string && v.size() >= min && v.size() <= max; }
+    function optStr(data, key, max) { return !(key in data) || data[key] == null || str(data[key], 0, max); }
+    function httpsUrl(v) { return str(v, 9, 500) && v.matches('^https://[^\\s]+$'); }
+
+    // ---------- users ----------
+    // Students may only touch harmless profile fields. role/grades/points/achievements are
+    // NOT in the allow-list, so any attempt to write them is rejected.
+    function validProfile(d) {
+      return str(d.name, 1, 80)
+        && d.locale in ['ar', 'en']
+        && (!('leaderboardOptIn' in d) || d.leaderboardOptIn is bool)
+        && optStr(d, 'nickname', 24);
+    }
+    match /users/{userId} {
+      allow read: if signedIn() && (me() == userId || isStaff());
+      allow create: if signedIn() && me() == userId
+        && request.resource.data.keys().hasOnly(['name', 'locale', 'ageGroup', 'createdAt', 'leaderboardOptIn', 'nickname'])
+        && validProfile(request.resource.data)
+        && request.resource.data.ageGroup in ['8-12', '13-17', '18+']
+        && request.resource.data.createdAt == request.time;
+      allow update: if signedIn() && me() == userId
+        && changed().hasOnly(['name', 'locale', 'leaderboardOptIn', 'nickname'])
+        && validProfile(request.resource.data);
+      allow delete: if false;
+    }
+
+    // Parental consent (students under 18). Student/parent submits; only an admin verifies (via function).
+    match /consents/{userId} {
+      allow read: if signedIn() && (me() == userId || isAdmin());
+      allow create: if signedIn() && me() == userId
+        && request.resource.data.keys().hasOnly(['parentName', 'parentPhone', 'relation', 'agreed', 'status', 'createdAt'])
+        && str(request.resource.data.parentName, 2, 80)
+        && str(request.resource.data.parentPhone, 6, 20)
+        && request.resource.data.parentPhone.matches('^[+0-9 ]+$')
+        && request.resource.data.relation in ['mother', 'father', 'guardian']
+        && request.resource.data.agreed == true
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // ---------- catalog ----------
+    match /courses/{courseId} {
+      allow read: if resource.data.get('published', false) == true
+        || isAdmin()
+        || (isInstructor() && me() in resource.data.get('instructorIds', []));
+      allow create, delete: if isAdmin();
+      // Instructors may edit descriptive fields of courses they teach, never instructorIds/published/price.
+      allow update: if isAdmin()
+        || (teaches(courseId) && changed().hasOnly(['title', 'description', 'outcomes', 'coverUrl', 'updatedAt']));
+    }
+
+    match /sessions/{sessionId} {
+      allow read: if true;
+      allow create: if teaches(request.resource.data.courseId);
+      allow update: if teaches(resource.data.courseId) && teaches(request.resource.data.courseId);
+      allow delete: if teaches(resource.data.courseId);
+    }
+
+    // ---------- live classes ----------
+    // sessions/{id}.liveAt + liveDurationMin are public (the schedule). The link itself lives here,
+    // readable only by enrolled students and course staff.
+    function validLiveLink(d) {
+      return d.keys().hasOnly(['courseId', 'provider', 'url', 'youtubeId', 'updatedAt'])
+        && d.provider in ['youtube', 'zoom', 'meet', 'other']
+        && httpsUrl(d.url)
+        && (!('youtubeId' in d) || d.youtubeId == null
+            || (d.youtubeId is string && d.youtubeId.matches('^[A-Za-z0-9_-]{11}$')));
+    }
+    match /liveLinks/{sessionId} {
+      allow read: if teaches(resource.data.courseId) || enrolled(resource.data.courseId);
+      allow create: if teaches(request.resource.data.courseId)
+        && get(docPath('sessions', sessionId)).data.courseId == request.resource.data.courseId
+        && validLiveLink(request.resource.data);
+      allow update: if teaches(resource.data.courseId)
+        && request.resource.data.courseId == resource.data.courseId
+        && validLiveLink(request.resource.data);
+      allow delete: if teaches(resource.data.courseId);
+    }
+
+    // attendance/{sessionId}_{uid}: written by the student's live page once a minute, only during the
+    // class window (15 min before start to 60 min after the planned end). Minutes can't outrun the clock.
+    function liveSession(sessionId) { return get(docPath('sessions', sessionId)).data; }
+    function liveWindowOpen(s) {
+      return s.get('liveAt', null) is timestamp
+        && request.time > s.liveAt - duration.value(15, 'm')
+        && request.time < s.liveAt + duration.value(int(s.get('liveDurationMin', 120)) + 60, 'm');
+    }
+    function validAttendance(d) {
+      return d.keys().hasOnly(['uid', 'sessionId', 'courseId', 'firstSeen', 'lastSeen', 'minutes'])
+        && d.uid == me()
+        && d.courseId == liveSession(d.sessionId).courseId
+        && liveWindowOpen(liveSession(d.sessionId))
+        && d.minutes is int && d.minutes >= 0 && d.minutes <= 600
+        && d.lastSeen == request.time;
+    }
+    match /attendance/{attendanceId} {
+      // A student may read their own record even before it exists (the id ends with their uid).
+      allow get: if signedIn() && attendanceId.matches('^.+_' + me() + '$')
+        && (resource == null || resource.data.uid == me());
+      allow read: if signedIn() && resource != null
+        && (resource.data.uid == me() || teaches(resource.data.courseId));
+      allow create: if signedIn()
+        && attendanceId == request.resource.data.sessionId + '_' + me()
+        && validAttendance(request.resource.data)
+        && enrolled(request.resource.data.courseId)
+        && request.resource.data.firstSeen == request.time
+        && request.resource.data.minutes <= 1;
+      allow update: if signedIn()
+        && resource.data.uid == me()
+        && changed().hasOnly(['lastSeen', 'minutes'])
+        && validAttendance(request.resource.data)
+        && enrolled(request.resource.data.courseId)
+        && request.resource.data.minutes >= resource.data.minutes
+        && (request.resource.data.minutes - resource.data.minutes) * 60
+             <= (request.time - resource.data.lastSeen).seconds() + 60;
+      allow delete: if false;
+    }
+
+    // Video metadata only. Keys are in videoKeys/courseKeys which no client can read.
+    match /videos/{videoId} {
+      allow read: if signedIn();
+      allow create: if teaches(request.resource.data.courseId)
+        && request.resource.data.keys().hasOnly(['courseId', 'title', 'r2Path', 'durationSec', 'egyvPath', 'createdAt']);
+      allow update: if teaches(resource.data.courseId) && teaches(request.resource.data.courseId)
+        && request.resource.data.keys().hasOnly(['courseId', 'title', 'r2Path', 'durationSec', 'egyvPath', 'createdAt']);
+      allow delete: if teaches(resource.data.courseId);
+    }
+
+    // AI grounding material (notes/transcripts) - visible to enrolled students and course staff.
+    match /courseMaterials/{materialId} {
+      allow read: if teaches(resource.data.courseId) || enrolled(resource.data.courseId);
+      allow create: if teaches(request.resource.data.courseId);
+      allow update: if teaches(resource.data.courseId) && teaches(request.resource.data.courseId);
+      allow delete: if teaches(resource.data.courseId);
+    }
+
+    // ---------- server-only secrets & state ----------
+    match /videoKeys/{id}   { allow read, write: if false; }
+    match /courseKeys/{id}  { allow read, write: if false; }
+    match /devices/{id}     { allow read, write: if false; }
+    match /licenses/{id}    { allow read: if isAdmin(); allow write: if false; }
+    match /rateLimits/{id}  { allow read, write: if false; }
+    match /aiUsage/{id}     { allow read: if isAdmin(); allow write: if false; }
+    match /auditLog/{id}    { allow read: if isAdmin(); allow write: if false; }
+
+    // ---------- enrollments (server-controlled) ----------
+    match /enrollments/{enrollmentId} {
+      allow read: if signedIn() && (resource.data.uid == me() || teaches(resource.data.courseId));
+      allow write: if false; // only the setEnrollment Cloud Function (Admin SDK) writes here
+    }
+
+    // A student may *ask* to join; this grants nothing. Admin activates via setEnrollment.
+    match /enrollmentRequests/{requestId} {
+      allow read: if signedIn() && (resource.data.uid == me() || isAdmin());
+      allow create: if signedIn()
+        && requestId == me() + '_' + request.resource.data.courseId
+        && request.resource.data.keys().hasOnly(['uid', 'courseId', 'note', 'createdAt'])
+        && request.resource.data.uid == me()
+        && exists(docPath('courses', request.resource.data.courseId))
+        && optStr(request.resource.data, 'note', 300)
+        && request.resource.data.createdAt == request.time;
+      allow delete: if isAdmin() || (signedIn() && resource.data.uid == me());
+      allow update: if false;
+    }
+
+    // ---------- tasks ----------
+    function validTask(d) {
+      return str(d.title, 1, 140)
+        && str(d.description, 0, 5000)
+        && d.dueAt is timestamp
+        && d.maxScore is number && d.maxScore > 0 && d.maxScore <= 1000
+        && d.links is list && d.links.size() <= 10
+        && (!('sessionId' in d) || d.sessionId == null || d.sessionId is string)
+        && (!('aiSuggest' in d) || d.aiSuggest is bool)
+        && optStr(d, 'rubric', 3000);
+    }
+    match /tasks/{taskId} {
+      allow read: if teaches(resource.data.courseId) || enrolled(resource.data.courseId);
+      allow create: if teaches(request.resource.data.courseId) && validTask(request.resource.data);
+      allow update: if teaches(resource.data.courseId)
+        && request.resource.data.courseId == resource.data.courseId
+        && validTask(request.resource.data);
+      allow delete: if teaches(resource.data.courseId);
+    }
+
+    // ---------- submissions: {taskId}_{uid} ----------
+    // Only the student's work lives here. Scores live in /grades so drafts are never visible early.
+    function task(taskId) { return get(docPath('tasks', taskId)).data; }
+    function validSubmissionContent(d) {
+      return (('link' in d) && d.link != null ? httpsUrl(d.link) : true)
+        && optStr(d, 'text', 5000)
+        && ((('link' in d) && d.link != null) || (('text' in d) && d.text is string && d.text.size() > 0));
+    }
+    match /submissions/{submissionId} {
+      allow read: if signedIn() && (resource.data.uid == me() || teaches(resource.data.courseId));
+
+      allow create: if signedIn()
+        && submissionId == request.resource.data.taskId + '_' + me()
+        && request.resource.data.keys().hasOnly(['uid', 'taskId', 'courseId', 'link', 'text', 'status', 'late', 'submittedAt'])
+        && request.resource.data.uid == me()
+        && request.resource.data.courseId == task(request.resource.data.taskId).courseId
+        && enrolled(request.resource.data.courseId)
+        && request.resource.data.status == 'submitted'
+        && request.resource.data.submittedAt == request.time
+        && request.resource.data.late == (request.time > task(request.resource.data.taskId).dueAt)
+        && validSubmissionContent(request.resource.data);
+
+      // Resubmission is allowed until the grade is published (status becomes 'graded' server-side).
+      allow update: if signedIn()
+        && resource.data.uid == me()
+        && resource.data.status == 'submitted'
+        && enrolled(resource.data.courseId)
+        && changed().hasOnly(['link', 'text', 'late', 'submittedAt'])
+        && request.resource.data.submittedAt == request.time
+        && request.resource.data.late == (request.time > task(resource.data.taskId).dueAt)
+        && validSubmissionContent(request.resource.data);
+
+      allow delete: if false;
+    }
+
+    // ---------- grades: {taskId}_{uid} ----------
+    // Students can read a grade only once published. Students can never write.
+    function validGrade(gradeId, d) {
+      let t = task(d.taskId);
+      return gradeId == d.taskId + '_' + d.uid
+        && d.keys().hasOnly(['uid', 'taskId', 'courseId', 'score', 'maxScore', 'feedback', 'published',
+                             'gradedBy', 'updatedAt', 'publishedAt', 'source', 'suggestionId', 'taskTitle'])
+        && d.courseId == t.courseId
+        && d.maxScore == t.maxScore
+        && d.score is number && d.score >= 0 && d.score <= t.maxScore
+        && optStr(d, 'feedback', 3000)
+        && optStr(d, 'taskTitle', 140)
+        && d.published is bool
+        && d.gradedBy == me()
+        && d.updatedAt == request.time
+        && d.source in ['instructor', 'ai-approved'];
+    }
+    match /grades/{gradeId} {
+      allow read: if signedIn()
+        && ((resource.data.uid == me() && resource.data.published == true) || teaches(resource.data.courseId));
+      allow create: if teaches(request.resource.data.courseId) && validGrade(gradeId, request.resource.data);
+      allow update: if teaches(resource.data.courseId)
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.taskId == resource.data.taskId
+        && validGrade(gradeId, request.resource.data);
+      allow delete: if teaches(resource.data.courseId);
+    }
+
+    // ---------- progress: {uid}_{videoId} ----------
+    // Client-reported, but bounded: watchedSeconds can only grow about as fast as real time (<= 2.5x).
+    function video(videoId) { return get(docPath('videos', videoId)).data; }
+    function validProgressShape(d) {
+      return d.keys().hasOnly(['uid', 'videoId', 'courseId', 'sessionId', 'position', 'duration', 'watchedSeconds', 'completed', 'updatedAt'])
+        && d.uid == me()
+        && d.courseId == video(d.videoId).courseId
+        && d.position is number && d.position >= 0
+        && d.duration is number && d.duration > 0 && d.duration < 36000
+        && d.watchedSeconds is number && d.watchedSeconds >= 0 && d.watchedSeconds <= d.duration
+        && d.completed is bool
+        && (d.completed == false || d.watchedSeconds >= d.duration * 0.9)
+        && d.updatedAt == request.time;
+    }
+    match /progress/{progressId} {
+      allow read: if signedIn() && (resource.data.uid == me() || teaches(resource.data.courseId));
+      allow create: if signedIn()
+        && progressId == me() + '_' + request.resource.data.videoId
+        && validProgressShape(request.resource.data)
+        && enrolled(request.resource.data.courseId)
+        && request.resource.data.watchedSeconds <= 60;
+      allow update: if signedIn()
+        && resource.data.uid == me()
+        && request.resource.data.videoId == resource.data.videoId
+        && validProgressShape(request.resource.data)
+        && enrolled(request.resource.data.courseId)
+        && request.resource.data.watchedSeconds >= resource.data.watchedSeconds
+        && request.resource.data.watchedSeconds - resource.data.watchedSeconds
+             <= (request.time - resource.data.updatedAt).seconds() * 2.5 + 15
+        && (resource.data.completed == false || request.resource.data.completed == true);
+      allow delete: if false;
+    }
+
+    // ---------- follow-up aggregates (server-written) ----------
+    match /courseStudentStats/{id} {
+      // `resource == null`: a student's live listener may start before the server creates the doc.
+      allow get: if signedIn() && (resource == null || resource.data.uid == me() || teaches(resource.data.courseId));
+      allow list: if signedIn() && (resource.data.uid == me() || teaches(resource.data.courseId));
+      allow write: if false;
+    }
+    match /userStats/{userId} {
+      allow read: if signedIn() && (me() == userId || isStaff());
+      allow write: if false;
+    }
+
+    // ---------- achievements ----------
+    match /achievements/{achievementId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /userAchievements/{id} {
+      allow read: if signedIn() && (resource.data.uid == me() || isStaff());
+      allow write: if false;
+    }
+    // Opt-in only: a doc exists here only while users/{uid}.leaderboardOptIn == true (server-maintained).
+    match /leaderboard/{userId} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
+    // ---------- communication ----------
+    match /announcements/{announcementId} {
+      allow read: if signedIn() && (
+        resource.data.courseId == null || teaches(resource.data.courseId) || enrolled(resource.data.courseId));
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['courseId', 'title', 'body', 'createdBy', 'createdAt'])
+        && str(request.resource.data.title, 1, 140)
+        && str(request.resource.data.body, 1, 5000)
+        && request.resource.data.createdBy == me()
+        && request.resource.data.createdAt == request.time
+        && (request.resource.data.courseId == null ? isAdmin() : teaches(request.resource.data.courseId));
+      allow update: if false;
+      allow delete: if isAdmin() || (resource.data.courseId != null && teaches(resource.data.courseId));
+    }
+
+    // Direct messages: staff -> a student enrolled in a course they teach. Recipient can mark read.
+    match /messages/{messageId} {
+      allow read: if signedIn() && (resource.data.toUid == me() || resource.data.fromUid == me() || isAdmin());
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['toUid', 'fromUid', 'courseId', 'body', 'createdAt', 'readAt'])
+        && request.resource.data.fromUid == me()
+        && str(request.resource.data.body, 1, 3000)
+        && request.resource.data.readAt == null
+        && request.resource.data.createdAt == request.time
+        && teaches(request.resource.data.courseId)
+        && exists(docPath('enrollments', request.resource.data.toUid + '_' + request.resource.data.courseId));
+      allow update: if signedIn() && resource.data.toUid == me()
+        && changed().hasOnly(['readAt']) && request.resource.data.readAt == request.time;
+      allow delete: if false;
+    }
+
+    // Nudges, grade notices, badges (server-written).
+    match /notifications/{notificationId} {
+      allow read: if signedIn() && resource.data.uid == me();
+      allow update: if signedIn() && resource.data.uid == me()
+        && changed().hasOnly(['readAt']) && request.resource.data.readAt == request.time;
+      allow create, delete: if false;
+    }
+
+    // ---------- AI ----------
+    // Suggestions are created by the server and NEVER become grades on their own.
+    // Course staff review them; approving means staff write a grade themselves (rules above).
+    match /aiSuggestions/{suggestionId} {
+      allow read: if teaches(resource.data.courseId);
+      allow create, delete: if false;
+      allow update: if teaches(resource.data.courseId)
+        && resource.data.status == 'pending'
+        && changed().hasOnly(['status', 'reviewedBy', 'reviewedAt'])
+        && request.resource.data.status in ['approved', 'rejected']
+        && request.resource.data.reviewedBy == me()
+        && request.resource.data.reviewedAt == request.time;
+    }
+    match /aiLogs/{logId} {
+      allow read: if signedIn() && (resource.data.uid == me() || teaches(resource.data.courseId));
+      allow write: if false;
+    }
+    match /aiFlags/{flagId} {
+      allow read: if teaches(resource.data.courseId);
+      allow update: if teaches(resource.data.courseId)
+        && changed().hasOnly(['status', 'resolvedBy', 'resolvedAt'])
+        && request.resource.data.status == 'resolved'
+        && request.resource.data.resolvedBy == me()
+        && request.resource.data.resolvedAt == request.time;
+      allow create, delete: if false;
+    }
+
+    // Public, non-secret app config (e.g. feature flags). Admin-editable.
+    match /config/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Everything else: denied.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

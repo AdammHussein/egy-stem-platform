@@ -1,0 +1,64 @@
+# Runs every check on each push and pull request. Free for private repos within GitHub's
+# monthly Actions minutes (2,000 min/month on the Free plan; one run takes about 5 minutes).
+# Uses only the local emulators (demo project): no secrets, nothing is deployed.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # No real Firebase config in CI: the web app builds and tests against the emulators.
+      VITE_USE_EMULATORS: "true"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            functions/package-lock.json
+            web/package-lock.json
+
+      - uses: actions/setup-java@v4 # the Firestore emulator needs Java 21+
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Cache emulator downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-${{ hashFiles('package-lock.json') }}
+
+      - name: Install
+        run: |
+          npm ci
+          npm ci --prefix functions
+          npm ci --prefix web
+
+      - name: Lint
+        run: npm --prefix web run lint
+
+      - name: Build web app
+        run: npm run build
+
+      - name: Tests (unit, rules, integration, web, desktop)
+        run: npm test
+
+      - name: Video cost stays under budget
+        run: npm run cost
