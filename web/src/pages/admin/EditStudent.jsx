@@ -38,7 +38,7 @@ export default function EditStudent({ r, onDone, onCancel }) {
       <h3>{t("staff.editInfo")}</h3>
       {Object.keys(errors).length > 0 && <Notice tone="bad">{t("info.fix")}</Notice>}
       <div className="form-grid">
-        <Field label={t("staff.accountName")} error={errors.name}><input className="input" dir="auto" maxLength={80} autoComplete="off" value={f.name} onChange={set("name")} aria-invalid={Boolean(errors.name)} /></Field>
+        {!r.complete && <Field label={t("staff.accountName")} error={errors.name}><input className="input" dir="auto" maxLength={80} autoComplete="off" value={f.name} onChange={set("name")} aria-invalid={Boolean(errors.name)} /></Field>}
         <Field label={t("auth.ageGroup")}>
           <select className="select" value={f.ageGroup} onChange={set("ageGroup")}>
             {!r.ageGroup && <option value="">—</option>}

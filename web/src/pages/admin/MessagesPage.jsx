@@ -19,7 +19,7 @@ import { certificateGap } from "../../../../shared/logic/certificates.js";
 import { AnnouncementForm, AnnouncementList } from "../teach/CommsTab";
 import { certificateFacts, cleanEmailHtml, dateVars, fill, fromDay, nextLives, plainText, scoreVars, templateVars, toDay, whatsappText } from "../../../../shared/logic/outreach.js";
 
-const nameOf = (r) => r.nameAr || r.name;
+const nameOf = (r) => r.nameEn || r.name;
 const uses = (tpl, ...names) => names.some((n) => new RegExp(`\\{\\{\\s*${n}\\s*\\}\\}`, "i").test(tpl.subject + tpl.body));
 /** What is missing, in words: both date variables of a pair read as one thing. */
 const missingNames = (list, t) => [...new Set(list.map((k) => (["Start", "StartAr", "Live", "LiveAr", "SCODE", "Course", "Score", "Max"].includes(k) ? t(`out.var.${k.replace(/Ar$/, "").replace("Max", "Score")}`) : k)))].join(t("common.comma"));

@@ -27,15 +27,40 @@ function uidOf(token) {
   throw new HttpError(401, "login");
 }
 
-/** One Workers AI call. Models answer in one of two shapes; a cut-off or empty answer returns "". */
+const isBusy = (err) => /\b3040\b|capacity|too slow/i.test(String(err?.message)); // not "daily free allocation used up", which waiting can't fix
+
+const TRY_MS = 11_000;
+const ANSWER_MS = 34_000;
+function inTime(promise, ms) {
+  let timer;
+  const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error("too slow")), Math.max(ms, 0)); });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * One Workers AI answer. The free models are sometimes full for a moment: rather than queue (up to 90 seconds),
+ * try again quickly, then ask the backup model. The website stops waiting after 40 seconds, so all tries end before that. Models answer in one of two shapes; a cut-off or empty answer returns "".
+ */
 async function runModel(env, { system, user, maxTokens }) {
-  const r = await env.AI.run(env.AI_MODEL, {
+  const input = {
     messages: [{ role: "system", content: system }, { role: "user", content: user }],
     max_completion_tokens: maxTokens,
     temperature: 0.2,
-    chat_template_kwargs: { enable_thinking: false },
-  });
-  return r?.choices?.[0]?.message?.content ?? r?.response ?? "";
+  };
+  const end = Date.now() + ANSWER_MS;
+  const tries = [[env.AI_MODEL, 0], [env.AI_MODEL, 800], [env.AI_BACKUP_MODEL, 0], [env.AI_MODEL, 2000], [env.AI_BACKUP_MODEL, 0]].filter(([m]) => m);
+  let last;
+  for (const [name, wait] of tries) {
+    if (wait) await new Promise((done) => setTimeout(done, wait * (0.75 + Math.random() / 2))); // spread out, so a class doesn't retry all at once
+    try {
+      const r = await inTime(env.AI.run(name, name.includes("gemma-4") ? { ...input, chat_template_kwargs: { enable_thinking: false } } : input, { rejectIfBusy: true }), Math.min(TRY_MS, end - Date.now()));
+      return r?.choices?.[0]?.message?.content ?? r?.response ?? "";
+    } catch (err) {
+      if (!isBusy(err)) throw err;
+      last = err;
+    }
+  }
+  throw last;
 }
 
 async function ask(env, fs, uid, body) {
@@ -58,7 +83,7 @@ async function ask(env, fs, uid, body) {
   if (slot !== "ok") throw new HttpError(429, slot);
 
   const { flag, ...a } = await answerQuestion({
-    raw, locale, ageGroup: user.ageGroup, buddy: user.buddy, courseTitle: course.title?.[locale] || courseId, materials,
+    raw, locale, ageGroup: user.ageGroup, buddy: user.buddy, courseTitle: course.title?.[locale] || courseId, materials, history: body.history,
     provider: PROVIDER, complete: (p) => runModel(env, p),
   });
   const log = {
@@ -102,7 +127,7 @@ async function suggest(env, fs, uid, body) {
 
 const ROUTES = { "/ask": ask, "/suggest": suggest };
 
-/** env: AI, AI_MODEL, LIMITS.take(key, perMinute, perDay), ALLOWED_ORIGINS, FIREBASE_PROJECT_ID, FIRESTORE_URL? */
+/** env: AI, AI_MODEL, AI_BACKUP_MODEL?, LIMITS.take(key, perMinute, perDay), ALLOWED_ORIGINS, FIREBASE_PROJECT_ID, FIRESTORE_URL? */
 export async function handle(request, env) {
   const origin = request.headers.get("Origin") || "";
   const allowed = env.ALLOWED_ORIGINS.split(",").includes(origin);

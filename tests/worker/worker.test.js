@@ -25,7 +25,7 @@ let model;
 let calls;
 let counters;
 const env = {
-  AI: { run: async (_m, input) => { calls.push(input); return model(input); } },
+  AI: { run: async (name, input, options) => { calls.push(input); return model(input, name, options); } },
   AI_MODEL: "fake", ALLOWED_ORIGINS: ORIGIN, FIREBASE_PROJECT_ID: PROJECT, FIRESTORE_URL: `http://${FS}`,
   LIMITS: { take: async (k, m, d) => { const r = take(counters[k] || {}, m, d); counters[k] = r.state; return r.result; } },
 };
@@ -97,6 +97,19 @@ describe("ask", () => {
   test("a used-up free allowance is a 503, so the website can fall back to the notes", async () => {
     model = async () => { throw new Error("3036: daily free allocation"); };
     assert.equal((await post("/ask", q)).status, 503);
+  });
+  test("a busy model is tried again, then the backup answers", async () => {
+    const names = [];
+    env.AI_BACKUP_MODEL = "backup";
+    model = async (_i, name, options) => {
+      names.push(name);
+      assert.equal(options.rejectIfBusy, true);
+      if (name === "fake") throw new Error("3040: Capacity temporarily exceeded, please try again.");
+      return says("[[CHAT]] Hi!")();
+    };
+    const r = await post("/ask", { ...q, question: "How are you?" });
+    delete env.AI_BACKUP_MODEL;
+    assert.deepEqual([r.status, r.body.answer, r.body.provider, names], [200, "Hi!", "workers-ai-chat", ["fake", "fake", "backup"]]);
   });
   test("one student can't use up everyone's questions", async () => {
     const status = [];

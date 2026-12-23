@@ -14,7 +14,7 @@
     }
   },
   "limits": {
-    "questionsPerDay": 10,
+    "questionsPerDay": 20,
     "questionsPerMinute": 3,
     "maxQuestionChars": 600,
     "maxAnswerTokens": 400

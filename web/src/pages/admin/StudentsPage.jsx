@@ -1,13 +1,13 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { collection, deleteDoc, doc, query, where } from "firebase/firestore";
-import { ChevronDown, Download, KeyRound, Mail, MessageCircle, Pencil, Users } from "lucide-react";
+import { Award, ChevronDown, Download, KeyRound, Mail, MessageCircle, Pencil, Users } from "lucide-react";
 import { db } from "../../firebase/config";
 import { errorMessage, reviewConsent, sendPasswordLink, setEnrollment, setMode, setRole } from "../../firebase/api";
 import { useI18n } from "../../i18n/I18nProvider";
 import { isEnrollmentActive, toMillis, whatsappLink } from "../../lib/data";
 import { governorateName } from "../../lib/governorates";
-import { loadStudentRecords, studentSheet } from "../../lib/records";
+import { certificateSheet, loadStudentRecords, studentSheet } from "../../lib/records";
 import { useLive } from "../../lib/useFirestore";
 import { downloadXlsx } from "../../lib/xlsx";
 import { Button, Empty, Field, Pill, Skeleton, useToast } from "../../components/ui";
@@ -51,7 +51,7 @@ function Waiting({ records, title, reload }) {
   const waiting = consents.data || [];
   const who = (uid) => {
     const r = records[uid];
-    return <><strong dir="auto">{r?.nameAr || r?.name || uid.slice(0, 8)}</strong>{r?.ageGroup && <span className="tiny muted num" dir="ltr"> {r.ageGroup}</span>}</>;
+    return <><strong dir="auto">{r?.nameEn || r?.name || uid.slice(0, 8)}</strong>{r?.ageGroup && <span className="tiny muted num" dir="ltr"> {r.ageGroup}</span>}</>;
   };
   const about = (r) => r && [r.gradeLevel, r.school].filter(Boolean).join(" · ");
 
@@ -236,6 +236,13 @@ export default function StudentsPage({ courses }) {
           <Button size="sm" variant="secondary" disabled={!found.length} onClick={() => downloadXlsx("egy-stem-students.xlsx", [studentSheet({ list: found, courseTitle: title, t, locale, fmtDate })])}>
             <Download aria-hidden="true" />{t("info.download")}
           </Button>
+          <Button size="sm" variant="secondary" disabled={!found.some((r) => r.code)} onClick={() => {
+            downloadXlsx("egy-stem-certificates.xlsx", [certificateSheet(found)]);
+            const skipped = found.filter((r) => !r.code).length;
+            if (skipped) toast(t("cert.skipped", { n: skipped }));
+          }}>
+            <Award aria-hidden="true" />{t("cert.sheet")}
+          </Button>
         </div>
         <p className="small muted num">{t("info.count", { n: found.length, missing: found.filter((r) => !r.complete).length })}</p>
         {found.length === 0 ? <Empty icon={Users}>{t("err.notFound")}</Empty> : (
@@ -249,7 +256,7 @@ export default function StudentsPage({ courses }) {
                       <td className="num" dir="ltr">{r.code || <span className="muted">—</span>}</td>
                       <th scope="row">
                         <button type="button" className="sheet-name" aria-expanded={open === r.uid} onClick={() => show(open === r.uid ? null : r.uid)}>
-                          <span><span dir="auto">{r.nameAr || r.name}</span>{r.nameEn && <small dir="ltr">{r.nameEn}</small>}</span>
+                          <span><span dir="auto">{r.nameEn || r.name}</span>{r.nameAr && <small dir="rtl">{r.nameAr}</small>}</span>
                           <ChevronDown aria-hidden="true" />
                         </button>
                         {!r.complete && <Pill tone="warn">{t("info.missing")}</Pill>}

@@ -76,12 +76,13 @@ export default function Assistant({ courseId }) {
     e.preventDefault();
     const question = q.trim();
     if (!question || busy) return;
+    const history = msgs.filter((m) => !m.error).slice(-4).map(({ role, text }) => ({ role, text }));
     setQ("");
     setMsgs((m) => [...m, { role: "me", text: question }]);
     setBusy(true);
     setMood("thinking");
     try {
-      const r = await askAssistant({ courseId, courseTitle: L(course.data?.title) || courseId, question, locale, ageGroup: profile?.ageGroup, buddy: profile?.buddy });
+      const r = await askAssistant({ courseId, courseTitle: L(course.data?.title) || courseId, question, history, locale, ageGroup: profile?.ageGroup, buddy: profile?.buddy });
       setMsgs((m) => [...m, { role: "bot", text: r.answer, flagged: r.flagged, sources: r.sources, general: isGeneral(r) }]);
       setMood(r.flagged ? "confused" : "happy");
     } catch (err) {

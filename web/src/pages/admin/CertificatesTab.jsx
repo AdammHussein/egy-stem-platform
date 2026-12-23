@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { collection } from "firebase/firestore";
-import { Award, FileUp, Trash2 } from "lucide-react";
+import { Award, Download, FileUp, Trash2 } from "lucide-react";
 import { db } from "../../firebase/config";
 import { errorMessage } from "../../firebase/api";
 import { useI18n } from "../../i18n/I18nProvider";
 import { removeCertificate, saveCertificateFile, saveCertificateLinks } from "../../lib/certificateStore";
-import { loadStudentRecords } from "../../lib/records";
+import { certificateSheet, loadStudentRecords } from "../../lib/records";
 import { useLive } from "../../lib/useFirestore";
+import { downloadXlsx } from "../../lib/xlsx";
 import { useNoStrayDrops } from "../../lib/useNoStrayDrops";
 import { certificateGap, readLinks, studentIn } from "../../../../shared/logic/certificates.js";
 import { Button, Empty, Field, Notice, Pill, Skeleton, useToast } from "../../components/ui";
@@ -129,6 +130,10 @@ export default function CertificatesTab({ courses }) {
       </Field>
       {rows.length === 0 ? <Empty icon={Award}>{t("cert.noStudents")}</Empty> : (
         <>
+          <div className="row">
+            <Button size="sm" variant="secondary" disabled={!rows.some((r) => r.code)} onClick={() => downloadXlsx("egy-stem-certificates.xlsx", [certificateSheet(rows)])}><Download aria-hidden="true" />{t("cert.sheet")}</Button>
+            <span className="small muted">{t("cert.sheetHint")}</span>
+          </div>
           <div className="cert-add">
             <div className="stack">
               <h3>{t("cert.files")}</h3>

@@ -6,6 +6,7 @@ import { auth, db } from "./config";
 import { INFO_KEYS } from "../lib/studentInfo";
 import { isEnrollmentActive } from "../lib/data";
 import { joinDevices } from "../../../shared/logic/devices.js";
+import { accountName } from "../../../shared/logic/names.js";
 import { studentCode } from "../../../shared/logic/outreach.js";
 
 // Staff actions, written straight to Firestore. firestore.rules decide who may do each one, so a
@@ -64,6 +65,9 @@ export async function giveStudentCodes(uids) {
   }
   return given;
 }
+
+/** Admin: students who joined before the site used English names. rows: [{ uid, name }] */
+export const setAccountNames = (rows) => Promise.allSettled(rows.map((r) => updateDoc(doc(db, "users", r.uid), { name: r.name })));
 
 /** Admin: refresh the copies of WhatsApp numbers that course instructors use for reminders. */
 export async function savePhoneCopies(rows) {
@@ -156,9 +160,10 @@ async function setInfo(batch, uid, f) {
     .forEach((e) => batch.set(doc(db, "phones", `${uid}_${e.courseId}`), { uid, courseId: e.courseId, whatsapp: f.whatsapp.trim() }));
 }
 
-/** Student: their own details. */
+/** Student: their own details. Their English name becomes the name everyone sees. */
 export async function saveMyInfo(uid, f) {
   const batch = writeBatch(db);
+  batch.update(doc(db, "users", uid), { name: accountName(f.nameEn) });
   await setInfo(batch, uid, f);
   await batch.commit();
 }
@@ -166,7 +171,7 @@ export async function saveMyInfo(uid, f) {
 /** Admin: correct a student's details. The log keeps which fields changed, never what they say. */
 export async function saveStudentDetails(r, f, withInfo) {
   const batch = writeBatch(db);
-  const account = { name: f.name.trim(), ...(f.ageGroup ? { ageGroup: f.ageGroup } : {}) };
+  const account = { name: withInfo ? accountName(f.nameEn) : f.name.trim(), ...(f.ageGroup ? { ageGroup: f.ageGroup } : {}) };
   if (Object.keys(account).some((k) => account[k] !== r[k])) batch.update(doc(db, "users", r.uid), account);
   if (withInfo) await setInfo(batch, r.uid, f);
   addAudit(batch, "editStudent", { uid: r.uid, fields: Object.keys(f).filter((k) => f[k].trim() !== (r[k] || "")) });

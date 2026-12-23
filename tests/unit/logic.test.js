@@ -194,6 +194,22 @@ describe("assistant answers", () => {
       assert.deepEqual([r.grounded, r.flagged, r.sources, r.flag, isGeneral(r)], [false, false, [], undefined, true]);
     }
   });
+  test("small talk is friendly, isn't labelled as knowledge and doesn't bother the instructor", async () => {
+    const r = await answerQuestion({ ...base, raw: "How are you?", provider: "ai", complete: async () => "[[CHAT]] I'm great, thanks!" });
+    assert.deepEqual([r.answer, r.provider, r.flagged, r.grounded, isGeneral(r)], ["I'm great, thanks!", "ai-chat", false, false, false]);
+    for (const [raw, locale] of [["Hello!", "en"], ["إزيك؟", "ar"], ["السلام عليكم", "ar"]]) {
+      const n = await answerQuestion({ ...base, raw, locale }); // without the AI too
+      assert.deepEqual([n.flagged, isGeneral(n)], [false, false]);
+    }
+  });
+  test("the model sees the last few messages, without personal details", async () => {
+    let seen = "";
+    const history = [{ role: "me", text: "old" }, { role: "bot", text: "old answer" }, { role: "me", text: "What is a resistor? I'm 01012345678" }, { role: "bot", text: "It limits current." }, { role: "me", text: "ok" }, { role: "x", text: "no" }, null];
+    await answerQuestion({ ...base, raw: "Explain it more", history, complete: async (p) => { seen = p.user; return "[[GENERAL]] Sure."; } });
+    assert.match(seen, /You: It limits current\./);
+    assert.ok(!seen.includes("01012345678") && !seen.includes("Student: old\n") && !seen.includes("no\n"));
+    await answerQuestion({ ...base, raw: "Hi", history: "junk", complete: async () => "[[CHAT]] Hi" });
+  });
   test("an answer claims the course only when it says so and there are notes", async () => {
     const ask = (over) => answerQuestion({ ...base, raw: "Why a resistor?", complete: async () => "[[COURSE]] So it doesn't burn out.", ...over });
     assert.deepEqual((await ask()).sources, [{ id: "m1", title: "LEDs" }]);

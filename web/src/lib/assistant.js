@@ -19,10 +19,10 @@ async function callWorker(path, body) {
  * Asks the free AI Worker. When it's off, busy or out of its daily free allowance, answers from the
  * course notes instead (also after a student's daily AI questions are used up): a search that runs here in the browser, so it's free and never runs out.
  */
-export async function askAssistant({ courseId, courseTitle, question, locale, ageGroup, buddy }) {
+export async function askAssistant({ courseId, courseTitle, question, history, locale, ageGroup, buddy }) {
   if (AI_URL) {
     try {
-      return await callWorker("/ask", { courseId, question, locale });
+      return await callWorker("/ask", { courseId, question, history, locale });
     } catch (err) {
       if (err.reason === "minute") throw Object.assign(err, { code: "unavailable" }); // asking too fast
       // Anything else: fall through to notes mode.

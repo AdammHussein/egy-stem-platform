@@ -1,6 +1,7 @@
 import { collection, getDocs } from "firebase/firestore";
 import { db } from "../firebase/config";
-import { giveStudentCodes, listUsers, savePhoneCopies } from "../firebase/api";
+import { giveStudentCodes, listUsers, savePhoneCopies, setAccountNames } from "../firebase/api";
+import { accountName, firstTwoNames } from "../../../shared/logic/names.js";
 import { isEnrollmentActive, toMillis } from "./data";
 import { governorateName } from "./governorates";
 
@@ -20,8 +21,11 @@ export async function loadStudentRecords() {
   return { list, users, enrollments, records: Object.fromEntries(list.map((r) => [r.uid, r])) };
 }
 
-/** Students accepted before IDs and reminders existed get theirs the first time an admin looks. */
+/** Students accepted before IDs, reminders and English names existed get theirs the first time an admin looks. */
 async function tidy(list, copies) {
+  const renamed = list.filter((r) => accountName(r.nameEn) && accountName(r.nameEn) !== r.name).map((r) => ({ uid: r.uid, name: accountName(r.nameEn) }));
+  renamed.forEach((x) => (list.find((r) => r.uid === x.uid).name = x.name));
+  if (renamed.length) await setAccountNames(renamed);
   const accepted = list.filter((r) => r.courseIds.length);
   const rows = accepted.filter((r) => r.whatsapp).flatMap((r) => r.courseIds.map((courseId) => ({ uid: r.uid, courseId, whatsapp: r.whatsapp })))
     .filter((x) => copies[`${x.uid}_${x.courseId}`] !== x.whatsapp);
@@ -33,13 +37,13 @@ async function tidy(list, copies) {
 
 /** File 1: who the students are. */
 export function studentSheet({ list, courseTitle, t, locale, fmtDate }) {
-  const head = ["code", "nameAr", "nameEn", "email", "whatsapp", "governorate", "school", "gradeLevel", "age", "parentName", "relation", "parentPhone", "courses", "joined"];
+  const head = ["code", "nameEn", "nameAr", "email", "whatsapp", "governorate", "school", "gradeLevel", "age", "parentName", "relation", "parentPhone", "courses", "joined"];
   return {
     name: t("info.sheet"), rtl: locale === "ar",
     rows: [
       head.map((k) => t(`info.${k}`)),
       ...list.map((r) => [
-        r.code, r.nameAr || r.name, r.nameEn, r.email, r.whatsapp, governorateName(r.governorate, locale), r.school, r.gradeLevel, r.ageGroup,
+        r.code, r.nameEn || r.name, r.nameAr, r.email, r.whatsapp, governorateName(r.governorate, locale), r.school, r.gradeLevel, r.ageGroup,
         r.parentName, r.relation ? t(`consent.${r.relation}`) : "", r.parentPhone, r.courseIds.map(courseTitle).join(", "),
         fmtDate(r.createdAt, { dateStyle: "medium" }),
       ]),
@@ -47,10 +51,16 @@ export function studentSheet({ list, courseTitle, t, locale, fmtDate }) {
   };
 }
 
+/** For making certificates: Student ID in order, and the first and second name. Students get an ID once they are in a course. */
+export function certificateSheet(list) {
+  const ready = list.filter((r) => r.code).sort((a, b) => a.code.localeCompare(b.code, "en", { numeric: true }));
+  return { name: "Certificates", rtl: false, rows: [["Student ID", "Name"], ...ready.map((r) => [r.code, firstTwoNames(r.nameEn || r.name)])] };
+}
+
 /** File 2: one course's scores, with a second sheet for attendance. */
 export function scoreSheets({ rows, records, scoring: s, sessions, t, rtl }) {
-  const who = (r) => [records[r.uid]?.code || "", records[r.uid]?.nameAr || r.name, records[r.uid]?.nameEn || "", records[r.uid]?.email || ""];
-  const names = ["code", "nameAr", "nameEn", "email"].map((k) => t(`info.${k}`));
+  const who = (r) => [records[r.uid]?.code || "", records[r.uid]?.nameEn || r.name, records[r.uid]?.nameAr || "", records[r.uid]?.email || ""];
+  const names = ["code", "nameEn", "nameAr", "email"].map((k) => t(`info.${k}`));
   const quizzes = Array.from({ length: s.quizCount }, (_, i) => i);
   return [
     {

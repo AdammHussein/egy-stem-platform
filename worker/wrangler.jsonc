@@ -11,6 +11,7 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Limits"] }],
   "vars": {
     "AI_MODEL": "@cf/google/gemma-4-26b-a4b-it",
+    "AI_BACKUP_MODEL": "@cf/mistralai/mistral-small-3.1-24b-instruct",
     "FIREBASE_PROJECT_ID": "egy-stem",
     "ALLOWED_ORIGINS": "https://adammhussein.github.io,https://egy-stem.web.app,http://localhost:5173"
   }
