@@ -24,7 +24,7 @@ const mail = (to) => ({ to, subject: "Hi", html: "<p>Hi</p>", text: "Hi" });
 
 test("an admin's request is sent, one email per student", () => {
   const { reply, sent, asked } = run({ idToken: "admin-token", messages: [mail("a@x.com"), mail("b@x.com")] });
-  assert.deepEqual(reply, { ok: true, results: ["sent", "sent"], left: 98, from: "school@example.com", version: 2 });
+  assert.deepEqual(reply, { ok: true, results: ["sent", "sent"], left: 98, from: "school@example.com", version: 3 });
   assert.deepEqual(sent.map((m) => m.to), ["a@x.com", "b@x.com"]);
   assert.match(asked[0], /projects\/demo\/.*mailSettings\/main$/);
 });
@@ -46,4 +46,8 @@ test("a certificate goes in the message and as a PDF, and only where there is on
   assert.equal(sent[0].inlineImages.certificate.data, "picture");
   assert.deepEqual({ ...sent[0].attachments[0] }, { data: "file", type: "application/pdf", name: "EGY-STEM-Certificate.pdf" });
   assert.equal(sent[1].attachments, undefined);
+});
+test("a certificate whose picture is a link brings only its PDF", () => {
+  const { reply, sent } = run({ idToken: "admin-token", messages: [{ ...mail("a@x.com"), certificate: { pdf: Buffer.from("file").toString("base64") } }] });
+  assert.deepEqual([reply.results[0], sent[0].inlineImages, sent[0].attachments[0].data], ["sent", undefined, "file"]);
 });

@@ -214,3 +214,17 @@ details.panel > summary { cursor: pointer; }
 .task-points legend { padding: 0; margin-block-end: 10px; font-weight: 600; }
 .book .days { flex-wrap: nowrap; align-items: center; gap: 6px; }
 .book .input::placeholder { color: var(--text-2); opacity: 1; }
+
+/* ---------- certificates ---------- */
+.cert-course { max-width: 360px; }
+.cert-add { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 24px; }
+.cert-add .textarea { min-height: 132px; white-space: pre; overflow-x: auto; }
+.cert-thumb { display: block; width: 64px; height: 45px; object-fit: cover; border: 1px solid var(--border); border-radius: 4px; }
+.cert-link { flex-wrap: nowrap; }
+.cert-link .input { min-width: 220px; }
+.cert-lost { display: grid; gap: 8px; margin-block-start: 8px; padding: 0; list-style: none; }
+.cert-lost .select { width: auto; max-width: 100%; }
+.wrap-any { overflow-wrap: anywhere; }
+.cert-file { display: grid; justify-items: start; }
+.cert-file bdi { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.my-certs { margin-block-end: 24px; }

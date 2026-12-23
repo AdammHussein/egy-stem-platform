@@ -9,6 +9,7 @@ import { useLive } from "../lib/useFirestore";
 import { isEnrollmentActive } from "../lib/data";
 import { loadStudentBook } from "../lib/gradebook";
 import { Empty, PageSkeleton, Progress, Skeleton } from "../components/ui";
+import MyCertificates from "../components/MyCertificates";
 import CourseReport, { Total, TotalMeter } from "../components/CourseReport";
 
 /** The whole course score. `version` changes when a new grade is published, which reads it again. */
@@ -58,6 +59,7 @@ function Grades() {
           <h1>{t("grades.title")}</h1>
         </div>
       </div>
+      <MyCertificates uid={user.uid} courseName={courseName} />
       {Object.keys(byCourse).length === 0 ? (
         <Empty icon={Star}>{t("grades.empty")}</Empty>
       ) : (

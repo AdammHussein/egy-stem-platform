@@ -821,6 +821,37 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // certificates/{courseId}_{uid}: the team's own certificate for a student. imageUrl shows in the email; the files are in certificateFiles.
+    match /certificates/{certId} {
+      function file(f, parts) {
+        return f == null || (f is map && f.keys().hasOnly(['name', 'size', 'parts', 'w', 'h']) && str(f.name, 1, 200)
+          && f.size is int && f.size > 0 && f.parts is int && f.parts >= 1 && f.parts <= parts);
+      }
+      function validCertificate(d) {
+        return d.keys().hasOnly(['uid', 'courseId', 'imageUrl', 'pdf', 'jpeg', 'updatedAt', 'updatedBy'])
+          && certId == d.courseId + '_' + d.uid
+          && exists(docPath('enrollments', d.uid + '_' + d.courseId))
+          && (!('imageUrl' in d) || httpsUrl(d.imageUrl))
+          && file(d.get('pdf', null), 5) && file(d.get('jpeg', null), 1)
+          && d.updatedAt == request.time && d.updatedBy == me();
+      }
+      allow read: if signedIn() && (resource.data.uid == me() || isAdmin());
+      allow create, update: if isAdmin() && validCertificate(request.resource.data);
+      allow delete: if isAdmin();
+    }
+    // certificateFiles/{courseId}_{uid}_{pdf0..pdf4 | jpeg0}: the file itself, in parts under 1 MB.
+    match /certificateFiles/{partId} {
+      function validPart(d) {
+        let id = d.courseId + '_' + d.uid;
+        return d.keys().hasOnly(['uid', 'courseId', 'data'])
+          && partId in [id + '_pdf0', id + '_pdf1', id + '_pdf2', id + '_pdf3', id + '_pdf4', id + '_jpeg0']
+          && d.data is bytes && d.data.size() <= 900000;
+      }
+      allow read: if signedIn() && (resource.data.uid == me() || isAdmin());
+      allow create, update: if isAdmin() && validPart(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
     // Public, non-secret app config (e.g. feature flags). Admin-editable.
     match /config/{docId} {
       allow read: if true;

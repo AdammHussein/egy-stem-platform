@@ -78,7 +78,7 @@ export async function drawCertificate({ name, course, code, date }) {
   return canvas;
 }
 
-/** A one-page A4 landscape PDF holding one JPEG. Pure bytes: a PDF can carry a JPEG as it is. */
+/** A one-page PDF, as wide as A4 on its side and shaped like the picture, holding one JPEG. Pure bytes: a PDF can carry a JPEG as it is. */
 export function jpegPdf(jpeg, width, height) {
   const enc = new TextEncoder();
   const parts = [];
@@ -90,11 +90,12 @@ export function jpegPdf(jpeg, width, height) {
     size += bytes.length;
   };
   const obj = (n, body) => { at[n] = size; add(`${n} 0 obj\n`); body(); add("\nendobj\n"); };
-  const draw = "q 842 0 0 595 0 0 cm /I Do Q";
+  const tall = Math.round((842 * height) / width);
+  const draw = `q 842 0 0 ${tall} 0 0 cm /I Do Q`;
   add("%PDF-1.4\n");
   obj(1, () => add("<< /Type /Catalog /Pages 2 0 R >>"));
   obj(2, () => add("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"));
-  obj(3, () => add("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Resources << /XObject << /I 4 0 R >> >> /Contents 5 0 R >>"));
+  obj(3, () => add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 ${tall}] /Resources << /XObject << /I 4 0 R >> >> /Contents 5 0 R >>`));
   obj(4, () => {
     add(`<< /Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`);
     add(jpeg);
@@ -110,7 +111,7 @@ export function jpegPdf(jpeg, width, height) {
   return out;
 }
 
-const base64 = (bytes) => {
+export const base64 = (bytes) => {
   let s = "";
   for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192));
   return btoa(s);

@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { after, before, beforeEach, describe, test } from "node:test";
 import { assertFails, assertSucceeds, initializeTestEnvironment } from "@firebase/rules-unit-testing";
 import {
-  Timestamp, addDoc, collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, setLogLevel, updateDoc, where, writeBatch,
+  Bytes, Timestamp, addDoc, collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, setLogLevel, updateDoc, where, writeBatch,
 } from "firebase/firestore";
 
 setLogLevel("silent"); // expected PERMISSION_DENIED errors would otherwise flood the output
@@ -510,6 +510,37 @@ describe("student records, mentors, attendance marks and course scores", () => {
     const task = (slot) => updateDoc(doc(as.teacher(), "tasks/t1"), { slot });
     for (const slot of [0, 1, 15]) await assertSucceeds(task(slot));
     for (const slot of [-1, 16, "1", 1.5]) await assertFails(task(slot));
+  });
+  test("certificates: admins store them, and only their own student reads them", async () => {
+    const card = (by, over) => ({ uid: "alice", courseId: "arduino", updatedAt: serverTimestamp(), updatedBy: by, ...over });
+    const pdf = { name: "EG26-0001.pdf", size: 1_700_000, parts: 2 };
+    const save = (db, over, by = "admin1") => setDoc(doc(db, "certificates/arduino_alice"), card(by, over));
+    const piece = (db, id, bytes, over) => setDoc(doc(db, `certificateFiles/${id}`), { uid: "alice", courseId: "arduino", data: Bytes.fromUint8Array(new Uint8Array(bytes)), ...over });
+    await assertSucceeds(save(as.admin(), { imageUrl: "https://ik.imagekit.io/x/a.png", pdf, jpeg: { name: "a.png", size: 5, parts: 1, w: 20, h: 14 } }));
+    await assertSucceeds(piece(as.admin(), "arduino_alice_pdf0", 900000));
+    await assertSucceeds(piece(as.admin(), "arduino_alice_jpeg0", 10));
+    for (const bad of [{ imageUrl: "http://x.com/a.png" }, { imageUrl: 5 }, { pdf: { ...pdf, parts: 6 } }, { pdf: "x" }, { note: "x" }, { uid: "bob" }]) await assertFails(save(as.admin(), bad));
+    await assertFails(setDoc(doc(as.admin(), "certificates/arduino_bob"), card("admin1", { uid: "bob" }))); // not in the course
+    await assertFails(piece(as.admin(), "arduino_alice_pdf1", 900001));
+    await assertFails(piece(as.admin(), "arduino_alice_pdf5", 10));
+    await assertFails(piece(as.admin(), "arduino_alice_pdf1", 10, { uid: "bob" }));
+    await assertFails(piece(as.admin(), "arduino_alice_pdf1", 0, { data: "text" }));
+
+    const mine = (db, uid) => getDocs(query(collection(db, "certificates"), where("uid", "==", uid)));
+    await assertSucceeds(mine(as.alice(), "alice"));
+    await assertSucceeds(getDoc(doc(as.alice(), "certificateFiles/arduino_alice_pdf0")));
+    for (const db of [as.bob(), as.teacher(), mentor(), as.anon()]) {
+      await assertFails(mine(db, "alice"));
+      await assertFails(getDoc(doc(db, "certificates/arduino_alice")));
+      await assertFails(getDoc(doc(db, "certificateFiles/arduino_alice_pdf0")));
+    }
+    for (const [db, by] of [[as.alice(), "alice"], [as.teacher(), "teacher1"]]) {
+      await assertFails(save(db, { pdf }, by));
+      await assertFails(piece(db, "arduino_alice_pdf1", 10));
+      await assertFails(deleteDoc(doc(db, "certificates/arduino_alice")));
+    }
+    await assertSucceeds(deleteDoc(doc(as.admin(), "certificateFiles/arduino_alice_pdf0")));
+    await assertSucceeds(deleteDoc(doc(as.admin(), "certificates/arduino_alice")));
   });
   test("a student saves their own details; only they and admins read them", async () => {
     await assertSucceeds(setDoc(doc(as.alice(), "studentInfo/alice"), info()));

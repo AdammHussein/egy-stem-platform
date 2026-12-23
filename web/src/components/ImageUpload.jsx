@@ -1,7 +1,8 @@
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { ImageUp, Trash2 } from "lucide-react";
 import { useI18n } from "../i18n/I18nProvider";
 import { imageProblem, shrinkImage } from "../lib/image";
+import { useNoStrayDrops } from "../lib/useNoStrayDrops";
 import { Button } from "./ui";
 
 /** Picture field: drop a file on it or click to choose one. value: image URL or "". */
@@ -12,16 +13,7 @@ export default function ImageUpload({ label, value, onChange }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  // A file dropped just outside the box would otherwise replace the page and lose the form.
-  useEffect(() => {
-    const stop = (e) => e.preventDefault();
-    window.addEventListener("dragover", stop);
-    window.addEventListener("drop", stop);
-    return () => {
-      window.removeEventListener("dragover", stop);
-      window.removeEventListener("drop", stop);
-    };
-  }, []);
+  useNoStrayDrops();
 
   const take = async (file) => {
     if (!file) return;

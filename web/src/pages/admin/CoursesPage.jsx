@@ -6,6 +6,7 @@ import { useI18n } from "../../i18n/I18nProvider";
 import { useLive } from "../../lib/useFirestore";
 import { useNames } from "../../lib/useNames";
 import { Button, Field, Pill, Tabs, useToast } from "../../components/ui";
+import CertificatesTab from "./CertificatesTab";
 import FeedbackTab from "./FeedbackTab";
 import ImageUpload from "../../components/ImageUpload";
 
@@ -16,8 +17,10 @@ export default function CoursesPage({ courses }) {
   const [tab, setTab] = useState("courses");
   return (
     <>
-      <Tabs label={t("nav.courses")} value={tab} onChange={setTab} tabs={[{ id: "courses", label: t("nav.courses") }, { id: "feedback", label: t("feed.tab") }]} />
-      {tab === "courses" ? <CourseList courses={courses} /> : <FeedbackTab courses={courses} />}
+      <Tabs label={t("nav.courses")} value={tab} onChange={setTab} tabs={[{ id: "courses", label: t("nav.courses") }, { id: "certificates", label: t("cert.tab") }, { id: "feedback", label: t("feed.tab") }]} />
+      {tab === "courses" && <CourseList courses={courses} />}
+      {tab === "certificates" && <CertificatesTab courses={courses} />}
+      {tab === "feedback" && <FeedbackTab courses={courses} />}
     </>
   );
 }

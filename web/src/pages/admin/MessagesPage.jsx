@@ -15,6 +15,7 @@ import { toMillis } from "../../lib/data";
 import { SITE } from "../../lib/emailTemplates";
 import { STARTERS, withStarters } from "../../lib/starterTemplates";
 import { Button, Empty, Field, Notice, Pill, Skeleton, Tabs, useToast } from "../../components/ui";
+import { certificateGap } from "../../../../shared/logic/certificates.js";
 import { AnnouncementForm, AnnouncementList } from "../teach/CommsTab";
 import { certificateFacts, cleanEmailHtml, dateVars, fill, fromDay, nextLives, plainText, scoreVars, templateVars, toDay, whatsappText } from "../../../../shared/logic/outreach.js";
 
@@ -27,23 +28,27 @@ const missingNames = (list, t) => [...new Set(list.map((k) => (["Start", "StartA
 const hasCertificate = (body) => body.includes("cid:certificate");
 const mailError = (err, t) => t({ "not-admin": "err.permission", "old-script": "out.oldScript" }[err.message] || "out.mailDown");
 
-/** The certificate as the preview shows it. Drawn again only when its words change. */
-function useCertificate(facts) {
-  const key = facts ? JSON.stringify(facts) : "";
+/** The certificate as the preview shows it: the uploaded one (`own`), or one drawn from `facts`. Made again only when it changes. */
+function useCertificate(facts, own) {
+  const key = !facts ? "" : own ? JSON.stringify({ ...own, updatedAt: toMillis(own.updatedAt) }) : JSON.stringify(facts);
   const [made, setMade] = useState({ key: "", src: "" });
   useEffect(() => {
     if (!key) return undefined;
     let stop = false;
-    import("../../lib/certificate").then((m) => m.drawCertificate(JSON.parse(key))).then((c) => !stop && setMade({ key, src: c.toDataURL("image/jpeg", 0.8) }), () => {});
+    const make = own
+      ? import("../../lib/certificateStore").then((m) => m.certificatePicture(JSON.parse(key)))
+      : import("../../lib/certificate").then((m) => m.drawCertificate(JSON.parse(key))).then((c) => c.toDataURL("image/jpeg", 0.8));
+    make.then((src) => !stop && setMade({ key, src }), () => {});
     return () => { stop = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   return made.key === key ? made.src : "";
 }
 
 /** What the student will get. The frame runs no scripts and can't reach the page. */
-function Preview({ channel, subject, body, certificate }) {
+function Preview({ channel, subject, body, certificate, own }) {
   const { t } = useI18n();
-  const picture = useCertificate(channel === "email" && hasCertificate(body) ? certificate : null);
+  const picture = useCertificate(channel === "email" && hasCertificate(body) ? certificate : null, own);
   return (
     <div className="stack" style={{ gap: 8 }}>
       {channel === "email" && <p className="small"><span className="muted">{t("out.subject")}:</span> <strong dir="auto">{subject}</strong></p>}
@@ -81,6 +86,7 @@ function SendTab({ courses, templates, url, goTo }) {
   const [results, setResults] = useState({});
   const [busy, setBusy] = useState(false);
   const log = useLive(query(collection(db, "sendLog"), orderBy("at", "desc"), limit(1000)), "a-sendlog");
+  const certificates = useLive(collection(db, "certificates"), "a-certificates");
 
   // A template with a score or a certificate is about one course, so "all courses" isn't a choice there.
   const tpl = fits.find((x) => x.id === templateId) || fits[0];
@@ -104,9 +110,13 @@ function SendTab({ courses, templates, url, goTo }) {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  if (!students || sessions.loading || wantBook) return <Skeleton h={280} />;
+  if (!students || sessions.loading || certificates.loading || wantBook) return <Skeleton h={280} />;
 
   const email = tpl.channel === "email";
+  // Once a course has its own certificates, nobody in it gets the site's drawn one by mistake.
+  const own = hasCertificate(tpl.body) ? Object.fromEntries((certificates.data || []).filter((c) => c.courseId === courseId).map((c) => [c.uid, c])) : {};
+  const usesOwn = Object.keys(own).length > 0;
+  const noOwn = (r) => usesOwn && certificateGap(own[r.uid]);
   const titleOf = (id) => {
     const c = courses.find((x) => x.id === id);
     // In the message's language, not the admin's.
@@ -125,7 +135,7 @@ function SendTab({ courses, templates, url, goTo }) {
   const address = (r) => (email ? r.email : r.whatsapp);
   const rows = students
     .filter((r) => (!courseId || r.courseIds.includes(courseId)) && (!fresh || !got.has(r.uid) || results[r.uid]))
-    .map((r) => ({ r, problem: !address(r) ? t(email ? "out.noEmail" : "out.noNumber") : build(r).missing.length ? t("out.missing", { what: missingNames(build(r).missing, t) }) : "" }));
+    .map((r) => ({ r, problem: !address(r) ? t(email ? "out.noEmail" : "out.noNumber") : build(r).missing.length ? t("out.missing", { what: missingNames(build(r).missing, t) }) : noOwn(r) ? t(own[r.uid] ? `cert.no.${noOwn(r)}` : "cert.none") : "" }));
   const ready = rows.filter((x) => !x.problem);
   const chosen = ready.filter((x) => picked.includes(x.r.uid)).map((x) => x.r);
   const sample = chosen[0] || ready[0]?.r || students[0];
@@ -144,8 +154,16 @@ function SendTab({ courses, templates, url, goTo }) {
 
   const mailFor = (r, to) => {
     const m = build(r);
+    const mail = { to, subject: m.subject, html: m.body, text: plainText(m.body) };
+    const c = own[r.uid];
+    if (usesOwn && c) {
+      return {
+        ...mail, html: c.imageUrl ? m.body.replaceAll("cid:certificate", c.imageUrl.replaceAll("&", "&amp;")) : m.body,
+        needs: c.imageUrl ? 3 : 2, attach: async () => (await import("../../lib/certificateStore")).certificateAttachment(c),
+      };
+    }
     return {
-      to, subject: m.subject, html: m.body, text: plainText(m.body),
+      ...mail,
       ...(hasCertificate(m.body) && { attach: async () => (await import("../../lib/certificate")).certificateFiles(certificateFacts(r, theCourse, now)) }),
     };
   };
@@ -214,7 +232,7 @@ function SendTab({ courses, templates, url, goTo }) {
             </Field>
           )}
         </div>
-        {hasCertificate(tpl.body) && <Notice>{t("out.certificate")}</Notice>}
+        {hasCertificate(tpl.body) && <Notice>{t(usesOwn ? "cert.using" : "out.certificate")}</Notice>}
         <label className="check"><input type="checkbox" checked={fresh} onChange={(e) => setFresh(e.target.checked)} /><span>{t("out.onlyNew")}</span></label>
         {rows.length === 0 ? <Empty icon={Send}>{t("err.notFound")}</Empty> : (
           <div className="table-wrap">
@@ -250,13 +268,13 @@ function SendTab({ courses, templates, url, goTo }) {
         {email && (
           <div className="row">
             <Button loading={busy} disabled={busy || !chosen.length || (!url && !DEMO_MAIL)} onClick={send}><Mail aria-hidden="true" />{t("out.send", { n: chosen.length })}</Button>
-            <Button variant="secondary" loading={testing} disabled={busy || testing || !sample || (!url && !DEMO_MAIL)} onClick={sendTest}>{t("out.testMe")}</Button>
+            <Button variant="secondary" loading={testing} disabled={busy || testing || !sample || Boolean(noOwn(sample)) || (!url && !DEMO_MAIL)} onClick={sendTest}>{t("out.testMe")}</Button>
           </div>
         )}
       </div>
       <div className="stack" style={{ gap: 8 }}>
         <h3>{t("out.preview")}{sample && <>: <bdi className="small muted">{nameOf(sample)}</bdi></>}</h3>
-        <Preview channel={tpl.channel} subject={shown.subject} body={shown.body} certificate={sample && certificateFacts(sample, theCourse, now)} />
+        <Preview channel={tpl.channel} subject={shown.subject} body={shown.body} certificate={sample && !noOwn(sample) && certificateFacts(sample, theCourse, now)} own={sample && own[sample.uid]} />
       </div>
     </div>
   );

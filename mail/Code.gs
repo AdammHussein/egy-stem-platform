@@ -5,7 +5,7 @@
 // checked with the platform's database below; anything else is refused and sends nothing.
 var PROJECT = '__PROJECT_ID__';
 var MAX_PER_REQUEST = 10;
-var VERSION = 2; // 2: certificates
+var VERSION = 3; // 2: certificates. 3: certificates whose picture is a link
 
 function doPost(e) {
   try {
@@ -33,7 +33,7 @@ function sendOne(m) {
     if (MailApp.getRemainingDailyQuota() < 1) return 'quota';
     var mail = { to: m.to, subject: String(m.subject), body: String(m.text), htmlBody: String(m.html), name: 'EGY STEM' };
     if (m.certificate) {
-      mail.inlineImages = { certificate: Utilities.newBlob(Utilities.base64Decode(m.certificate.jpeg), 'image/jpeg', 'certificate.jpg') };
+      if (m.certificate.jpeg) mail.inlineImages = { certificate: Utilities.newBlob(Utilities.base64Decode(m.certificate.jpeg), 'image/jpeg', 'certificate.jpg') };
       mail.attachments = [Utilities.newBlob(Utilities.base64Decode(m.certificate.pdf), 'application/pdf', 'EGY-STEM-Certificate.pdf')];
     }
     MailApp.sendEmail(mail);
