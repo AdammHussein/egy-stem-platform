@@ -45,6 +45,16 @@ service cloud.firestore {
       return signedIn() && courseId is string && enrollmentActive(me(), courseId) && myRole() != 'disabled';
     }
 
+    // Mentors follow only the students given to them, course by course: mentoring/{studentUid}.
+    function isMentor() { return myRole() == 'mentor'; }
+    function mentoringOf(uid) { return get(docPath('mentoring', uid)).data; }
+    function mentors(uid, courseId) {
+      return isMentor() && exists(docPath('mentoring', uid)) && mentoringOf(uid).mentors.get(courseId, '') == me();
+    }
+    function mentorsStudent(uid) {
+      return isMentor() && exists(docPath('mentoring', uid)) && me() in mentoringOf(uid).mentorUids;
+    }
+
     function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
     function str(v, min, max) { return v is string && v.size() >= min && v.size() <= max; }
     function optStr(data, key, max) { return !(key in data) || data[key] == null || str(data[key], 0, max); }
@@ -53,12 +63,12 @@ service cloud.firestore {
     // ---------- roles (admin-only) ----------
     // An admin can't change their own record, so nobody can lock the last admin out by mistake.
     match /roles/{userId} {
-      allow read: if signedIn() && (me() == userId || isAdmin());
+      allow read: if signedIn() && (me() == userId || isAdmin() || (isInstructor() && resource.data.role == 'mentor'));
       allow create, update: if isAdmin()
         && userId != me()
         && exists(docPath('users', userId))
         && request.resource.data.keys().hasOnly(['role', 'disabled', 'updatedAt', 'updatedBy'])
-        && request.resource.data.role in ['student', 'instructor', 'admin']
+        && request.resource.data.role in ['student', 'mentor', 'instructor', 'admin']
         && request.resource.data.disabled is bool
         && request.resource.data.updatedAt == request.time
         && request.resource.data.updatedBy == me();
@@ -72,18 +82,68 @@ service cloud.firestore {
       return str(d.name, 1, 80)
         && d.locale in ['ar', 'en']
         && (!('leaderboardOptIn' in d) || d.leaderboardOptIn is bool)
-        && optStr(d, 'nickname', 24);
+        && optStr(d, 'nickname', 24)
+        && (!('buddy' in d) || d.buddy in ['zaki', 'farida']);
     }
     match /users/{userId} {
-      allow read: if signedIn() && (me() == userId || isStaff());
+      allow read: if signedIn() && (me() == userId || isStaff() || mentorsStudent(userId));
       allow create: if signedIn() && me() == userId
-        && request.resource.data.keys().hasOnly(['name', 'locale', 'ageGroup', 'createdAt', 'leaderboardOptIn', 'nickname'])
+        && request.resource.data.keys().hasOnly(['name', 'locale', 'ageGroup', 'createdAt', 'leaderboardOptIn', 'nickname', 'buddy'])
         && validProfile(request.resource.data)
         && request.resource.data.ageGroup in ['8-12', '13-17', '18+']
         && request.resource.data.createdAt == request.time;
       allow update: if signedIn() && me() == userId
-        && changed().hasOnly(['name', 'locale', 'leaderboardOptIn', 'nickname'])
+        && changed().hasOnly(['name', 'locale', 'leaderboardOptIn', 'nickname', 'buddy'])
         && validProfile(request.resource.data);
+      allow delete: if false;
+    }
+
+    // ---------- student records ----------
+    // Personal and guardian details: the student writes them, and only they and admins can read them.
+    match /studentInfo/{userId} {
+      allow read: if signedIn() && (me() == userId || isAdmin());
+      allow create, update: if signedIn() && me() == userId
+        && request.resource.data.keys().hasOnly(['nameAr', 'nameEn', 'email', 'governorate', 'school', 'gradeLevel',
+                                                 'parentName', 'parentPhone', 'relation', 'updatedAt'])
+        && str(request.resource.data.nameAr, 3, 120)
+        && str(request.resource.data.nameEn, 3, 120)
+        && str(request.resource.data.email, 5, 120) && request.resource.data.email.matches('^[^@ ]+@[^@ ]+[.][^@ ]+$')
+        && str(request.resource.data.governorate, 2, 40)
+        && str(request.resource.data.school, 2, 120)
+        && str(request.resource.data.gradeLevel, 1, 60)
+        && str(request.resource.data.parentName, 0, 80)
+        && str(request.resource.data.parentPhone, 0, 20) && request.resource.data.parentPhone.matches('^[+0-9 ]*$')
+        && request.resource.data.relation in ['', 'mother', 'father', 'guardian']
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+    // The student's own WhatsApp number, kept apart because their mentor may see it too.
+    match /contacts/{userId} {
+      allow read: if signedIn() && (me() == userId || isAdmin() || mentorsStudent(userId));
+      allow create, update: if signedIn() && me() == userId
+        && request.resource.data.keys().hasOnly(['whatsapp', 'updatedAt'])
+        && str(request.resource.data.whatsapp, 8, 20) && request.resource.data.whatsapp.matches('^[+0-9 ]+$')
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // mentoring/{studentUid}: { mentors: { courseId: mentorUid }, mentorUids }. Admins and the course's
+    // instructor choose the mentor. One write changes one course, the one named in courseId.
+    match /mentoring/{studentId} {
+      function before() { return resource == null ? {} : resource.data.mentors; }
+      function validMentoring(d) {
+        return d.keys().hasOnly(['mentors', 'mentorUids', 'courseId', 'updatedAt', 'updatedBy'])
+          && d.mentors is map && d.mentorUids is list
+          && d.mentors.diff(before()).affectedKeys().hasOnly([d.courseId])
+          && d.mentorUids.toSet() == d.mentors.values().toSet()
+          && (!(d.courseId in d.mentors)
+              || (exists(docPath('roles', d.mentors[d.courseId])) && get(docPath('roles', d.mentors[d.courseId])).data.role == 'mentor'))
+          && exists(docPath('enrollments', studentId + '_' + d.courseId))
+          && d.updatedAt == request.time
+          && d.updatedBy == me();
+      }
+      allow read: if isStaff() || (isMentor() && me() in resource.data.mentorUids);
+      allow create, update: if teaches(request.resource.data.courseId) && validMentoring(request.resource.data);
       allow delete: if false;
     }
 
@@ -118,12 +178,13 @@ service cloud.firestore {
       allow read: if resource.data.get('published', false) == true
         || isAdmin()
         || (isInstructor() && me() in resource.data.get('instructorIds', []));
-      allow create: if isAdmin() && validCover(request.resource.data);
+      function validScoring(d) { return !('scoring' in d) || (d.scoring is map && d.scoring.size() <= 12); }
+      allow create: if isAdmin() && validCover(request.resource.data) && validScoring(request.resource.data);
       allow delete: if isAdmin();
       // Instructors may edit descriptive fields of courses they teach, never instructorIds/published/price.
       // stats = the student and at-risk counts their dashboard works out.
-      allow update: if validCover(request.resource.data) && (isAdmin()
-        || (teaches(courseId) && changed().hasOnly(['title', 'description', 'outcomes', 'coverUrl', 'updatedAt', 'stats'])));
+      allow update: if validCover(request.resource.data) && validScoring(request.resource.data) && (isAdmin()
+        || (teaches(courseId) && changed().hasOnly(['title', 'description', 'outcomes', 'coverUrl', 'updatedAt', 'stats', 'scoring'])));
     }
 
     match /sessions/{sessionId} {
@@ -175,7 +236,7 @@ service cloud.firestore {
       allow get: if signedIn() && attendanceId.matches('^.+_' + me() + '$')
         && (resource == null || resource.data.uid == me());
       allow read: if signedIn() && resource != null
-        && (resource.data.uid == me() || teaches(resource.data.courseId));
+        && (resource.data.uid == me() || teaches(resource.data.courseId) || mentors(resource.data.uid, resource.data.courseId));
       allow create: if signedIn()
         && attendanceId == request.resource.data.sessionId + '_' + me()
         && validAttendance(request.resource.data)
@@ -190,6 +251,45 @@ service cloud.firestore {
         && request.resource.data.minutes >= resource.data.minutes
         && (request.resource.data.minutes - resource.data.minutes) * 60
              <= (request.time - resource.data.lastSeen).seconds() + 60;
+      allow delete: if false;
+    }
+
+    // attendanceMarks/{sessionId}_{uid}: course staff correct the automatic record (a Zoom class, a lost
+    // connection). Kept apart so the student's page can never overwrite it. Deleting goes back to automatic.
+    match /attendanceMarks/{markId} {
+      allow read: if signedIn()
+        && (resource.data.uid == me() || teaches(resource.data.courseId) || mentors(resource.data.uid, resource.data.courseId));
+      allow create, update: if teaches(request.resource.data.courseId)
+        && request.resource.data.keys().hasOnly(['uid', 'sessionId', 'courseId', 'status', 'updatedAt', 'updatedBy'])
+        && markId == request.resource.data.sessionId + '_' + request.resource.data.uid
+        && liveSession(request.resource.data.sessionId).courseId == request.resource.data.courseId
+        && exists(docPath('enrollments', request.resource.data.uid + '_' + request.resource.data.courseId))
+        && request.resource.data.status in ['present', 'partial', 'absent']
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.updatedBy == me();
+      allow delete: if teaches(resource.data.courseId);
+    }
+
+    // courseScores/{courseId}_{uid}: workshop, quiz and project scores typed in by course staff.
+    // The student (and their mentor) can read them only once published.
+    match /courseScores/{scoreId} {
+      function points(v) { return v == null || (v is number && v >= 0 && v <= 1000); }
+      function quiz(l, i) { return l.size() <= i || points(l[i]); }
+      function validScores(d) {
+        return d.keys().hasOnly(['uid', 'courseId', 'inWorkshop', 'workshop', 'quizzes', 'project', 'projectBonus', 'published', 'updatedAt', 'updatedBy'])
+          && scoreId == d.courseId + '_' + d.uid
+          && exists(docPath('enrollments', d.uid + '_' + d.courseId))
+          && d.inWorkshop is bool && d.published is bool
+          && points(d.workshop) && points(d.project) && points(d.projectBonus)
+          && d.quizzes is list && d.quizzes.size() <= 10
+          && quiz(d.quizzes, 0) && quiz(d.quizzes, 1) && quiz(d.quizzes, 2) && quiz(d.quizzes, 3) && quiz(d.quizzes, 4)
+          && quiz(d.quizzes, 5) && quiz(d.quizzes, 6) && quiz(d.quizzes, 7) && quiz(d.quizzes, 8) && quiz(d.quizzes, 9)
+          && d.updatedAt == request.time
+          && d.updatedBy == me();
+      }
+      allow read: if signedIn() && (teaches(resource.data.courseId)
+        || (resource.data.published == true && (resource.data.uid == me() || mentors(resource.data.uid, resource.data.courseId))));
+      allow create, update: if teaches(request.resource.data.courseId) && validScores(request.resource.data);
       allow delete: if false;
     }
 
@@ -243,7 +343,8 @@ service cloud.firestore {
     match /enrollments/{enrollmentId} {
       // Admins may look up an enrollment that doesn't exist yet (resource == null) before creating it.
       allow get: if isAdmin();
-      allow read: if signedIn() && (resource.data.uid == me() || teaches(resource.data.courseId));
+      allow read: if signedIn()
+        && (resource.data.uid == me() || teaches(resource.data.courseId) || mentors(resource.data.uid, resource.data.courseId));
       allow create: if isAdmin()
         && validEnrollment(enrollmentId, request.resource.data)
         && request.resource.data.createdAt == request.time
@@ -278,6 +379,7 @@ service cloud.firestore {
         && d.links is list && d.links.size() <= 10
         && (!('sessionId' in d) || d.sessionId == null || d.sessionId is string)
         && (!('aiSuggest' in d) || d.aiSuggest is bool)
+        && (!('bonus' in d) || (d.bonus is number && d.bonus >= 0 && d.bonus <= 100))
         && optStr(d, 'rubric', 3000);
     }
     match /tasks/{taskId} {
@@ -334,10 +436,11 @@ service cloud.firestore {
       let t = task(d.taskId);
       return gradeId == d.taskId + '_' + d.uid
         && d.keys().hasOnly(['uid', 'taskId', 'courseId', 'score', 'maxScore', 'feedback', 'published',
-                             'gradedBy', 'updatedAt', 'publishedAt', 'source', 'suggestionId', 'taskTitle'])
+                             'gradedBy', 'updatedAt', 'publishedAt', 'source', 'suggestionId', 'taskTitle', 'bonus'])
         && d.courseId == t.courseId
         && d.maxScore == t.maxScore
         && d.score is number && d.score >= 0 && d.score <= t.maxScore
+        && (!('bonus' in d) || (d.bonus is number && d.bonus >= 0 && d.bonus <= t.get('bonus', 0)))
         && optStr(d, 'feedback', 3000)
         && optStr(d, 'taskTitle', 140)
         && d.published is bool
@@ -347,7 +450,8 @@ service cloud.firestore {
     }
     match /grades/{gradeId} {
       allow read: if signedIn()
-        && ((resource.data.uid == me() && resource.data.published == true) || teaches(resource.data.courseId));
+        && ((resource.data.published == true && (resource.data.uid == me() || mentors(resource.data.uid, resource.data.courseId)))
+            || teaches(resource.data.courseId));
       allow create: if teaches(request.resource.data.courseId) && validGrade(gradeId, request.resource.data);
       allow update: if teaches(resource.data.courseId)
         && request.resource.data.uid == resource.data.uid
@@ -371,7 +475,8 @@ service cloud.firestore {
         && d.updatedAt == request.time;
     }
     match /progress/{progressId} {
-      allow read: if signedIn() && (resource.data.uid == me() || teaches(resource.data.courseId));
+      allow read: if signedIn()
+        && (resource.data.uid == me() || teaches(resource.data.courseId) || mentors(resource.data.uid, resource.data.courseId));
       allow create: if signedIn()
         && progressId == me() + '_' + request.resource.data.videoId
         && validProgressShape(request.resource.data)

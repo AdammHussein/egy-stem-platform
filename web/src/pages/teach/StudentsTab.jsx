@@ -1,10 +1,11 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
-import { addDoc, collection, serverTimestamp } from "firebase/firestore";
+import { addDoc, collection, doc, getDoc, query, serverTimestamp, where } from "firebase/firestore";
 import { AlertTriangle, MessageSquare, RefreshCw, Users } from "lucide-react";
 import { auth, db } from "../../firebase/config";
-import { errorMessage } from "../../firebase/api";
+import { errorMessage, setMentor } from "../../firebase/api";
 import { useI18n } from "../../i18n/I18nProvider";
 import { loadFollowUp } from "../../lib/followup";
+import { useLive } from "../../lib/useFirestore";
 import { Button, Empty, Notice, Pill, Progress, Skeleton, useToast } from "../../components/ui";
 
 function MessageRow({ uid, courseId, onDone }) {
@@ -37,12 +38,47 @@ function MessageRow({ uid, courseId, onDone }) {
   );
 }
 
+/** Everyone with the mentor role, for the list in each row. */
+function useMentors() {
+  const roles = useLive(query(collection(db, "roles"), where("role", "==", "mentor")), "t-mentors");
+  const [names, setNames] = useState({});
+  const ids = (roles.data || []).filter((r) => !r.disabled).map((r) => r.id).sort().join(",");
+  useEffect(() => {
+    if (!ids) return;
+    Promise.all(ids.split(",").map((u) => getDoc(doc(db, "users", u)).catch(() => null)))
+      .then((snaps) => setNames(Object.fromEntries(ids.split(",").map((u, i) => [u, snaps[i]?.data()?.name || u.slice(0, 6)]))));
+  }, [ids]);
+  return ids ? ids.split(",").map((uid) => ({ uid, name: names[uid] || "…" })) : [];
+}
+
+function MentorPicker({ uid, name, courseId, mentors }) {
+  const { t } = useI18n();
+  const toast = useToast();
+  const saved = useLive(doc(db, "mentoring", uid), `mentoring-${uid}`);
+  const current = saved.data?.mentors?.[courseId] || "";
+  const choose = async (e) => {
+    try {
+      await setMentor({ uid, courseId, mentorUid: e.target.value });
+      toast(t("dash.saved"));
+    } catch (err) {
+      toast(errorMessage(err, t));
+    }
+  };
+  return (
+    <select className="select" style={{ minWidth: 130 }} aria-label={`${t("admin.mentor")}: ${name}`} value={mentors.some((m) => m.uid === current) ? current : ""} onChange={choose} disabled={saved.loading}>
+      <option value="">—</option>
+      {mentors.map((m) => <option key={m.uid} value={m.uid}>{m.name}</option>)}
+    </select>
+  );
+}
+
 export default function StudentsTab({ courseId }) {
   const { t } = useI18n();
   const toast = useToast();
   const [students, setStudents] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
   const [openMsg, setOpenMsg] = useState(null);
+  const mentors = useMentors();
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
@@ -92,6 +128,7 @@ export default function StudentsTab({ courseId }) {
             <thead>
               <tr>
                 <th scope="col">{t("auth.name")}</th>
+                <th scope="col">{t("admin.mentor")}</th>
                 <th scope="col">{t("teach.lastActive")}</th>
                 <th scope="col">{t("teach.videos")}</th>
                 <th scope="col" className="num">{t("teach.pending")}</th>
@@ -116,6 +153,7 @@ export default function StudentsTab({ courseId }) {
                         )}
                       </div>
                     </td>
+                    <td>{mentors.length ? <MentorPicker uid={uid} name={name} courseId={courseId} mentors={mentors} /> : <span className="tiny muted">{t("mentor.noneYet")}</span>}</td>
                     <td className="small">{lastActive(st)}</td>
                     <td style={{ minWidth: 140 }}>
                       {st.videosTotal ? (
@@ -137,7 +175,7 @@ export default function StudentsTab({ courseId }) {
                   </tr>
                   {openMsg === uid && (
                     <tr>
-                      <td colSpan={8}><MessageRow uid={uid} courseId={courseId} onDone={() => setOpenMsg(null)} /></td>
+                      <td colSpan={9}><MessageRow uid={uid} courseId={courseId} onDone={() => setOpenMsg(null)} /></td>
                     </tr>
                   )}
                 </Fragment>

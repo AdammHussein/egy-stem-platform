@@ -56,7 +56,7 @@ function Consent() {
           </Notice>
         )}
         {status ? (
-          <Link className="btn primary" to="/learn">{t("nav.myLearning")}</Link>
+          <Link className="btn primary" to="/my-info">{t("info.title")}</Link>
         ) : (
           <form className="stack" onSubmit={submit} noValidate>
             <p className="muted">{t("consent.lead")}</p>

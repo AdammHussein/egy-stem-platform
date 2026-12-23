@@ -82,8 +82,13 @@ describe("users: students cannot change role, grades, points or achievements", (
   });
   test("can create own minimal profile", async () => {
     await assertSucceeds(setDoc(doc(as.fakeRole(), "users/mallory"), {
-      name: "M", locale: "en", ageGroup: "18+", leaderboardOptIn: false, createdAt: serverTimestamp(),
+      name: "M", locale: "en", ageGroup: "18+", leaderboardOptIn: false, buddy: "farida", createdAt: serverTimestamp(),
     }));
+  });
+  test("can only choose a helper that exists", async () => {
+    await assertSucceeds(updateDoc(doc(as.alice(), "users/alice"), { buddy: "farida" }));
+    await assertFails(updateDoc(doc(as.alice(), "users/alice"), { buddy: "x" }));
+    await assertFails(updateDoc(doc(as.bob(), "users/alice"), { buddy: "zaki" }));
   });
   test("cannot edit someone else's profile", async () => {
     await assertFails(updateDoc(doc(as.bob(), "users/alice"), { name: "hacked" }));
@@ -449,5 +454,132 @@ describe("live classes", () => {
     await assertSucceeds(setDoc(doc(as.alice(), "attendance/live1_alice"), att("alice", "live1")));
     await assertSucceeds(getDoc(doc(as.teacher(), "attendance/live1_alice")));
     await assertFails(getDoc(doc(as.bob(), "attendance/live1_alice")));
+  });
+});
+
+describe("student records, mentors, attendance marks and course scores", () => {
+  const put = (path, data) => env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), path), data));
+  const mentor = (uid = "mentor1") => env.authenticatedContext(uid).firestore();
+  const info = (over = {}) => ({
+    nameAr: "أليس محمد", nameEn: "Alice Mohamed", email: "a@example.com", governorate: "Giza", school: "STEM October",
+    gradeLevel: "Grade 7", parentName: "Mona", parentPhone: "01001234567", relation: "mother", updatedAt: serverTimestamp(), ...over,
+  });
+  const assign = (by, over = {}) => ({ mentors: { arduino: "mentor1" }, mentorUids: ["mentor1"], courseId: "arduino", updatedAt: serverTimestamp(), updatedBy: by, ...over });
+  const mark = (over = {}) => ({ uid: "alice", sessionId: "s1", courseId: "arduino", status: "present", updatedAt: serverTimestamp(), updatedBy: "teacher1", ...over });
+  const scores = (over = {}) => ({
+    uid: "alice", courseId: "arduino", inWorkshop: true, workshop: 25, quizzes: [20, null, 15], project: 28, projectBonus: 5,
+    published: false, updatedAt: serverTimestamp(), updatedBy: "teacher1", ...over,
+  });
+  beforeEach(async () => {
+    await put("roles/mentor1", { role: "mentor", disabled: false });
+    await put("roles/mentor2", { role: "mentor", disabled: false });
+    await put("sessions/s1", { courseId: "arduino", title: "S1", order: 1 });
+    await put("sessions/other", { courseId: "hidden", title: "X", order: 1 });
+    await put("attendance/s1_alice", { uid: "alice", sessionId: "s1", courseId: "arduino", minutes: 60 });
+    await put("attendance/s1_bob", { uid: "bob", sessionId: "s1", courseId: "arduino", minutes: 5 });
+    await put("mentoring/alice", { mentors: { arduino: "mentor1" }, mentorUids: ["mentor1"], courseId: "arduino" });
+    await put("studentInfo/alice", { nameAr: "أليس", parentPhone: "010" });
+    await put("contacts/alice", { whatsapp: "01001234567" });
+    await put("contacts/bob", { whatsapp: "01001234568" });
+  });
+
+  test("a student saves their own details; only they and admins read them", async () => {
+    await assertSucceeds(setDoc(doc(as.alice(), "studentInfo/alice"), info()));
+    await assertFails(setDoc(doc(as.alice(), "studentInfo/bob"), info()));
+    await assertFails(setDoc(doc(as.alice(), "studentInfo/alice"), info({ email: "nope" })));
+    await assertFails(setDoc(doc(as.alice(), "studentInfo/alice"), info({ nationalId: "1" })));
+    await assertSucceeds(getDoc(doc(as.admin(), "studentInfo/alice")));
+    for (const db of [as.bob(), as.teacher(), mentor()]) await assertFails(getDoc(doc(db, "studentInfo/alice")));
+  });
+  test("WhatsApp: the student, admins and that student's mentor", async () => {
+    await assertSucceeds(setDoc(doc(as.alice(), "contacts/alice"), { whatsapp: "+20 100 123 4567", updatedAt: serverTimestamp() }));
+    await assertFails(setDoc(doc(as.alice(), "contacts/alice"), { whatsapp: "javascript:x", updatedAt: serverTimestamp() }));
+    await assertSucceeds(getDoc(doc(mentor(), "contacts/alice")));
+    await assertSucceeds(getDoc(doc(as.admin(), "contacts/alice")));
+    await assertFails(getDoc(doc(mentor(), "contacts/bob")));
+    for (const db of [mentor("mentor2"), as.teacher(), as.bob()]) await assertFails(getDoc(doc(db, "contacts/alice")));
+  });
+  test("a mentor sees only their own students, and nothing unpublished", async () => {
+    await put("courseScores/arduino_alice", { ...scores(), updatedAt: Timestamp.now() });
+    const of = (db, name, uid, ...more) => getDocs(query(collection(db, name), where("courseId", "==", "arduino"), where("uid", "==", uid), ...more));
+    const pub = where("published", "==", true);
+    for (const name of ["attendance", "attendanceMarks", "progress", "enrollments"]) await assertSucceeds(of(mentor(), name, "alice"));
+    await assertSucceeds(of(mentor(), "grades", "alice", pub));
+    await assertSucceeds(of(mentor(), "courseScores", "alice", pub));
+    await assertSucceeds(getDoc(doc(mentor(), "users/alice")));
+    await assertFails(of(mentor(), "attendance", "bob"));
+    await assertFails(getDoc(doc(mentor(), "users/bob")));
+    await assertFails(getDoc(doc(mentor(), "grades/t1_alice")));
+    await assertFails(getDoc(doc(mentor(), "courseScores/arduino_alice")));
+    await assertFails(getDocs(query(collection(mentor(), "attendance"), where("courseId", "==", "arduino"))));
+    await assertFails(of(mentor("mentor2"), "attendance", "alice"));
+    await assertSucceeds(getDocs(query(collection(mentor(), "mentoring"), where("mentorUids", "array-contains", "mentor1"))));
+    await assertFails(getDocs(collection(mentor(), "mentoring")));
+  });
+  test("a mentor can't change anything", async () => {
+    await assertFails(setDoc(doc(mentor(), "attendanceMarks/s1_alice"), mark({ updatedBy: "mentor1" })));
+    await assertFails(setDoc(doc(mentor(), "courseScores/arduino_alice"), scores({ updatedBy: "mentor1" })));
+    await assertFails(setDoc(doc(mentor(), "mentoring/alice"), assign("mentor1")));
+    await assertFails(updateDoc(doc(mentor(), "grades/t2_alice"), { score: 20 }));
+  });
+  test("a mentor who loses the role loses the students", async () => {
+    await put("roles/mentor1", { role: "student", disabled: false });
+    await assertFails(getDoc(doc(mentor(), "contacts/alice")));
+    await put("roles/mentor1", { role: "mentor", disabled: true });
+    await assertFails(getDoc(doc(mentor(), "contacts/alice")));
+  });
+  test("only an admin or the course's instructor chooses the mentor", async () => {
+    await assertSucceeds(setDoc(doc(as.teacher(), "mentoring/alice"), assign("teacher1", { mentors: { arduino: "mentor2" }, mentorUids: ["mentor2"] })));
+    await assertSucceeds(setDoc(doc(as.admin(), "mentoring/alice"), assign("admin1", { mentors: {}, mentorUids: [] })));
+    await assertSucceeds(setDoc(doc(as.teacher(), "mentoring/carol"), assign("teacher1")));
+    await assertFails(setDoc(doc(as.teacher2(), "mentoring/alice"), assign("teacher2")));
+    await assertFails(setDoc(doc(as.alice(), "mentoring/alice"), assign("alice")));
+    // Not a mentor, not enrolled, a hidden extra reader, or another course changed on the side.
+    await assertFails(setDoc(doc(as.teacher(), "mentoring/alice"), assign("teacher1", { mentors: { arduino: "bob" }, mentorUids: ["bob"] })));
+    await assertFails(setDoc(doc(as.teacher(), "mentoring/bob"), assign("teacher1")));
+    await assertFails(setDoc(doc(as.teacher(), "mentoring/alice"), assign("teacher1", { mentorUids: ["mentor1", "bob"] })));
+    await assertFails(setDoc(doc(as.teacher(), "mentoring/alice"), assign("teacher1", { mentors: { arduino: "mentor1", hidden: "mentor2" }, mentorUids: ["mentor1", "mentor2"] })));
+  });
+  test("instructors can list mentors but no other roles", async () => {
+    await assertSucceeds(getDocs(query(collection(as.teacher(), "roles"), where("role", "==", "mentor"))));
+    await assertFails(getDocs(query(collection(as.teacher(), "roles"), where("role", "==", "instructor"))));
+    await assertFails(getDocs(query(collection(as.alice(), "roles"), where("role", "==", "mentor"))));
+  });
+  test("attendance marks: course staff only, for a real session and student", async () => {
+    await assertSucceeds(setDoc(doc(as.teacher(), "attendanceMarks/s1_alice"), mark()));
+    await assertSucceeds(getDoc(doc(as.alice(), "attendanceMarks/s1_alice")));
+    await assertFails(getDoc(doc(as.bob(), "attendanceMarks/s1_alice")));
+    await assertFails(setDoc(doc(as.alice(), "attendanceMarks/s1_alice"), mark({ updatedBy: "alice" })));
+    await assertFails(setDoc(doc(as.teacher2(), "attendanceMarks/s1_alice"), mark({ updatedBy: "teacher2" })));
+    await assertFails(setDoc(doc(as.teacher(), "attendanceMarks/s1_bob"), mark({ uid: "bob" })));
+    await assertFails(setDoc(doc(as.teacher(), "attendanceMarks/other_alice"), mark({ sessionId: "other" })));
+    await assertFails(deleteDoc(doc(as.alice(), "attendanceMarks/s1_alice")));
+    await assertSucceeds(deleteDoc(doc(as.teacher(), "attendanceMarks/s1_alice")));
+  });
+  test("course scores: hidden until published, never written by a student", async () => {
+    await assertSucceeds(setDoc(doc(as.teacher(), "courseScores/arduino_alice"), scores()));
+    await assertFails(getDoc(doc(as.alice(), "courseScores/arduino_alice")));
+    await assertFails(setDoc(doc(as.alice(), "courseScores/arduino_alice"), scores({ updatedBy: "alice", published: true })));
+    await assertFails(setDoc(doc(as.teacher2(), "courseScores/arduino_alice"), scores({ updatedBy: "teacher2" })));
+    await assertFails(setDoc(doc(as.teacher(), "courseScores/arduino_alice"), scores({ quizzes: [20, "x"] })));
+    await assertFails(setDoc(doc(as.teacher(), "courseScores/arduino_alice"), scores({ project: -1 })));
+    await assertSucceeds(setDoc(doc(as.teacher(), "courseScores/arduino_alice"), scores({ published: true })));
+    await assertSucceeds(getDoc(doc(as.alice(), "courseScores/arduino_alice")));
+    await assertFails(getDoc(doc(as.bob(), "courseScores/arduino_alice")));
+  });
+  test("a bonus can't pass the task's own bonus", async () => {
+    await put("tasks/t3", { courseId: "arduino", title: "Extra", description: "", dueAt: future(), maxScore: 10, bonus: 5, links: [] });
+    const grade = (bonus, taskId = "t3") => ({
+      uid: "alice", taskId, courseId: "arduino", score: 10, maxScore: 10, bonus, published: true, gradedBy: "teacher1", source: "instructor", updatedAt: serverTimestamp(),
+    });
+    await assertSucceeds(setDoc(doc(as.teacher(), "grades/t3_alice"), grade(5)));
+    await assertFails(setDoc(doc(as.teacher(), "grades/t3_alice"), grade(6)));
+    await assertFails(setDoc(doc(as.teacher(), "grades/t1_alice"), grade(1, "t1")));
+  });
+  test("the instructor can change their course's scoring; others can't", async () => {
+    await assertSucceeds(updateDoc(doc(as.teacher(), "courses/arduino"), { scoring: { sessionPoints: 5 } }));
+    await assertFails(updateDoc(doc(as.teacher2(), "courses/arduino"), { scoring: { sessionPoints: 5 } }));
+    await assertFails(updateDoc(doc(as.alice(), "courses/arduino"), { scoring: { sessionPoints: 5 } }));
+    await assertFails(updateDoc(doc(as.teacher(), "courses/arduino"), { scoring: "x" }));
   });
 });

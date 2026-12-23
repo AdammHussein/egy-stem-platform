@@ -7,7 +7,7 @@ import { useI18n } from "../i18n/I18nProvider";
 import { useLive } from "../lib/useFirestore";
 import { sessionState, taskStatus } from "../lib/data";
 import { STATUS_TONE, useCourseData } from "../lib/course";
-import { Empty, Notice, PageSkeleton, Pill, Progress } from "../components/ui";
+import { Empty, Notice, Nodes, PageSkeleton, Pill } from "../components/ui";
 import Assistant from "../components/Assistant";
 import { CourseCover } from "./Courses";
 import { liveState, recordingReady } from "../lib/live";
@@ -51,7 +51,7 @@ function CourseDetail() {
     <div className="container page">
       <div className="course-layout">
         <div className="stack-lg">
-          <header className="stack">
+          <header className="stack course-top">
             <h1>{L(c.title)}</h1>
             <p className="muted" style={{ maxWidth: "65ch" }}>{L(c.description)}</p>
             {!canSee && (
@@ -63,9 +63,9 @@ function CourseDetail() {
               </Notice>
             )}
             {canSee && withVideo > 0 && (
-              <div className="stack" style={{ gap: 8, maxWidth: 420 }}>
+              <div className="stack" style={{ gap: 8 }}>
                 <span className="small muted num">{t("course.progress", { done: watched, total: withVideo })}</span>
-                <Progress value={(watched / withVideo) * 100} label={t("course.progress", { done: watched, total: withVideo })} />
+                <Nodes states={sess.filter((s) => s.videoId).map((s) => sessionState(progByVideo[s.videoId]))} label={t("course.progress", { done: watched, total: withVideo })} />
               </div>
             )}
             {canSee && nextSession && (
@@ -88,8 +88,8 @@ function CourseDetail() {
                   {sess.map((s, i) => {
                     const st = sessionState(progByVideo[s.videoId]);
                     return (
-                      <li key={s.id}>
-                        <span className={`session-num ${st}`} aria-hidden="true">
+                      <li key={s.id} className={st === "watched" ? "watched" : undefined}>
+                        <span className={`session-num ${st === "progress" ? "doing" : st}`} aria-hidden="true">
                           {st === "watched" ? <Check /> : !canSee ? <Lock /> : <span className="num">{i + 1}</span>}
                         </span>
                         <div>

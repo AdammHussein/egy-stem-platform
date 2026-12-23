@@ -2,7 +2,6 @@
 //   rank: a stronger reaction interrupts a weaker one; ms: how long it lasts (0 = until something else happens)
 export const REACTIONS = {
   hello: { mood: "hello", rank: 1, ms: 4500 },
-  tip: { mood: "hello", rank: 1, ms: 4000 },
   submitted: { mood: "happy", rank: 2, ms: 4500 },
   submittedLate: { mood: "happy", rank: 2, ms: 4500 },
   requested: { mood: "happy", rank: 2, ms: 4500 },

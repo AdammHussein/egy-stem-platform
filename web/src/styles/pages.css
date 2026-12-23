@@ -1,0 +1,92 @@
+/* Student pages, in the home page's language: quiet surfaces, and the circuit trace shows progress. */
+.page-head h1, .course-top h1 { font-size: clamp(1.75rem, 4vw, 2.25rem); font-weight: 600; }
+.page h2, .page h3 { font-weight: 600; }
+[lang="ar"] .page h1 { letter-spacing: 0; line-height: 1.4; }
+
+/* covers without a picture show the track's own code */
+.course-cover .sample { width: 100%; height: 100%; margin: 0; border-radius: 0; padding: 16px 20px; font-size: 0.75rem; line-height: 1.6; }
+.course-cover .sample.blocks { font-size: 0.6875rem; line-height: 1; }
+.course-cover .sample.blocks span { padding: 6px 10px; }
+.course-cover .sample.blocks i { padding: 1px 6px; }
+.learn-card > .course-cover .sample { padding: 12px; font-size: 0.5rem; }
+.learn-card > .course-cover .sample.blocks span { padding: 5px 7px; }
+
+.course-card { border-radius: 16px; }
+.course-card:hover { box-shadow: none; border-color: var(--primary); }
+.course-meta { font-size: 0.8125rem; color: var(--text-2); }
+
+/* one node per session: done, in progress, to do */
+.nodes { display: flex; align-items: center; list-style: none; max-width: 480px; }
+.nodes li { flex: 1; display: flex; align-items: center; min-width: 0; }
+.nodes li:last-child { flex: none; }
+.nodes li::before { content: ""; flex: none; width: 14px; height: 14px; border-radius: 50%; border: 3px solid var(--border-strong); background: var(--surface); }
+.nodes li:not(:last-child)::after { content: ""; flex: 1; height: 2px; background: var(--border-strong); }
+.nodes .watched::before { border-color: var(--primary); background: var(--primary); }
+.nodes .watched::after { background: var(--primary); }
+.nodes .progress-now::before { border-color: var(--primary); }
+
+/* course page: sessions hang on one vertical trace */
+.session-list li { position: relative; border-block-start: 0; padding-block: 12px; }
+.session-list li:not(:last-child)::after { content: ""; position: absolute; inset-inline-start: 35px; inset-block: calc(50% + 18px) calc(-50% + 18px); width: 2px; background: var(--border); }
+.session-list li.watched:not(:last-child)::after { background: var(--primary); }
+.session-num { font-weight: 600; font-size: 0.875rem; }
+.session-num.watched { background: var(--primary); color: var(--on-primary); }
+@media (max-width: 480px) {
+  .session-list li { grid-template-columns: 36px minmax(0, 1fr); }
+  .session-list li > :nth-child(3) { grid-column: 2; justify-self: start; }
+  .session-list li:not(:last-child)::after { inset-block: 50px -12px; }
+  .session-num { align-self: start; }
+}
+
+/* badges: earned ones carry the colour, the rest are outlines */
+.points { font-size: 2.5rem; font-weight: 600; }
+.badge-tile { background: none; padding: 8px 4px; font-weight: 500; color: var(--text); }
+.badge-tile .medal { background: var(--primary-soft); color: var(--primary); }
+.badge-tile .medal svg { width: 18px; height: 18px; stroke-width: 1.5; }
+.badge-tile.locked { opacity: 1; color: var(--text-2); }
+.badge-tile.locked .medal { background: none; border: 1.5px dashed var(--border-strong); color: var(--text-2); }
+
+/* grades */
+.grade-course { display: grid; gap: 4px 24px; grid-template-columns: 1fr auto; align-items: end; padding-block-end: 16px; }
+.grade-total { font-size: 2.5rem; font-weight: 600; line-height: 1; }
+.grade-total small { font-size: 1rem; font-weight: 500; color: var(--text-2); }
+.grade-list { list-style: none; display: grid; }
+.grade-list li { display: grid; gap: 4px 24px; grid-template-columns: minmax(0, 1fr) 160px 72px; align-items: center; padding-block: 16px; border-block-start: 1px solid var(--border); }
+.grade-list .fb { grid-column: 1 / -1; color: var(--text-2); font-size: 0.9375rem; max-width: 65ch; unicode-bidi: plaintext; }
+.grade-list .score { text-align: end; font-weight: 600; }
+.grade-list .progress { height: 4px; }
+.grade-list .progress > span { background: var(--primary); }
+@media (max-width: 520px) { .grade-list li { grid-template-columns: minmax(0, 1fr) auto; } .grade-list .progress { grid-column: 1 / -1; grid-row: 2; } }
+
+/* Short pages still end with the footer at the bottom of the screen. */
+#root { display: flex; flex-direction: column; min-height: 100dvh; }
+#root > * { flex: none; }
+#root > #main { flex: 1 0 auto; }
+.grade-list .fb { width: fit-content; }
+.grade-list li > a, .grade-list li > strong { justify-self: start; }
+.course-card .pill { align-self: start; justify-self: start; }
+
+/* ---------- attendance, scores and student records ---------- */
+.book th[scope="row"] { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--surface); color: var(--text); font-size: 0.9375rem; text-align: start; min-width: 140px; }
+.book thead th:first-child { position: sticky; inset-inline-start: 0; z-index: 2; }
+.book td { padding: 8px 10px; }
+.book .input { width: 76px; padding-inline: 8px; }
+.book td.num { text-align: start; white-space: nowrap; }
+.select.att { min-width: 132px; font-size: 0.875rem; }
+.att[data-status="present"], .att[data-status="watched"] { background-color: var(--teal-soft); color: var(--teal); }
+.att[data-status="absent"] { background-color: var(--danger-soft); color: var(--danger); }
+.att[data-status="partial"], .att[data-status="recording"] { background-color: var(--primary-soft); color: var(--primary); }
+.att option { background: var(--surface); color: var(--text); }
+.scoring { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+details.panel > summary { cursor: pointer; }
+.mentee > summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; list-style: none; }
+.mentee > summary::-webkit-details-marker { display: none; }
+.report { display: grid; gap: 24px; }
+.report-parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px; margin: 0; }
+.report-parts dt { font-size: 0.8125rem; color: var(--text-2); }
+.report-parts dd { margin: 0 0 6px; font-weight: 600; text-align: start; }
+[dir="rtl"] .report-parts dd { text-align: right; }
+.report-sessions { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px 24px; padding: 0; margin: 0; list-style: none; font-size: 0.875rem; }
+.report-sessions li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block: 6px; border-block-end: 1px solid var(--border); }
+.book .stick-end { position: sticky; inset-inline-end: 0; z-index: 1; background: var(--surface); }
+.book thead .stick-end { background: var(--surface-2); }

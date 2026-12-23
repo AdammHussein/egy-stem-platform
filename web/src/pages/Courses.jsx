@@ -1,20 +1,20 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { collection, doc, orderBy, query, serverTimestamp, setDoc, where } from "firebase/firestore";
-import { BookOpen, Cpu, Puzzle } from "lucide-react";
+import { BookOpen } from "lucide-react";
 import { db } from "../firebase/config";
 import { useAuth } from "../auth/AuthProvider";
 import { useI18n } from "../i18n/I18nProvider";
 import { useLive } from "../lib/useFirestore";
 import { react } from "../lib/zaki";
 import { enrollmentId, isEnrollmentActive } from "../lib/data";
+import TrackSample from "../components/TrackSample";
 import { Button, Empty, Notice, Pill, Skeleton, useToast } from "../components/ui";
 
 export function CourseCover({ course }) {
-  const Icon = course.track === "kids" ? Puzzle : course.track === "stem" ? Cpu : BookOpen;
   return (
     <div className={`course-cover ${course.track || ""}`}>
-      {course.coverUrl ? <img src={course.coverUrl} alt="" loading="lazy" decoding="async" /> : <Icon aria-hidden="true" />}
+      {course.coverUrl ? <img src={course.coverUrl} alt="" loading="lazy" decoding="async" /> : <TrackSample track={course.track} />}
     </div>
   );
 }
@@ -68,7 +68,6 @@ function Courses() {
       <div className="page-head">
         <div>
           <h1>{t("courses.title")}</h1>
-          <p>{t("courses.lead")}</p>
         </div>
       </div>
 
@@ -97,13 +96,13 @@ function Courses() {
               <article className="course-card" key={c.id}>
                 <CourseCover course={c} />
                 <div className="course-body">
-                  <div className="row">
-                    {c.ageRange && <Pill>{t("courses.ages", { range: c.ageRange })}</Pill>}
-                    {c.sessionsCount > 0 && <Pill>{t("courses.sessions", { n: c.sessionsCount })}</Pill>}
-                  </div>
                   <h3>
                     <Link to={`/courses/${c.id}`}>{L(c.title)}</Link>
                   </h3>
+                  <div className="row course-meta">
+                    {c.ageRange && <span>{t("courses.ages", { range: c.ageRange })}</span>}
+                    {c.sessionsCount > 0 && <span>{t("courses.sessions", { n: c.sessionsCount })}</span>}
+                  </div>
                   <p>{L(c.description)}</p>
                 </div>
                 <div className="course-foot">

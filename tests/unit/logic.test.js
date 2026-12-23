@@ -60,6 +60,17 @@ describe("child safety", () => {
   test("links are stripped from answers", () => {
     assert.equal(checkOutput("see https://evil.example/x", "en").text, "see [link removed]");
   });
+  test("a rude answer never reaches a student", () => {
+    assert.equal(checkOutput("That is a stupid question", "en").ok, false);
+    assert.equal(checkOutput("إنت غبي", "ar").ok, false);
+    assert.equal(checkOutput("الدايرة محتاجة مقاومة، وسؤالك جميل", "ar").ok, true);
+    assert.match(systemPrompt({ locale: "en", ageGroup: "8-12", courseTitle: "A" }), /Never insult/);
+  });
+  test("Farida answers under her own name", () => {
+    const p = systemPrompt({ locale: "ar", ageGroup: "8-12", courseTitle: "A", buddy: "farida" });
+    assert.match(p, new RegExp(config.farida.name.ar));
+    assert.match(p, /as a girl/);
+  });
   test("system prompt forbids outside knowledge and requires NOT_SURE", () => {
     const p = systemPrompt({ locale: "ar", ageGroup: "8-12", courseTitle: "Arduino" });
     assert.match(p, /ONLY using the COURSE MATERIAL/);

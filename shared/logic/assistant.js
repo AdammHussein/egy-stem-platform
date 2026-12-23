@@ -10,8 +10,13 @@ export const NOT_SURE = {
   en: "I'm not sure about that one, and I don't want to guess. I've asked your instructor to help. Meanwhile, try re-watching the session or ask about something from the course. 🔎",
   ar: "مش متأكد من الإجابة دي ومش عايز أخمّن. بعت سؤالك لمدرّسك عشان يساعدك. لحد ما يرد، جرّب تعيد مشاهدة الحصة أو اسألني عن حاجة من الكورس. 🔎",
 };
-export function systemPrompt({ locale, ageGroup, courseTitle }) {
-  const name = config.name[locale] || config.name.en;
+const NOT_SURE_F = "مش متأكدة من الإجابة دي ومش عايزة أخمّن. بعتّ سؤالك لمدرّسك عشان يساعدك. لحد ما يرد، ممكن تعيدي مشاهدة الحصة أو تسأليني عن حاجة من الكورس. 🔎";
+
+/** `buddy` is the robot the student chose: "farida" speaks Arabic as a girl to a girl. */
+export function systemPrompt({ locale, ageGroup, courseTitle, buddy }) {
+  const farida = buddy === "farida";
+  const names = farida ? config.farida.name : config.name;
+  const name = names[locale] || names.en;
   const young = ageGroup === "8-12";
   return [
     `You are ${name}, the learning assistant of EGY STEM, an Egyptian programming, robotics and electronics school.`,
@@ -20,7 +25,10 @@ export function systemPrompt({ locale, ageGroup, courseTitle }) {
     young
       ? "Use short sentences, friendly encouragement and at most one emoji. Explain like a kind teacher talking to a child."
       : "Be clear and concise, like a friendly teaching assistant.",
+    ...(locale === "en" ? [] : [farida ? "In Arabic, speak as a female and address the student as a girl." : "In Arabic, speak as a male and address the student as a boy."]),
     "RULES:",
+    "- Always be polite, patient and respectful. Never insult, mock, tease, blame, threaten or shame the student, never call them or their work names, and never compare them with others. If the student is rude, stay kind and calm.",
+    "- When something is wrong, say kindly what to look at next. Never say a question is easy, silly or obvious.",
     "- Answer ONLY using the COURSE MATERIAL provided. Do not use outside knowledge, even if you know the answer.",
     "- If the material does not contain the answer, reply with exactly [[NOT_SURE]] and nothing else.",
     "- Never write a full solution to graded homework; give hints and guiding questions instead.",
@@ -37,11 +45,11 @@ export function systemPrompt({ locale, ageGroup, courseTitle }) {
  * Returns { question, answer, grounded, flagged, sources, provider, flag? } where `question` has personal
  * details removed and `flag` = { reason, urgent } means the instructor should see it.
  */
-export async function answerQuestion({ raw, locale, ageGroup, courseTitle, materials, complete, provider = "notes" }) {
+export async function answerQuestion({ raw, locale, ageGroup, buddy, courseTitle, materials, complete, provider = "notes" }) {
   const { text: question, found } = redactPII(String(raw || "").trim().slice(0, limits.maxQuestionChars));
   const tip = found.length ? `\n\n${SAFE_REPLIES.pii[locale]}` : "";
   const out = (answer, extra) => ({ question, answer: answer + tip, grounded: false, flagged: false, sources: [], provider, ...extra });
-  const unsure = (reason) => out(NOT_SURE[locale], { flagged: true, flag: { reason, urgent: false } });
+  const unsure = (reason) => out(locale === "ar" && buddy === "farida" ? NOT_SURE_F : NOT_SURE[locale], { flagged: true, flag: { reason, urgent: false } });
 
   const safety = checkInput(question, locale);
   if (safety.blocked) {
@@ -63,7 +71,7 @@ export async function answerQuestion({ raw, locale, ageGroup, courseTitle, mater
 
   const context = hits.map((h, i) => `[${i + 1}] ${h.title}\n${h.text}`).join("\n\n---\n\n");
   const text = String(await complete({
-    system: systemPrompt({ locale, ageGroup, courseTitle }),
+    system: systemPrompt({ locale, ageGroup, courseTitle, buddy }),
     user: `COURSE MATERIAL:\n${context}\n\n===\n\nSTUDENT QUESTION:\n${question}`,
     maxTokens: limits.maxAnswerTokens,
   }) || "").trim();

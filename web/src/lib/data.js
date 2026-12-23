@@ -9,6 +9,9 @@ export function isEnrollmentActive(e, now = Date.now()) {
   return true;
 }
 
+/** wa.me link for a number typed the Egyptian way (01…) or with its country code. */
+export const whatsappLink = (n) => `https://wa.me/${String(n).replace(/\D/g, "").replace(/^00/, "").replace(/^0/, "20")}`;
+
 export function toMillis(ts) {
   if (!ts) return 0;
   if (typeof ts === "number") return ts;

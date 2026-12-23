@@ -11,6 +11,7 @@
       // Apply saved theme + language before first paint (no flash).
       try {
         document.documentElement.setAttribute("data-theme", localStorage.getItem("theme") || "light");
+        if (localStorage.getItem("buddy") === "farida" && localStorage.getItem("pink") !== "0") document.documentElement.setAttribute("data-pink", "");
         var l = localStorage.getItem("lang") === "ar" ? "ar" : "en";
         document.documentElement.lang = l;
         document.documentElement.dir = l === "ar" ? "rtl" : "ltr";

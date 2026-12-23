@@ -15,7 +15,7 @@ import config from "../../../shared/assistant.config.json";
 
 /** Floating course assistant. See lib/assistant.js for where answers come from. */
 export default function Assistant({ courseId }) {
-  const { t, L, locale, assistantName } = useI18n();
+  const { t, L, locale, assistantName, assistantTagline } = useI18n();
   const { user, profile, isStaff } = useAuth();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -80,7 +80,7 @@ export default function Assistant({ courseId }) {
     setBusy(true);
     setMood("thinking");
     try {
-      const r = await askAssistant({ courseId, courseTitle: L(course.data?.title) || courseId, question, locale, ageGroup: profile?.ageGroup });
+      const r = await askAssistant({ courseId, courseTitle: L(course.data?.title) || courseId, question, locale, ageGroup: profile?.ageGroup, buddy: profile?.buddy });
       setMsgs((m) => [...m, { role: "bot", text: r.answer, flagged: r.flagged, sources: r.sources }]);
       setMood(r.flagged ? "confused" : "happy");
     } catch (err) {
@@ -107,7 +107,7 @@ export default function Assistant({ courseId }) {
         <Zaki head mood={mood} className="ai-zaki" />
         <div>
           <strong>{assistantName}</strong>
-          <div className="tiny" style={{ color: "var(--on-navy-2)" }}>{config.tagline[locale]}</div>
+          <div className="tiny" style={{ color: "var(--on-navy-2)" }}>{assistantTagline}</div>
         </div>
         <button type="button" className="icon-btn" onClick={() => setOpen(false)} aria-label={t("ai.close")}>
           <X aria-hidden="true" />

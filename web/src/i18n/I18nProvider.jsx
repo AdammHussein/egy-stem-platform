@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { strings } from "./strings";
+import { useBuddy } from "../lib/buddy";
 import assistantConfig from "../../../shared/assistant.config.json";
 
 const I18nContext = createContext(null);
@@ -32,14 +33,18 @@ export function I18nProvider({ children }) {
     }
   }, []);
 
-  const assistantName = assistantConfig.name[locale] || assistantConfig.name.en;
+  const { buddy } = useBuddy();
+  const assistant = buddy === "farida" ? assistantConfig.farida : assistantConfig;
+  const assistantName = assistant.name[locale] || assistant.name.en;
+  const assistantTagline = assistant.tagline[locale];
 
   const t = useCallback(
     (key, vars = {}) => {
-      const raw = strings[locale]?.[key] ?? strings.en[key] ?? key;
+      // Farida speaks to girls: some Arabic lines have a second form.
+      const raw = ((buddy === "farida" && strings[locale]?.[`${key}.f`]) || strings[locale]?.[key]) ?? strings.en[key] ?? key;
       return raw.replace(/\{(\w+)\}/g, (_, k) => (k === "assistant" ? assistantName : vars[k] ?? `{${k}}`));
     },
-    [locale, assistantName]
+    [locale, buddy, assistantName]
   );
 
   /** Picks the right language from a { en, ar } map (or returns a plain string). */
@@ -58,8 +63,8 @@ export function I18nProvider({ children }) {
   );
 
   const value = useMemo(
-    () => ({ locale, setLocale, t, L, fmtDate, assistantName, dir: locale === "ar" ? "rtl" : "ltr" }),
-    [locale, setLocale, t, L, fmtDate, assistantName]
+    () => ({ locale, setLocale, t, L, fmtDate, assistantName, assistantTagline, dir: locale === "ar" ? "rtl" : "ltr" }),
+    [locale, setLocale, t, L, fmtDate, assistantName, assistantTagline]
   );
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;

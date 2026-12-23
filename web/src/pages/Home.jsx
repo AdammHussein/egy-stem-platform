@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { MessageCircle } from "lucide-react";
+import TrackSample from "../components/TrackSample";
 import Zaki from "../components/Zaki";
 import { useI18n } from "../i18n/I18nProvider";
 import { useAuth } from "../auth/AuthProvider";
+import { useBuddy } from "../lib/buddy";
 import { LOGO_URL, WHATSAPP_URL } from "../lib/data";
 import "../styles/home.css";
 
@@ -11,7 +13,7 @@ const COMMANDS = { wave: "hello", think: "thinking", celebrate: "celebrate" };
 
 /** Zaki on his board. Clicking a line of code runs it, and his eyes follow the pointer. */
 function ZakiStage() {
-  const { t } = useI18n();
+  const { buddy } = useBuddy();
   const ref = useRef(null);
   const [run, setRun] = useState({ cmd: "wave", n: 0 });
 
@@ -44,11 +46,10 @@ function ZakiStage() {
   return (
     <div className="stage" ref={ref}>
       <Zaki key={run.n} mood={COMMANDS[run.cmd] || "idle"} className="stage-zaki" />
-      <p className="small">{t("home.zakiTry")}</p>
       <div className="stage-code" dir="ltr">
         {Object.keys(COMMANDS).map((cmd) => (
           <button key={cmd} type="button" aria-pressed={run.cmd === cmd} onClick={() => setRun((r) => ({ cmd, n: r.n + 1 }))}>
-            <span>zaki.</span>{cmd}<span>()</span>
+            <span>{buddy}.</span>{cmd}<span>()</span>
           </button>
         ))}
       </div>
@@ -56,23 +57,9 @@ function ZakiStage() {
   );
 }
 
-/** Adds "lit" once, when the element scrolls into view. */
-function useLit() {
-  const ref = useRef(null);
-  const [lit, setLit] = useState(() => typeof IntersectionObserver === "undefined");
-  useEffect(() => {
-    if (lit) return undefined;
-    const io = new IntersectionObserver(([e]) => e.isIntersecting && setLit(true), { threshold: 0.4 });
-    io.observe(ref.current);
-    return () => io.disconnect();
-  }, [lit]);
-  return [ref, lit];
-}
-
 function Home() {
   const { t } = useI18n();
   const { user } = useAuth();
-  const [stepsRef, lit] = useLit();
 
   return (
     <>
@@ -95,35 +82,16 @@ function Home() {
         <h2>{t("home.tracksTitle")}</h2>
         <div className="tracks">
           <Link to="/courses?track=kids" className="track">
-            <div className="sample blocks" dir="ltr" aria-hidden="true">
-              <span className="b-start">when start clicked</span>
-              <span className="b-loop">repeat <i>4</i></span>
-              <span className="b-move">move <i>10</i> steps</span>
-              <span className="b-turn">turn <i>90</i> degrees</span>
-            </div>
+            <TrackSample track="kids" />
             <h3>{t("home.kidsTitle")}</h3>
             <p>{t("home.kidsBody")}</p>
           </Link>
           <Link to="/courses?track=stem" className="track">
-            <pre className="sample code" dir="ltr" aria-hidden="true">
-              <b>void</b>{" loop() {\n  "}<b>int</b>{" cm = readDistance();\n  "}<b>if</b>{" (cm < "}<em>20</em>{") turnLeft();\n  "}<b>else</b>{" moveForward();\n}"}
-            </pre>
+            <TrackSample track="stem" />
             <h3>{t("home.stemTitle")}</h3>
             <p>{t("home.stemBody")}</p>
           </Link>
         </div>
-      </section>
-
-      <section className="home-section container">
-        <h2>{t("home.howTitle")}</h2>
-        <ol className={`trace ${lit ? "lit" : ""}`} ref={stepsRef}>
-          {[1, 2, 3, 4].map((n) => (
-            <li key={n} style={{ "--n": n - 1 }}>
-              <h3>{t(`home.step${n}`)}</h3>
-              <p>{t(`home.step${n}Body`)}</p>
-            </li>
-          ))}
-        </ol>
       </section>
 
       <section className="home-section container">

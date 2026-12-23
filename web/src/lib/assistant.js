@@ -19,7 +19,7 @@ async function callWorker(path, body) {
  * Asks the free AI Worker. When it's off, busy or out of its daily free allowance, answers from the
  * course notes instead (also after a student's daily AI questions are used up): a search that runs here in the browser, so it's free and never runs out.
  */
-export async function askAssistant({ courseId, courseTitle, question, locale, ageGroup }) {
+export async function askAssistant({ courseId, courseTitle, question, locale, ageGroup, buddy }) {
   if (AI_URL) {
     try {
       return await callWorker("/ask", { courseId, question, locale });
@@ -31,7 +31,7 @@ export async function askAssistant({ courseId, courseTitle, question, locale, ag
   const uid = auth.currentUser.uid;
   const snap = await getDocs(query(collection(db, "courseMaterials"), where("courseId", "==", courseId)));
   const materials = snap.docs.map((d) => ({ id: d.id, title: d.data().title, text: d.data().text }));
-  const { flag, ...a } = await answerQuestion({ raw: question, locale, ageGroup, courseTitle, materials });
+  const { flag, ...a } = await answerQuestion({ raw: question, locale, ageGroup, buddy, courseTitle, materials });
 
   // Same records the Worker writes, so instructors see every conversation. The rules refuse the log
   // (and so the answer) without an active enrollment and, under 18, a parent's consent.

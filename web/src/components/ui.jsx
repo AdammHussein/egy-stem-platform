@@ -97,6 +97,17 @@ export function Progress({ value, label }) {
   );
 }
 
+/** A course as a circuit trace: one node per session ("watched", "progress" or "none"). */
+export function Nodes({ states, label }) {
+  return (
+    <div role="img" aria-label={label}>
+      <ul className="nodes" aria-hidden="true">
+        {states.map((s, i) => <li key={i} className={s === "progress" ? "progress-now" : s} />)}
+      </ul>
+    </div>
+  );
+}
+
 const ToastContext = createContext(() => {});
 export function ToastProvider({ children }) {
   const [msg, setMsg] = useState(null);

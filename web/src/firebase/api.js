@@ -1,5 +1,5 @@
 import {
-  collection, deleteDoc, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, setDoc, Timestamp, where, writeBatch,
+  collection, deleteDoc, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch,
 } from "firebase/firestore";
 import { auth, db } from "./config";
 
@@ -80,6 +80,40 @@ export async function listUsers() {
     };
   });
 }
+
+/** Student: their own details. The WhatsApp number is stored apart, because their mentor may see it. */
+export async function saveMyInfo(uid, f) {
+  const keys = ["nameAr", "nameEn", "email", "governorate", "school", "gradeLevel", "parentName", "parentPhone", "relation"];
+  const batch = writeBatch(db);
+  batch.set(doc(db, "studentInfo", uid), { ...Object.fromEntries(keys.map((k) => [k, f[k].trim()])), updatedAt: serverTimestamp() });
+  batch.set(doc(db, "contacts", uid), { whatsapp: f.whatsapp.trim(), updatedAt: serverTimestamp() });
+  await batch.commit();
+}
+
+/** Course staff: correct one student's attendance. An empty status goes back to the automatic record. */
+export async function saveAttendanceMark({ uid, sessionId, courseId, status }) {
+  const ref = doc(db, "attendanceMarks", `${sessionId}_${uid}`);
+  if (!status) return deleteDoc(ref);
+  return setDoc(ref, { uid, sessionId, courseId, status, updatedAt: serverTimestamp(), updatedBy: me() });
+}
+
+export const saveScoring = (courseId, scoring) => updateDoc(doc(db, "courses", courseId), { scoring });
+
+/** Course staff: workshop, quiz and project scores. The student sees them only when published. */
+export const saveCourseScores = (data) =>
+  setDoc(doc(db, "courseScores", `${data.courseId}_${data.uid}`), { ...data, updatedAt: serverTimestamp(), updatedBy: me() });
+
+/** Admin or the course's instructor: choose (or clear) a student's mentor in one course. */
+export async function setMentor({ uid, courseId, mentorUid }) {
+  const ref = doc(db, "mentoring", uid);
+  const mentors = { ...((await getDoc(ref)).data()?.mentors || {}) };
+  if (mentorUid) mentors[courseId] = mentorUid;
+  else delete mentors[courseId];
+  await setDoc(ref, { mentors, mentorUids: [...new Set(Object.values(mentors))], courseId, updatedAt: serverTimestamp(), updatedBy: me() });
+}
+
+/** Zaki or Farida. */
+export const saveBuddy = (uid, buddy) => setDoc(doc(db, "users", uid), { buddy }, { merge: true });
 
 /** Student settings. Turning the leaderboard off also takes the student's name off every board now. */
 export async function saveLeaderboardChoice({ uid, nickname, optIn }) {

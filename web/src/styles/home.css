@@ -1,11 +1,11 @@
-/* Home: a quiet workbench with one bright thing on it, Zaki. The circuit trace is the only decoration. */
+/* Home: a quiet workbench with one bright thing on it, Zaki. */
 .hero { background: var(--navy); color: var(--on-navy); }
 .hero-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 32px; align-items: center; min-height: min(640px, calc(100dvh - var(--nav-h))); padding-block: 48px; }
 .hero-text { display: grid; gap: 24px; animation: rise-in 0.5s var(--ease) both; }
 .hero h1 { font-size: clamp(2.25rem, 5vw, 3.5rem); font-weight: 600; line-height: 1.12; max-width: 14ch; color: #fff; }
 .hero .lead { font-size: 1.125rem; color: var(--on-navy-2); max-width: 52ch; }
-.hero .btn.primary { background: #4cb3f5; color: #06121f; }
-.hero .btn.primary:hover { background: #7cc8f8; }
+.hero .btn.primary { background: var(--accent, #4cb3f5); color: #06121f; }
+.hero .btn.primary:hover { background: var(--accent-hover, #7cc8f8); }
 .hero .btn.secondary { background: transparent; color: #fff; border-color: rgba(255, 255, 255, 0.4); }
 .hero .btn.secondary:hover { border-color: #fff; background: rgba(255, 255, 255, 0.08); }
 [lang="ar"] .hero h1 { line-height: 1.35; letter-spacing: 0; }
@@ -21,8 +21,8 @@
   font: 500 0.875rem/1 ui-monospace, "Cascadia Code", Consolas, Menlo, monospace;
   transition: background-color 0.15s, border-color 0.15s, transform 0.16s ease-out;
 }
-.stage-code button span { color: #8fb4da; }
-.stage-code button:hover, .stage-code button[aria-pressed="true"] { border-color: #4cb3f5; }
+.stage-code button span { color: var(--on-navy-2); }
+.stage-code button:hover, .stage-code button[aria-pressed="true"] { border-color: var(--accent, #4cb3f5); }
 .stage-code button:active { transform: scale(0.97); }
 
 .home-section { padding-block: 72px 0; }
@@ -46,17 +46,6 @@
 .b-loop { background: #b4470f; }
 .b-move, .b-turn { background: #0a66b3; margin-inline-start: 18px; }
 
-/* The course path is a circuit trace; it lights up once, node by node. */
-[dir="rtl"] .trace { --from: 100%; }
-.trace { list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.trace li { position: relative; padding-block-start: 36px; padding-inline-end: 24px; display: grid; gap: 4px; align-content: start; }
-.trace p { color: var(--text-2); font-size: 0.9375rem; }
-.trace li::before, .trace li::after { content: ""; position: absolute; inset-inline-start: 0; }
-.trace li::before { inset-block-start: 9px; width: 100%; height: 2px; background: var(--primary); transform: scaleX(0); transform-origin: var(--from, 0) 50%; transition: transform 0.35s linear calc(var(--n) * 0.35s); }
-.trace li:last-child::before { display: none; }
-.trace li::after { inset-block-start: 0; width: 20px; height: 20px; border-radius: 50%; border: 5px solid var(--border-strong); background: var(--bg); transition: border-color 0.2s linear calc(var(--n) * 0.35s); }
-.trace.lit li::before { transform: none; }
-.trace.lit li::after { border-color: var(--primary); }
 
 .join { display: flex; flex-wrap: wrap; align-items: center; gap: 24px; padding: 32px; border-radius: 16px; background: var(--surface-2); }
 .join h2 { margin-block-end: 0; }
@@ -67,9 +56,5 @@
   .hero-grid { grid-template-columns: 1fr; padding-block: 40px; }
   .stage-zaki { width: min(220px, 56vw); }
   .home-section { padding-block-start: 56px; }
-  .trace { grid-template-columns: 1fr; }
-  .trace li { padding: 0 0 28px; padding-inline-start: 40px; }
-  .trace li::before { inset-block-start: 10px; inset-inline-start: 9px; width: 2px; height: 100%; transform: scaleY(0); transform-origin: 50% 0; }
-  .trace.lit li::before { transform: none; }
 }
 @media (prefers-reduced-motion: reduce) { .hero-text, .stage { animation: none; } }

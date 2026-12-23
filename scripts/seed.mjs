@@ -8,6 +8,8 @@
 //   admin@egystem.test       admin
 //   teacher@egystem.test     instructor of both demo courses
 //   student@egystem.test     enrolled in "arduino-kids" (aged 8-12, consent approved)
+//   mentor@egystem.test      mentor of student@ in "arduino-kids"
+//   student3@egystem.test    enrolled in "arduino-kids", no mentor
 //   student2@egystem.test    not enrolled (use it to test the 403 / request-to-join flow)
 const DEMO_PASSWORD = "egystem-demo-123";
 
@@ -50,6 +52,9 @@ const adminUid = await user("admin", "EGY STEM Admin", { role: "admin", locale: 
 const teacher = await user("teacher", "Mr. Karim", { role: "instructor" });
 const student = await user("student", "Mariam", { ageGroup: "8-12" });
 await user("student2", "Youssef", { ageGroup: "13-17" });
+
+const mentor = await user("mentor", "Ms. Hana", { role: "mentor" });
+const student3 = await user("student3", "Omar", { ageGroup: "13-17" });
 
 await db.doc(`consents/${student}`).set({
   parentName: "Demo Parent", parentPhone: "+20 100 000 0000", relation: "mother", agreed: true,
@@ -116,6 +121,24 @@ await db.doc("liveLinks/arduino-kids-s3").set({
 });
 await db.doc("sessions/arduino-kids-s4").set({ liveAt: days(1), liveDurationMin: 90 }, { merge: true });
 
-console.log("Seeded the emulators: 4 users, 2 courses x 8 sessions, 4 tasks, 1 enrollment.");
+// Sessions 1 and 2 were live last week. Mariam attended the first and joined part of the second; Omar missed both.
+await db.doc(`enrollments/${student3}_arduino-kids`).set({
+  uid: student3, courseId: "arduino-kids", active: true, expiresAt: null, updatedBy: adminUid, createdAt: Timestamp.now(), updatedAt: Timestamp.now(),
+});
+for (const [n, minutes] of [[1, 85], [2, 20]]) {
+  const sessionId = `arduino-kids-s${n}`;
+  await db.doc(`sessions/${sessionId}`).set({ liveAt: days(-10 + n * 2), liveDurationMin: 90 }, { merge: true });
+  await db.doc(`attendance/${sessionId}_${student}`).set({
+    uid: student, sessionId, courseId: "arduino-kids", minutes, firstSeen: days(-10 + n * 2), lastSeen: days(-10 + n * 2),
+  });
+}
+await db.doc(`mentoring/${student}`).set({ mentors: { "arduino-kids": mentor }, mentorUids: [mentor], courseId: "arduino-kids", updatedAt: Timestamp.now(), updatedBy: adminUid });
+await db.doc(`studentInfo/${student}`).set({
+  nameAr: "مريم أحمد علي", nameEn: "Mariam Ahmed Ali", email: "mariam@example.com", governorate: "Giza", school: "Demo Language School", gradeLevel: "Grade 5",
+  parentName: "Demo Parent", parentPhone: "01000000000", relation: "mother", updatedAt: Timestamp.now(),
+});
+await db.doc(`contacts/${student}`).set({ whatsapp: "01000000001", updatedAt: Timestamp.now() });
+
+console.log("Seeded the emulators: 6 users, 2 courses x 8 sessions, 4 tasks, 2 enrollments.");
 console.log("Sign-ins are listed at the top of scripts/seed.mjs. Videos: run video/encode.mjs with --register.");
 process.exit(0);

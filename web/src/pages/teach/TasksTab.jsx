@@ -16,6 +16,7 @@ function TaskForm({ courseId, initial, sessions, onClose }) {
     description: initial?.description || "",
     dueAt: toLocalInput(initial?.dueAt),
     maxScore: initial?.maxScore || 10,
+    bonus: initial?.bonus || 0,
     links: (initial?.links || []).join("\n"),
     sessionId: initial?.sessionId || "",
     rubric: initial?.rubric || "",
@@ -37,6 +38,7 @@ function TaskForm({ courseId, initial, sessions, onClose }) {
       description: f.description.slice(0, 5000),
       dueAt: Timestamp.fromDate(fromLocalInput(f.dueAt)),
       maxScore: Number(f.maxScore),
+      bonus: Math.min(100, Math.max(0, Number(f.bonus) || 0)),
       links: links.slice(0, 10),
       sessionId: f.sessionId || null,
       rubric: f.rubric.slice(0, 3000),
@@ -64,6 +66,9 @@ function TaskForm({ courseId, initial, sessions, onClose }) {
         </Field>
         <Field label={t("teach.maxScore")}>
           <input className="input num" type="number" min="1" max="1000" value={f.maxScore} onChange={set("maxScore")} required />
+        </Field>
+        <Field label={t("teach.bonus")}>
+          <input className="input num" type="number" min="0" max="100" step="0.5" value={f.bonus} onChange={set("bonus")} />
         </Field>
         <Field label={t("teach.session")}>
           <select className="select" value={f.sessionId} onChange={set("sessionId")}>

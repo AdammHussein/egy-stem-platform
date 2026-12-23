@@ -4,12 +4,14 @@ import { createUserWithEmailAndPassword, deleteUser, updateProfile } from "fireb
 import { doc, serverTimestamp, setDoc } from "firebase/firestore";
 import { auth, db } from "../firebase/config";
 import { useI18n } from "../i18n/I18nProvider";
+import { setBuddy } from "../lib/buddy";
+import BuddyPicker from "../components/BuddyPicker";
 import { Button, Field, Notice } from "../components/ui";
 
 function Register() {
   const { t, locale, setLocale } = useI18n();
   const navigate = useNavigate();
-  const [form, setForm] = useState({ name: "", email: "", password: "", ageGroup: "", locale });
+  const [form, setForm] = useState({ name: "", email: "", password: "", ageGroup: "", buddy: "", locale });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -17,17 +19,18 @@ function Register() {
   const handleRegister = async (e) => {
     e.preventDefault();
     setError("");
-    if (!form.name.trim() || !form.ageGroup) return setError(t("common.required"));
+    if (!form.name.trim() || !form.ageGroup || !form.buddy) return setError(t("common.required"));
     if (form.password.length < 8) return setError(t("err.auth/weak-password"));
     setBusy(true);
     try {
       const cred = await createUserWithEmailAndPassword(auth, form.email.trim(), form.password);
       try {
-        // Only name, age group and language are stored. No role/enrollment: the server controls those.
+        // Name, age group, language and the chosen helper. The rest is asked for on /my-info. No role/enrollment: the server controls those.
         await setDoc(doc(db, "users", cred.user.uid), {
           name: form.name.trim().slice(0, 80),
           locale: form.locale,
           ageGroup: form.ageGroup,
+          buddy: form.buddy,
           leaderboardOptIn: false,
           createdAt: serverTimestamp(),
         });
@@ -37,7 +40,7 @@ function Register() {
         throw err;
       }
       setLocale(form.locale);
-      navigate(form.ageGroup === "18+" ? "/courses" : "/consent", { replace: true });
+      navigate(form.ageGroup === "18+" ? "/my-info" : "/consent", { replace: true });
     } catch (err) {
       const msg = t(`err.${err.code}`);
       setError(msg === `err.${err.code}` ? t("err.generic") : msg);
@@ -51,6 +54,7 @@ function Register() {
       <form className="auth-card" onSubmit={handleRegister} noValidate>
         <h1>{t("auth.registerTitle")}</h1>
         {error && <Notice tone="bad">{error}</Notice>}
+        <BuddyPicker value={form.buddy} onChange={(buddy) => { setBuddy(buddy); setForm((f) => ({ ...f, buddy })); }} />
         <Field label={t("auth.name")}>
           <input className="input" autoComplete="name" maxLength={80} required value={form.name} onChange={set("name")} />
         </Field>

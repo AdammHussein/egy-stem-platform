@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { collection, limit, query, where } from "firebase/firestore";
-import { Bell, BookOpen, GraduationCap, Home, LayoutDashboard, LogIn, LogOut, Menu, Presentation, Shield, Star, X } from "lucide-react";
+import { Bell, BookOpen, GraduationCap, Home, LayoutDashboard, LogIn, LogOut, Menu, Presentation, Shield, Star, Users, X } from "lucide-react";
 import ThemeToggle from "./ThemeToggle";
 import { db } from "../firebase/config";
 import { useAuth } from "../auth/AuthProvider";
@@ -24,7 +24,8 @@ function Navbar() {
   const links = [
     { to: "/", label: t("nav.home"), icon: Home, end: true },
     { to: "/courses", label: t("nav.courses"), icon: BookOpen },
-    ...(user
+    ...(role === "mentor" ? [{ to: "/mentor", label: t("mentor.title"), icon: Users }] : []),
+    ...(user && role !== "mentor"
       ? [
           { to: "/learn", label: t("nav.myLearning"), icon: LayoutDashboard },
           { to: "/grades", label: t("nav.grades"), icon: Star },

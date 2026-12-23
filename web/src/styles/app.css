@@ -231,7 +231,7 @@ table.table { width: 100%; border-collapse: collapse; font-size: 0.9375rem; }
 .session-list li:first-child { border-block-start: 0; }
 .session-num { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; background: var(--surface-2); color: var(--text-2); }
 .session-num.watched { background: var(--teal); color: #fff; }
-.session-num.progress { background: var(--primary-soft); color: var(--primary); box-shadow: inset 0 0 0 2px var(--primary); }
+.session-num.doing { background: var(--primary-soft); color: var(--primary); box-shadow: inset 0 0 0 2px var(--primary); }
 .session-num svg { width: 18px; height: 18px; }
 .task-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; align-items: center; padding: 14px 18px; border-block-start: 1px solid var(--border); }
 .task-row:first-child { border-block-start: 0; }

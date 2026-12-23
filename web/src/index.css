@@ -71,6 +71,39 @@
   --shadow-2: 0 8px 28px rgba(0, 0, 0, 0.45);
 }
 
+/* Farida's pink theme, light and dark. Text pairs keep at least 4.5:1. */
+[data-pink] {
+  --bg: #fdf5f9;
+  --surface-2: #fbe8f1;
+  --border: #f0d3e1;
+  --border-strong: #deb0c7;
+  --primary: #b8326f;
+  --primary-hover: #98275a;
+  --primary-soft: #fde6f0;
+  --navy: #5a1f3f;
+  --on-navy: #fbeaf2;
+  --on-navy-2: #e6bfd2;
+  --focus: #b8326f;
+  --accent: #ff9cc6;
+  --accent-hover: #ffb9d7;
+}
+[data-theme="dark"][data-pink] {
+  --bg: #1a0f17;
+  --surface: #25161f;
+  --surface-2: #33202c;
+  --text-2: #cdb3c0;
+  --border: #4a2f3f;
+  --border-strong: #674257;
+  --primary: #f58fbd;
+  --primary-hover: #f9b0d0;
+  --primary-soft: #47203a;
+  --on-primary: #2a0a1b;
+  --navy: #34132a;
+  --on-navy: #fbeaf2;
+  --on-navy-2: #d9afc4;
+  --focus: #f9b0d0;
+}
+
 *,
 *::before,
 *::after {

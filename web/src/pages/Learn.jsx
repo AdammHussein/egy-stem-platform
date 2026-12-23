@@ -9,9 +9,9 @@ import { BADGES } from "../../../shared/logic/badges.js";
 import { useAuth } from "../auth/AuthProvider";
 import { useI18n } from "../i18n/I18nProvider";
 import { useLive } from "../lib/useFirestore";
-import { isEnrollmentActive, toMillis } from "../lib/data";
+import { isEnrollmentActive, sessionState, toMillis } from "../lib/data";
 import { useNow } from "../lib/useNow";
-import { Button, Empty, Field, Notice, PageSkeleton, Pill, Progress, useToast } from "../components/ui";
+import { Button, Empty, Field, Notice, Nodes, PageSkeleton, Pill, useToast } from "../components/ui";
 import { CourseCover } from "./Courses";
 
 const BADGE_ICONS = {
@@ -34,8 +34,9 @@ function CourseRow({ courseId, uid }) {
   const subs = useLive(query(collection(db, "submissions"), where("uid", "==", uid), where("courseId", "==", courseId)), `subs-${uid}-${courseId}`);
   if (!course.data) return null;
   const videoIds = (sessions.data || []).map((x) => x.videoId).filter(Boolean);
-  const watched = new Set((progress.data || []).filter((p) => p.completed).map((p) => p.videoId));
-  const s = { videosTotal: videoIds.length, videosCompleted: videoIds.filter((v) => watched.has(v)).length };
+  const byVideo = Object.fromEntries((progress.data || []).map((p) => [p.videoId, p]));
+  const states = videoIds.map((v) => sessionState(byVideo[v]));
+  const progressLabel = t("course.progress", { done: states.filter((x) => x === "watched").length, total: states.length });
   const submitted = new Set((subs.data || []).map((x) => x.taskId));
   const upcoming = (tasks.data || []).filter((tk) => !submitted.has(tk.id) && toMillis(tk.dueAt) > now - 14 * 86400000).slice(0, 3);
 
@@ -48,10 +49,10 @@ function CourseRow({ courseId, uid }) {
             <h3><Link to={`/courses/${courseId}`}>{L(course.data.title)}</Link></h3>
             <Link className="btn primary sm" to={`/courses/${courseId}`}>{t("course.continue")}</Link>
           </div>
-          {s.videosTotal > 0 && (
-            <div className="stack" style={{ gap: 4 }}>
-              <span className="tiny muted num">{t("course.progress", { done: s.videosCompleted, total: s.videosTotal })}</span>
-              <Progress value={(s.videosCompleted / s.videosTotal) * 100} label={L(course.data.title)} />
+          {states.length > 0 && (
+            <div className="stack" style={{ gap: 8 }}>
+              <span className="tiny muted num">{progressLabel}</span>
+              <Nodes states={states} label={progressLabel} />
             </div>
           )}
           {upcoming.length > 0 && (
@@ -140,7 +141,6 @@ function Leaderboard({ optedIn, courseIds }) {
         <p className="small muted">{t("dash.leaderboardOff")}</p>
       ) : (
         <>
-          <p className="small muted">{t("dash.leaderboardHint")}</p>
           {courseIds.map((id) => <Board key={id} courseId={id} />)}
         </>
       )}
@@ -150,7 +150,8 @@ function Leaderboard({ optedIn, courseIds }) {
 
 function Learn() {
   const { t, L } = useI18n();
-  const { user, profile } = useAuth();
+  const { user, profile, role } = useAuth();
+  const info = useLive(doc(db, "studentInfo", user.uid), `info-${user.uid}`);
   const enrollments = useLive(query(collection(db, "enrollments"), where("uid", "==", user.uid)), `enr-${user.uid}`);
   const needsConsent = profile && profile.ageGroup !== "18+";
   const active = (enrollments.data || []).filter((e) => isEnrollmentActive(e));
@@ -165,9 +166,15 @@ function Learn() {
       <div className="page-head">
         <div>
           <h1>{t("dash.hello", { name: profile.name?.split(" ")[0] || "" })}</h1>
-          <p>{t("dash.lead")}</p>
         </div>
+        {role === "student" && info.data && <Link className="btn ghost sm" to="/my-info">{t("info.title")}</Link>}
       </div>
+
+      {role === "student" && !info.loading && !info.data && (
+        <div style={{ marginBlockEnd: 24 }}>
+          <Notice tone="warn" action={<Link className="btn primary sm" to="/my-info">{t("info.complete")}</Link>}>{t("info.ask")}</Notice>
+        </div>
+      )}
 
       {needsConsent && !consent.loading && consent.data?.status !== "verified" && (
         <div style={{ marginBlockEnd: 24 }}>
@@ -195,10 +202,7 @@ function Learn() {
 
         <aside className="stack">
           <div className="panel stack">
-            <div className="row-between">
-              <h3>{t("dash.points")}</h3>
-              <Award aria-hidden="true" width={20} />
-            </div>
+            <h3>{t("dash.points")}</h3>
             <div className="points num">{badges.points}</div>
             <h3 style={{ marginBlockStart: 8 }}>{t("dash.badges")}</h3>
             {earned.size === 0 && <p className="small muted">{t("dash.noBadges")}</p>}

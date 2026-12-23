@@ -6,7 +6,7 @@ import { auth, db } from "../../firebase/config";
  * the same batch marks it approved. The AI never writes grades itself.
  * hasSubmission: also locks (or unlocks) the student's submission. notify: tell the student it's ready.
  */
-export async function saveGrade({ task, uid, score, feedback, published, suggestion, hasSubmission, notify }) {
+export async function saveGrade({ task, uid, score, bonus, feedback, published, suggestion, hasSubmission, notify }) {
   const me = auth.currentUser.uid;
   const batch = writeBatch(db);
   batch.set(
@@ -18,6 +18,7 @@ export async function saveGrade({ task, uid, score, feedback, published, suggest
       taskTitle: task.title.slice(0, 140),
       score: Number(score),
       maxScore: task.maxScore,
+      ...(bonus === undefined ? {} : { bonus: Math.min(Math.max(Number(bonus) || 0, 0), task.bonus || 0) }),
       feedback: (feedback || "").slice(0, 3000),
       published: !!published,
       gradedBy: me,

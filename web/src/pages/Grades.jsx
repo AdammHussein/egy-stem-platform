@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { collection, query, where } from "firebase/firestore";
 import { Star } from "lucide-react";
@@ -5,7 +6,33 @@ import { db } from "../firebase/config";
 import { useAuth } from "../auth/AuthProvider";
 import { useI18n } from "../i18n/I18nProvider";
 import { useLive } from "../lib/useFirestore";
-import { Empty, PageSkeleton, Progress } from "../components/ui";
+import { isEnrollmentActive } from "../lib/data";
+import { loadStudentBook } from "../lib/gradebook";
+import { Empty, PageSkeleton, Progress, Skeleton } from "../components/ui";
+import CourseReport, { Total } from "../components/CourseReport";
+
+/** The whole course score. `version` changes when a new grade is published, which reads it again. */
+function CourseGrades({ courseId, uid, version, title, children }) {
+  const { t } = useI18n();
+  const [book, setBook] = useState(undefined);
+  useEffect(() => {
+    let live = true;
+    loadStudentBook(courseId, uid).then((b) => live && setBook(b), () => live && setBook(null));
+    return () => {
+      live = false;
+    };
+  }, [courseId, uid, version]);
+  return (
+    <section className="panel" aria-labelledby={`g-${courseId}`}>
+      <div className="grade-course">
+        <h2 id={`g-${courseId}`}><Link to={`/courses/${courseId}`}>{title}</Link></h2>
+        {book && <Total score={book.score} />}
+      </div>
+      {book === undefined ? <Skeleton h={120} /> : book ? <CourseReport book={book} /> : <p className="small muted">{t("err.generic")}</p>}
+      {children}
+    </section>
+  );
+}
 
 /** Only published grades are readable (enforced by rules), so drafts can never appear here. */
 function Grades() {
@@ -15,10 +42,11 @@ function Grades() {
     query(collection(db, "grades"), where("uid", "==", user.uid), where("published", "==", true)),
     `grades-${user.uid}`
   );
+  const enr = useLive(query(collection(db, "enrollments"), where("uid", "==", user.uid)), `enr-all-${user.uid}`);
   const courses = useLive(query(collection(db, "courses"), where("published", "==", true)), "courses-all-published");
 
-  if (grades.loading) return <PageSkeleton />;
-  const byCourse = {};
+  if (grades.loading || enr.loading) return <PageSkeleton />;
+  const byCourse = Object.fromEntries((enr.data || []).filter((e) => isEnrollmentActive(e)).map((e) => [e.courseId, []]));
   for (const g of grades.data || []) (byCourse[g.courseId] ||= []).push(g);
   const courseName = (id) => L(courses.data?.find((c) => c.id === id)?.title) || id;
 
@@ -27,46 +55,26 @@ function Grades() {
       <div className="page-head">
         <div>
           <h1>{t("grades.title")}</h1>
-          <p>{t("grades.lead")}</p>
         </div>
       </div>
       {Object.keys(byCourse).length === 0 ? (
         <Empty icon={Star}>{t("grades.empty")}</Empty>
       ) : (
         <div className="stack-lg">
-          {Object.entries(byCourse).map(([courseId, list]) => {
-            const got = list.reduce((s, g) => s + g.score, 0);
-            const max = list.reduce((s, g) => s + g.maxScore, 0);
-            return (
-              <section key={courseId} className="stack" aria-labelledby={`g-${courseId}`}>
-                <div className="row-between">
-                  <h2 id={`g-${courseId}`}><Link to={`/courses/${courseId}`}>{courseName(courseId)}</Link></h2>
-                  <span className="num"><span className="muted small">{t("grades.course")}: </span><strong>{got} / {max}</strong></span>
-                </div>
-                <Progress value={max ? (got / max) * 100 : 0} label={t("grades.course")} />
-                <div className="table-wrap">
-                  <table className="table">
-                    <thead>
-                      <tr>
-                        <th scope="col">{t("grades.task")}</th>
-                        <th scope="col" className="num">{t("grades.score")}</th>
-                        <th scope="col">{t("task.feedback")}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {list.map((g) => (
-                        <tr key={g.id}>
-                          <td><Link className="link" to={`/tasks/${g.taskId}`}>{g.taskTitle || g.taskId}</Link></td>
-                          <td className="num"><strong>{g.score}</strong> / {g.maxScore}</td>
-                          <td className="small" style={{ maxWidth: 420 }}>{g.feedback}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </section>
-            );
-          })}
+          {Object.entries(byCourse).map(([courseId, list]) => (
+              <CourseGrades key={courseId} courseId={courseId} uid={user.uid} title={courseName(courseId)} version={list.map((g) => `${g.id}:${g.score}:${g.bonus || 0}`).join()}>
+                {list.length > 0 && <ul className="grade-list">
+                  {list.map((g) => (
+                    <li key={g.id}>
+                      <Link className="link" to={`/tasks/${g.taskId}`}>{g.taskTitle || g.taskId}</Link>
+                      <Progress value={g.maxScore ? (g.score / g.maxScore) * 100 : 0} label={g.taskTitle || g.taskId} />
+                      <span className="score num" dir="ltr">{g.score} / {g.maxScore}{g.bonus > 0 && ` +${g.bonus}`}</span>
+                      {g.feedback && <p className="fb">{g.feedback}</p>}
+                    </li>
+                  ))}
+                </ul>}
+              </CourseGrades>
+          ))}
         </div>
       )}
     </div>

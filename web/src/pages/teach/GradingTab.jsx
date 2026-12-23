@@ -14,6 +14,7 @@ function GradeForm({ task, uid, submission, grade, suggestion }) {
   const { t } = useI18n();
   const toast = useToast();
   const [score, setScore] = useState(grade?.score ?? "");
+  const [bonus, setBonus] = useState(grade?.bonus || "");
   const [feedback, setFeedback] = useState(grade?.feedback ?? "");
   const [published, setPublished] = useState(grade?.published ?? false);
   const [fromAi, setFromAi] = useState(null);
@@ -21,9 +22,10 @@ function GradeForm({ task, uid, submission, grade, suggestion }) {
 
   useEffect(() => {
     setScore(grade?.score ?? "");
+    setBonus(grade?.bonus || "");
     setFeedback(grade?.feedback ?? "");
     setPublished(grade?.published ?? false);
-  }, [grade?.score, grade?.feedback, grade?.published]);
+  }, [grade?.score, grade?.bonus, grade?.feedback, grade?.published]);
 
   const useSuggestion = () => {
     setScore(suggestion.score ?? "");
@@ -37,7 +39,7 @@ function GradeForm({ task, uid, submission, grade, suggestion }) {
     if (score === "" || !(n >= 0 && n <= task.maxScore)) return toast(`0 – ${task.maxScore}`);
     setBusy(true);
     try {
-      await saveGrade({ task, uid, score: n, feedback, published, suggestion: fromAi, hasSubmission: !!submission, notify: !grade?.published });
+      await saveGrade({ task, uid, score: n, bonus, feedback, published, suggestion: fromAi, hasSubmission: !!submission, notify: !grade?.published });
       setFromAi(null);
       toast(t("dash.saved"));
     } catch {
@@ -78,7 +80,12 @@ function GradeForm({ task, uid, submission, grade, suggestion }) {
         <Field label={`${t("teach.score_")} / ${task.maxScore}`}>
           <input className="input num" type="number" min="0" max={task.maxScore} step="0.5" value={score} onChange={(e) => setScore(e.target.value)} required />
         </Field>
-        <Field label={t("teach.feedback")}>
+        {task.bonus > 0 && (
+          <Field label={`${t("teach.bonus")} / ${task.bonus}`}>
+            <input className="input num" type="number" min="0" max={task.bonus} step="0.5" value={bonus} onChange={(e) => setBonus(e.target.value)} />
+          </Field>
+        )}
+        <Field label={t("teach.feedback")} className={task.bonus > 0 ? "full" : ""}>
           <textarea className="textarea" style={{ minHeight: 70 }} value={feedback} onChange={(e) => setFeedback(e.target.value)} maxLength={3000} />
         </Field>
       </div>

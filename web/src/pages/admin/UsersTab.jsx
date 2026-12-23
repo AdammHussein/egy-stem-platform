@@ -39,6 +39,7 @@ function UserDetail({ u, courses, onChanged }) {
               <div className="row">
                 <select className="select" style={{ maxWidth: 200 }} value={role} onChange={(e) => setRoleVal(e.target.value)} aria-label={t("admin.role")}>
                   <option value="student">{t("admin.student")}</option>
+                  <option value="mentor">{t("admin.mentor")}</option>
                   <option value="instructor">{t("admin.instructor")}</option>
                   <option value="admin">{t("admin.admin")}</option>
                 </select>

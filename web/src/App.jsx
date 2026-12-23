@@ -1,11 +1,11 @@
 import { lazy, Suspense } from "react";
-import { Link, Route, Routes, useLocation } from "react-router-dom";
+import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
 import Zaki from "./components/Zaki";
-import ZakiCompanion from "./components/ZakiCompanion";
 import { PageSkeleton } from "./components/ui";
 import { RequireAuth, RequireRole } from "./auth/guards";
+import { useAuth } from "./auth/AuthProvider";
 import { useI18n } from "./i18n/I18nProvider";
 
 import Home from "./pages/Home";
@@ -14,6 +14,8 @@ import Register from "./pages/Register";
 import Courses from "./pages/Courses";
 
 // Student pages load on demand; staff pages are never downloaded by students.
+const BuddySync = lazy(() => import("./components/BuddySync"));
+const ZakiCompanion = lazy(() => import("./components/ZakiCompanion"));
 const Learn = lazy(() => import("./pages/Learn"));
 const CourseDetail = lazy(() => import("./pages/CourseDetail"));
 const Player = lazy(() => import("./pages/Player"));
@@ -22,6 +24,8 @@ const TaskPage = lazy(() => import("./pages/TaskPage"));
 const Grades = lazy(() => import("./pages/Grades"));
 const Inbox = lazy(() => import("./pages/Inbox"));
 const Consent = lazy(() => import("./pages/Consent"));
+const MyInfo = lazy(() => import("./pages/MyInfo"));
+const Mentor = lazy(() => import("./pages/Mentor"));
 const TeachHome = lazy(() => import("./pages/teach/TeachHome"));
 const TeachCourse = lazy(() => import("./pages/teach/TeachCourse"));
 const Admin = lazy(() => import("./pages/admin/Admin"));
@@ -54,6 +58,12 @@ function App() {
   return <Site />;
 }
 
+/** "My learning", or a mentor's own page. */
+function MyPage() {
+  const { role } = useAuth();
+  return role === "mentor" ? <Navigate to="/mentor" replace /> : <Learn />;
+}
+
 function Site() {
   const authed = (el) => <RequireAuth>{el}</RequireAuth>;
   const staff = (el) => <RequireRole roles={["instructor", "admin"]}>{el}</RequireRole>;
@@ -69,13 +79,15 @@ function Site() {
             <Route path="/register" element={<Register />} />
             <Route path="/courses" element={<Courses />} />
             <Route path="/courses/:courseId" element={<CourseDetail />} />
-            <Route path="/learn" element={authed(<Learn />)} />
-            <Route path="/profile" element={authed(<Learn />)} />
+            <Route path="/learn" element={authed(<MyPage />)} />
+            <Route path="/profile" element={authed(<MyPage />)} />
             <Route path="/watch/:sessionId" element={authed(<Watch />)} />
             <Route path="/tasks/:taskId" element={authed(<TaskPage />)} />
             <Route path="/grades" element={authed(<Grades />)} />
             <Route path="/inbox" element={authed(<Inbox />)} />
             <Route path="/consent" element={authed(<Consent />)} />
+            <Route path="/my-info" element={authed(<MyInfo />)} />
+            <Route path="/mentor" element={<RequireRole roles={["mentor"]}><Mentor /></RequireRole>} />
             <Route path="/teach" element={staff(<TeachHome />)} />
             <Route path="/teach/:courseId" element={staff(<TeachCourse />)} />
             <Route path="/admin" element={<RequireRole roles={["admin"]}><Admin /></RequireRole>} />
@@ -84,7 +96,7 @@ function Site() {
         </Suspense>
       </main>
       <Footer />
-      <ZakiCompanion />
+      <Suspense fallback={null}><BuddySync /><ZakiCompanion /></Suspense>
     </>
   );
 }

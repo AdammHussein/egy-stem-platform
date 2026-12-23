@@ -6,6 +6,13 @@
     "en": "Your EGY STEM learning buddy",
     "ar": "رفيقك في التعلّم مع EGY STEM"
   },
+  "farida": {
+    "name": { "en": "Farida", "ar": "فريدة" },
+    "tagline": {
+      "en": "Your EGY STEM learning buddy",
+      "ar": "رفيقتك في التعلّم مع EGY STEM"
+    }
+  },
   "limits": {
     "questionsPerDay": 10,
     "questionsPerMinute": 3,

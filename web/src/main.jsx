@@ -11,6 +11,7 @@ import { AuthProvider } from "./auth/AuthProvider";
 import { ToastProvider } from "./components/ui";
 import "./index.css";
 import "./styles/app.css";
+import "./styles/pages.css";
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>

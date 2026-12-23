@@ -1,10 +1,12 @@
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { collection, doc, query, where } from "firebase/firestore";
-import { ArrowLeft, ArrowRight, Bot, ClipboardCheck, ClipboardList, FileText, Megaphone, PlayCircle, Users } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bot, ClipboardCheck, ClipboardList, FileText, ListChecks, Megaphone, PlayCircle, Star, Users } from "lucide-react";
 import { db } from "../../firebase/config";
 import { useI18n } from "../../i18n/I18nProvider";
 import { useLive } from "../../lib/useFirestore";
 import { Empty, PageSkeleton, Tabs } from "../../components/ui";
+import AttendanceTab from "./AttendanceTab";
+import ScoresTab from "./ScoresTab";
 import StudentsTab from "./StudentsTab";
 import SessionsTab from "./SessionsTab";
 import TasksTab from "./TasksTab";
@@ -15,6 +17,8 @@ import CommsTab from "./CommsTab";
 
 const TABS = {
   students: StudentsTab,
+  attendance: AttendanceTab,
+  scores: ScoresTab,
   sessions: SessionsTab,
   tasks: TasksTab,
   grading: GradingTab,
@@ -41,6 +45,8 @@ function TeachCourse() {
   const BackIcon = document.documentElement.dir === "rtl" ? ArrowRight : ArrowLeft;
   const tabs = [
     { id: "students", label: t("teach.students"), icon: Users },
+    { id: "attendance", label: t("att.title"), icon: ListChecks },
+    { id: "scores", label: t("score.title"), icon: Star },
     { id: "sessions", label: t("teach.sessions"), icon: PlayCircle },
     { id: "tasks", label: t("teach.tasks"), icon: ClipboardList },
     { id: "grading", label: t("teach.grading"), icon: ClipboardCheck },

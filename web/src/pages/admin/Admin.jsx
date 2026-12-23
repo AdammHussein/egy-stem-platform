@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { collection, deleteDoc, doc, getDoc, query, setDoc, where } from "firebase/firestore";
-import { BookOpen, Inbox, Megaphone, MessageCircle, ShieldCheck, Users } from "lucide-react";
+import { BookOpen, IdCard, Inbox, Megaphone, MessageCircle, ShieldCheck, Users } from "lucide-react";
 import { db } from "../../firebase/config";
 import { errorMessage, reviewConsent, setEnrollment } from "../../firebase/api";
 import { useI18n } from "../../i18n/I18nProvider";
@@ -9,6 +9,7 @@ import { useLive } from "../../lib/useFirestore";
 import { isEnrollmentActive, toMillis } from "../../lib/data";
 import { Button, Empty, Field, Pill, Tabs, useToast } from "../../components/ui";
 import ImageUpload from "../../components/ImageUpload";
+import StudentsDataTab from "./StudentsDataTab";
 import UsersTab from "./UsersTab";
 import { AnnouncementForm, AnnouncementList } from "../teach/CommsTab";
 
@@ -260,6 +261,7 @@ function Admin() {
 
   const tabs = [
     { id: "users", label: t("admin.users"), icon: Users },
+    { id: "data", label: t("info.tab"), icon: IdCard },
     { id: "requests", label: t("admin.requests"), icon: Inbox, count: reqs.data?.length || 0 },
     { id: "enrollments", label: t("admin.enrollments"), icon: BookOpen },
     { id: "courses", label: t("admin.courses"), icon: BookOpen },
@@ -272,6 +274,7 @@ function Admin() {
       <div className="page-head"><h1>{t("admin.title")}</h1></div>
       <Tabs tabs={tabs} value={tab} onChange={(id) => setParams({ tab: id })} label={t("admin.title")} />
       {tab === "users" && <UsersTab courses={list} />}
+      {tab === "data" && <StudentsDataTab courses={list} />}
       {tab === "requests" && <RequestsTab courses={list} />}
       {tab === "enrollments" && <EnrollmentsTab courses={list} />}
       {tab === "courses" && <CoursesTab courses={list} />}

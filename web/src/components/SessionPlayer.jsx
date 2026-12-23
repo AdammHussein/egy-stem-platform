@@ -167,6 +167,7 @@ function LiveSection({ s, canSee, enrolled, watermark, labels }) {
   return (
     <Notice tone="info" action={<a className="btn primary" href={l.url} target="_blank" rel="noopener noreferrer"><Radio aria-hidden="true" />{t("live.join")}</a>}>
       <strong>{t("live.now")}</strong> {t(`live.via.${l.provider}`)}
+      {enrolled && <p className="small">{t("live.keepOpen")}</p>}
     </Notice>
   );
 }

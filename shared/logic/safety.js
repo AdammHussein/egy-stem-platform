@@ -31,6 +31,9 @@ const CATEGORIES = {
   meetup: ["meet me", "your address", "send photo", "send a photo", "قابلني", "عنوانك", "ابعتلي صوره"],
 };
 
+// Words the assistant must never say to a student, whatever the model writes.
+const RUDE = ["stupid", "idiot", "dumb", "moron", "loser", "shut up", "you are lazy", "غبي", "غباء", "اهبل", "متخلف", "يا حمار", "انت فاشل", "انتي فاشله", "اخرس", "تافه"];
+
 // Latin keywords must start at a word boundary ("gun" must not match "begun").
 // Arabic keywords match anywhere, because Arabic attaches prefixes such as و / ال / ب to words.
 function matches(normText, word) {
@@ -55,6 +58,10 @@ export const SAFE_REPLIES = {
     en: "That's not something I can help with here. I only help with your EGY STEM course. If something is bothering you, please talk to a parent or your teacher. 🙂",
     ar: "ده مش حاجة أقدر أساعد فيها هنا. أنا بساعد في كورسات EGY STEM بس. لو في حاجة مضايقاك، كلّم بابا أو ماما أو مدرّسك. 🙂",
   },
+  rephrase: {
+    en: "I'd like to answer that better. I've asked your instructor to help with this question.",
+    ar: "السؤال ده يستاهل إجابة أحسن. بعتّه لمدرّسك عشان يساعد فيه.",
+  },
   pii: {
     en: "Tip: please don't share phone numbers, emails or other personal details in chat. I removed them for you.",
     ar: "نصيحة: ماتكتبش رقم تليفون أو إيميل أو أي بيانات شخصية في الشات. أنا شلتها لك.",
@@ -74,6 +81,8 @@ export function checkInput(text, locale = "ar") {
 export function checkOutput(text, locale = "ar") {
   const categories = classify(text).filter((c) => c !== "hacking");
   if (categories.length) return { ok: false, text: SAFE_REPLIES.default[locale === "en" ? "en" : "ar"] };
+  const n = normalize(text).replace(/\s+/g, " ").trim();
+  if (RUDE.some((w) => matches(n, w))) return { ok: false, text: SAFE_REPLIES.rephrase[locale === "en" ? "en" : "ar"] };
   // Strip links: the assistant must not send children to arbitrary websites.
   const cleaned = String(text).replace(/https?:\/\/\S+/g, "[link removed]");
   return { ok: true, text: cleaned };

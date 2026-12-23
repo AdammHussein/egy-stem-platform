@@ -58,7 +58,7 @@ async function ask(env, fs, uid, body) {
   if (slot !== "ok") throw new HttpError(429, slot);
 
   const { flag, ...a } = await answerQuestion({
-    raw, locale, ageGroup: user.ageGroup, courseTitle: course.title?.[locale] || courseId, materials,
+    raw, locale, ageGroup: user.ageGroup, buddy: user.buddy, courseTitle: course.title?.[locale] || courseId, materials,
     provider: PROVIDER, complete: (p) => runModel(env, p),
   });
   const log = {

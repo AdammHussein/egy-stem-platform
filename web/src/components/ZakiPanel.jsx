@@ -1,0 +1,123 @@
+import { useEffect, useRef, useState } from "react";
+import { X } from "lucide-react";
+import { useI18n } from "../i18n/I18nProvider";
+import { OUTFITS, SCENES } from "../lib/zakiLife";
+import { saveBuddy } from "../firebase/api";
+import { setBuddy, setPink, useBuddy } from "../lib/buddy";
+import { useAuth } from "../auth/AuthProvider";
+import BuddyPicker from "./BuddyPicker";
+import { Button, Tabs } from "./ui";
+import Zaki from "./Zaki";
+
+const TRICKS = ["talk", "joke", "dance", "pushups", "feed", "game", "nap"];
+const SCENE_TRICKS = { snow: ["build"], rain: ["puddle"], beach: ["build", "kick", "tan"] };
+
+function Choice({ label, options, value, onChange }) {
+  return (
+    <div className="zp-choice" role="group" aria-label={label}>
+      {options.map(([id, text]) => (
+        <button key={id} type="button" className="chip" aria-pressed={value === id} onClick={() => onChange(id)}>{text}</button>
+      ))}
+    </div>
+  );
+}
+
+function Note({ life, prefs }) {
+  const { t } = useI18n();
+  const [text, setText] = useState(prefs.todo);
+  const submit = (e) => {
+    e.preventDefault();
+    if (text.trim()) life.note(text.trim());
+  };
+  return (
+    <form className="stack" style={{ gap: 6 }} onSubmit={submit}>
+      <label className="small" htmlFor="zaki-note"><strong>{t("zaki.note")}</strong></label>
+      <div className="zp-note">
+        <input id="zaki-note" className="input" value={text} maxLength={60} onChange={(e) => setText(e.target.value)} />
+        <Button type="submit" variant="secondary">{t("zaki.noteSet")}</Button>
+      </div>
+    </form>
+  );
+}
+
+export default function ZakiPanel({ life, state, onClose }) {
+  const { t } = useI18n();
+  const [tab, setTab] = useState("do");
+  const ref = useRef(null);
+  const { prefs, scene, act } = state;
+  const { user } = useAuth();
+  const { buddy, pink } = useBuddy();
+  useEffect(() => ref.current?.focus(), []);
+  const run = (name) => {
+    onClose();
+    if (name === "talk") life.chatter();
+    else life.act(name);
+  };
+
+  return (
+    <div className="zp" role="dialog" aria-label={t("zaki.options")} tabIndex={-1} ref={ref} onKeyDown={(e) => e.key === "Escape" && onClose()}>
+      <div className="zp-head">
+        <Zaki head outfit={state.outfit} mood="happy" />
+        <strong>{t("zaki.name")}</strong>
+        <button type="button" className="icon-btn" onClick={onClose} aria-label={t("zaki.close")}><X aria-hidden="true" /></button>
+      </div>
+      <Tabs label={t("zaki.options")} value={tab} onChange={setTab} tabs={["do", "style", "weather", "settings"].map((id) => ({ id, label: t(`zaki.tab.${id}`) }))} />
+      <div className="zp-body">
+        {tab === "do" && (
+          <>
+            <div className="zp-tricks">
+              {act === "focus" ? (
+                <Button className="wide" onClick={() => { life.stopFocus(); onClose(); }}>{t("zaki.do.stopFocus")}</Button>
+              ) : (
+                <>
+                  <Button className="wide" onClick={() => run("focus")}>{t("zaki.do.focus")}</Button>
+                  {TRICKS.map((id) => <Button key={id} variant="secondary" size="sm" onClick={() => run(id)}>{t(`zaki.do.${id}`)}</Button>)}
+                </>
+              )}
+            </div>
+            <Note life={life} prefs={prefs} />
+          </>
+        )}
+        {tab === "style" && (
+          <div className="zp-outfits">
+            {["auto", ...OUTFITS[buddy]].map((id) => (
+              <button key={id} type="button" aria-pressed={prefs.outfit === id} onClick={() => life.dress(id)}>
+                <Zaki outfit={id === "auto" ? state.outfit : id} />
+                <span>{id === "auto" ? t("zaki.auto") : t(`zaki.fit.${id}`)}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {tab === "weather" && (
+          <>
+            <Choice label={t("zaki.tab.weather")} value={prefs.scene} onChange={(v) => life.save({ scene: v })} options={[["auto", t("zaki.auto")], ...SCENES.map((s) => [s, t(`zaki.scene.${s}`)])]} />
+            {SCENE_TRICKS[scene] && act !== "focus" && (
+              <div className="zp-tricks">
+                {SCENE_TRICKS[scene].map((id) => <Button key={id} variant="secondary" size="sm" onClick={() => run(id)}>{t(`zaki.do.${scene}.${id}`)}</Button>)}
+              </div>
+            )}
+          </>
+        )}
+        {tab === "settings" && (
+          <>
+            <BuddyPicker value={buddy} onChange={(v) => { setBuddy(v); saveBuddy(user.uid, v); }} />
+            {buddy === "farida" && (
+              <label className="check small">
+                <input type="checkbox" checked={pink} onChange={(e) => setPink(e.target.checked)} />
+                <span>{t("buddy.pink")}</span>
+              </label>
+            )}
+            <strong className="small">{t("zaki.chat")}</strong>
+            <Choice label={t("zaki.chat")} value={prefs.chat} onChange={(chat) => { life.save({ chat }); life.planChat(); }} options={["quiet", "normal", "chatty"].map((c) => [c, t(`zaki.chat.${c}`)])} />
+            {["sound", "follow", "breaks", "show"].map((k) => (
+              <label key={k} className="check small">
+                <input type="checkbox" checked={prefs[k]} onChange={(e) => { life.save({ [k]: e.target.checked }); if (k === "show") onClose(); }} />
+                <span>{t(`zaki.set.${k}`)}</span>
+              </label>
+            ))}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
