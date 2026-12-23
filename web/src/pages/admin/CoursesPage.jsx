@@ -5,12 +5,24 @@ import { db } from "../../firebase/config";
 import { useI18n } from "../../i18n/I18nProvider";
 import { useLive } from "../../lib/useFirestore";
 import { useNames } from "../../lib/useNames";
-import { Button, Field, Pill, useToast } from "../../components/ui";
+import { Button, Field, Pill, Tabs, useToast } from "../../components/ui";
+import FeedbackTab from "./FeedbackTab";
 import ImageUpload from "../../components/ImageUpload";
 
 const EMPTY_COURSE = { id: "", titleEn: "", titleAr: "", descEn: "", descAr: "", track: "kids", ageRange: "8-12", sessionsCount: 8, order: 1, coverUrl: "", instructorIds: [], published: false };
 
 export default function CoursesPage({ courses }) {
+  const { t } = useI18n();
+  const [tab, setTab] = useState("courses");
+  return (
+    <>
+      <Tabs label={t("nav.courses")} value={tab} onChange={setTab} tabs={[{ id: "courses", label: t("nav.courses") }, { id: "feedback", label: t("feed.tab") }]} />
+      {tab === "courses" ? <CourseList courses={courses} /> : <FeedbackTab courses={courses} />}
+    </>
+  );
+}
+
+function CourseList({ courses }) {
   const { t, L } = useI18n();
   const toast = useToast();
   const [f, setF] = useState(null);

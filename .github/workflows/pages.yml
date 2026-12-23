@@ -47,6 +47,8 @@ jobs:
       - run: npm run build
       # Pages has no rewrites: serving the app as 404.html makes links like /courses open directly.
       - run: cp web/dist/index.html web/dist/404.html
+      # Pages we send links to also answer as real pages, so WhatsApp shows the site's card for them.
+      - run: for p in login register learn my-info courses join-team feedback; do cp web/dist/index.html "web/dist/$p.html"; done
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web/dist

@@ -155,6 +155,15 @@ export async function saveMyInfo(uid, f) {
   await batch.commit();
 }
 
+const TEAM_KEYS = ["name", "email", "whatsapp", "school", "grade", "about"];
+/** Student: ask to join the team, or correct what they sent. */
+export const saveApplication = (uid, f) =>
+  setDoc(doc(db, "applications", uid), { ...Object.fromEntries(TEAM_KEYS.map((k) => [k, f[k].trim()])), updatedAt: serverTimestamp() });
+
+/** Student: their opinion of a course. */
+export const saveFeedback = ({ uid, courseId, rating, mode, text }) =>
+  setDoc(doc(db, "feedback", `${courseId}_${uid}`), { uid, courseId, rating, mode, text, updatedAt: serverTimestamp() });
+
 /** Course staff: correct one student's attendance. An empty status goes back to the automatic record. */
 export async function saveAttendanceMark({ uid, sessionId, courseId, status }) {
   const ref = doc(db, "attendanceMarks", `${sessionId}_${uid}`);

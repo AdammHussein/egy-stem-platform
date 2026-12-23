@@ -261,6 +261,9 @@ export default function SessionPlayer({ session: s }) {
     youtubeError: t("player.youtubeError"),
     playPause: t("player.playPause"),
     mute: t("player.mute"),
+    volume: t("player.volume"),
+    slow: t("player.slow"),
+    slowLive: t("player.slowLive"),
     seek: t("player.seek"),
     speed: t("player.speed"),
   };

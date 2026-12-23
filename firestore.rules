@@ -223,6 +223,37 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // applications/{uid}: a student asks to join the EGY STEM team. One each, theirs to correct; admins read them.
+    match /applications/{userId} {
+      allow read: if signedIn() && (me() == userId || isAdmin());
+      allow create, update: if signedIn() && me() == userId
+        && request.resource.data.keys().hasOnly(['name', 'email', 'whatsapp', 'school', 'grade', 'about', 'updatedAt'])
+        && str(request.resource.data.name, 2, 120)
+        && str(request.resource.data.email, 5, 120) && request.resource.data.email.matches('^[^@ ]+@[^@ ]+[.][^@ ]+$')
+        && str(request.resource.data.whatsapp, 8, 20) && request.resource.data.whatsapp.matches('^[+0-9 ]+$')
+        && str(request.resource.data.school, 2, 120)
+        && str(request.resource.data.grade, 1, 60)
+        && str(request.resource.data.about, 0, 2000)
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin();
+    }
+
+    // feedback/{courseId}_{uid}: what a student thinks of a course they were in. Only admins read it, not the instructor.
+    match /feedback/{feedbackId} {
+      allow get: if signedIn() && (isAdmin() || feedbackId.matches('^.+_' + me() + '$'));
+      allow list: if isAdmin();
+      allow create, update: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'courseId', 'rating', 'mode', 'text', 'updatedAt'])
+        && request.resource.data.uid == me()
+        && feedbackId == request.resource.data.courseId + '_' + me()
+        && exists(docPath('enrollments', me() + '_' + request.resource.data.courseId))
+        && request.resource.data.rating is int && request.resource.data.rating >= 1 && request.resource.data.rating <= 5
+        && request.resource.data.mode in ['online', 'full']
+        && str(request.resource.data.text, 1, 3000)
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
     // Parental consent (students under 18). Student/parent submits; only an admin verifies.
     match /consents/{userId} {
       allow read: if signedIn() && (me() == userId || isAdmin());

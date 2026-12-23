@@ -18,6 +18,8 @@ import Courses from "./pages/Courses";
 const BuddySync = lazy(() => import("./components/BuddySync"));
 const ZakiCompanion = lazy(() => import("./components/ZakiCompanion"));
 const Learn = lazy(() => import("./pages/Learn"));
+const JoinTeam = lazy(() => import("./pages/JoinTeam"));
+const Feedback = lazy(() => import("./pages/Feedback"));
 const CourseDetail = lazy(() => import("./pages/CourseDetail"));
 const Player = lazy(() => import("./pages/Player"));
 const Watch = lazy(() => import("./pages/Watch"));
@@ -102,6 +104,8 @@ function Site() {
             <Route path="/grades" element={authed(<Grades />)} />
             <Route path="/inbox" element={authed(<Inbox />)} />
             <Route path="/consent" element={authed(<Consent />)} />
+            <Route path="/join-team" element={authed(<JoinTeam />)} />
+            <Route path="/feedback" element={authed(<Feedback />)} />
             <Route path="/my-info" element={authed(<MyInfo />)} />
             <Route path="/mentor" element={<RequireRole roles={["mentor"]}><Mentor /></RequireRole>} />
             <Route path="/teach" element={staff(<Teach />)} />

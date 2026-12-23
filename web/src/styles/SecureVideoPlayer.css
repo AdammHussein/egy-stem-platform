@@ -86,7 +86,37 @@
   color: inherit;
   font: inherit;
 }
-.sv-controls input { flex: 1; min-width: 0; accent-color: #fff; }
+.sv-controls input { -webkit-appearance: none; appearance: none; height: 24px; min-width: 0; margin: 0; background: none; cursor: pointer; }
+.sv-controls input::-webkit-slider-runnable-track { height: 5px; border-radius: 3px; background: linear-gradient(to right, var(--fill, #ffcf3f) var(--at, 0%), rgba(255, 255, 255, 0.35) var(--at, 0%)); }
+.sv-controls input::-moz-range-track { height: 5px; border-radius: 3px; background: linear-gradient(to right, var(--fill, #ffcf3f) var(--at, 0%), rgba(255, 255, 255, 0.35) var(--at, 0%)); }
+.sv-controls input::-webkit-slider-thumb { -webkit-appearance: none; width: 15px; height: 15px; margin-top: -5px; border-radius: 50%; background: var(--fill, #ffcf3f); }
+.sv-controls input::-moz-range-thumb { width: 15px; height: 15px; border: 0; border-radius: 50%; background: var(--fill, #ffcf3f); }
+.sv-seek { flex: 1; }
+.sv-volume { --fill: #fff; flex: none; width: 84px; }
+.sv-controls > button:first-child:nth-last-child(3) { margin-inline-end: auto; } /* live: no seek bar between them */
+.sv-controls select option { background: #14294a; color: #fff; }
+.sv-controls, .sv-fs { transition: opacity 0.2s; }
+[data-quiet="true"] .sv-controls:not(:focus-within), [data-quiet="true"] .sv-fs { opacity: 0; }
+[data-quiet="true"] .sv-shield { cursor: none; }
+
+/* The YouTube iframe: the picture fills .sv-crop, and what YouTube writes above and below it is cut off. */
+.sv-stage { position: absolute; inset: 0; display: grid; place-items: center; container-type: size; }
+.sv-crop { position: relative; width: 100%; width: min(100cqw, 100cqh * 16 / 9); aspect-ratio: 16 / 9; overflow: hidden; }
+.sv-crop .sv-video { position: absolute; top: -100%; left: 0; height: 300%; }
+
+/* Before the first frame, and after the last. */
+.sv-cover { position: absolute; inset: 0; z-index: 4; display: grid; place-content: center; justify-items: center; gap: 16px; width: 100%; padding: 24px; border: 0; font: inherit; text-align: center; cursor: pointer; }
+.sv-cover strong { max-width: 40ch; font: 600 clamp(1rem, 3vw, 1.5rem)/1.5 var(--font-head); }
+.sv-cover + .sv-controls { display: none; }
+.sv-start { display: grid; place-items: center; width: 84px; height: 84px; border-radius: 50%; background: #ffcf3f; color: #1d1600; box-shadow: 0 5px 0 #c08f00; transition: transform 0.1s, box-shadow 0.1s; }
+.sv-start svg { width: 34px; height: 34px; }
+.sv-start svg.lucide-play { fill: currentColor; transform: translateX(3px); }
+.sv-cover:active .sv-start { transform: translateY(4px); box-shadow: 0 1px 0 #c08f00; }
+.sv-cover:focus-visible { outline: 3px solid #ffcf3f; outline-offset: -6px; }
+.sv-middle { position: absolute; inset: 0; z-index: 3; margin: auto; pointer-events: none; }
+.sv-middle[data-playing="true"] { background: #14294a; color: #fff; box-shadow: 0 5px 0 #0a1424; }
+.sv-wait { width: 32px; height: 32px; border: 4px solid rgba(29, 22, 0, 0.25); border-top-color: #1d1600; border-radius: 50%; animation: sv-spin 0.9s linear infinite; }
+@keyframes sv-spin { to { transform: rotate(1turn); } }
 .sv-controls :focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
 
 .sv-fs {
@@ -130,5 +160,5 @@
 /* Phones: the seek bar gets a row of its own, wide enough for a finger. */
 @media (max-width: 520px) {
   .sv-controls { flex-wrap: wrap; justify-content: space-between; row-gap: 0; padding-block-end: 2px; }
-  .sv-controls input { order: -1; flex: 1 0 100%; height: 28px; margin: 0; }
+  .sv-seek { order: -1; flex: 1 0 100%; height: 28px; }
 }

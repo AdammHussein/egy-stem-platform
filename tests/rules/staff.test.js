@@ -192,3 +192,30 @@ describe("messages out", () => {
     await assertFails(deleteDoc(doc(admin(), "sendLog/x")));
   });
 });
+
+describe("team applications and course feedback", () => {
+  const app = (over = {}) => ({ name: "Alice", email: "a@example.com", whatsapp: "01000000001", school: "School", grade: "Grade 10", about: "", updatedAt: ts(), ...over });
+  test("a student writes only their own application, and only they and admins read it", async () => {
+    await assertSucceeds(getDoc(doc(as("alice"), "applications/alice")));
+    await assertSucceeds(setDoc(doc(as("alice"), "applications/alice"), app()));
+    await assertSucceeds(setDoc(doc(as("alice"), "applications/alice"), app({ about: "I like robots" })));
+    await assertFails(setDoc(doc(as("alice"), "applications/bob"), app()));
+    await assertFails(setDoc(doc(as("alice"), "applications/alice"), app({ email: "nope" })));
+    await assertFails(setDoc(doc(as("alice"), "applications/alice"), app({ role: "admin" })));
+    for (const u of ["bob", "teach", "ment"]) await assertFails(getDoc(doc(as(u), "applications/alice")));
+    await assertSucceeds(getDocs(collection(admin(), "applications")));
+    await assertFails(deleteDoc(doc(as("bob"), "applications/alice")));
+    await assertSucceeds(deleteDoc(doc(admin(), "applications/alice")));
+  });
+  test("feedback comes from the course's own students, and instructors can't read it", async () => {
+    const say = (u, over = {}) => setDoc(doc(as(u), `feedback/arduino_${u}`), { uid: u, courseId: "arduino", rating: 5, mode: "online", text: "Great", updatedAt: ts(), ...over });
+    await assertSucceeds(getDoc(doc(as("alice"), "feedback/arduino_alice")));
+    await assertSucceeds(say("alice"));
+    await assertFails(say("alice", { rating: 6 }));
+    await assertFails(say("bob")); // not in the course
+    await assertFails(setDoc(doc(as("bob"), "feedback/arduino_alice"), { uid: "alice", courseId: "arduino", rating: 1, mode: "online", text: "x", updatedAt: ts() }));
+    for (const u of ["bob", "teach", "ment"]) await assertFails(getDoc(doc(as(u), "feedback/arduino_alice")));
+    await assertFails(getDocs(collection(as("alice"), "feedback")));
+    await assertSucceeds(getDocs(collection(admin(), "feedback")));
+  });
+});

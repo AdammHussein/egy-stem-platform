@@ -7,7 +7,8 @@ import { useAuth } from "../../auth/AuthProvider";
 import { useI18n } from "../../i18n/I18nProvider";
 import { useLive } from "../../lib/useFirestore";
 import { whatsappLink } from "../../lib/data";
-import { Button, Field, Notice, Pill, Skeleton, useToast } from "../../components/ui";
+import { Button, Field, Notice, Pill, Skeleton, Tabs, useToast } from "../../components/ui";
+import ApplicationsTab from "./ApplicationsTab";
 import Hours from "../../components/Hours";
 import { PERMS, can, fromTime, toTime } from "../../../../shared/logic/staff.js";
 
@@ -130,6 +131,18 @@ function AddStaff({ people, courses, onDone, onCancel }) {
 }
 
 export default function StaffPage({ courses }) {
+  const { t } = useI18n();
+  const [tab, setTab] = useState("staff");
+  const asked = useLive(collection(db, "applications"), "a-applications");
+  return (
+    <>
+      <Tabs label={t("staff.title")} value={tab} onChange={setTab} tabs={[{ id: "staff", label: t("staff.title") }, { id: "requests", label: t("join.requests"), count: asked.data?.length }]} />
+      {tab === "staff" ? <StaffSheet courses={courses} /> : <ApplicationsTab />}
+    </>
+  );
+}
+
+function StaffSheet({ courses }) {
   const { t, L } = useI18n();
   const { user } = useAuth();
   const toast = useToast();

@@ -5,13 +5,14 @@
 // checked with the platform's database below; anything else is refused and sends nothing.
 var PROJECT = '__PROJECT_ID__';
 var MAX_PER_REQUEST = 10;
+var VERSION = 2; // 2: certificates
 
 function doPost(e) {
   try {
     var request = JSON.parse(e.postData.contents);
     if (!isAdmin(request.idToken)) return reply({ ok: false, error: 'not-admin' });
     var messages = (request.messages || []).slice(0, MAX_PER_REQUEST);
-    return reply({ ok: true, results: messages.map(sendOne), left: MailApp.getRemainingDailyQuota(), from: Session.getEffectiveUser().getEmail() });
+    return reply({ ok: true, results: messages.map(sendOne), left: MailApp.getRemainingDailyQuota(), from: Session.getEffectiveUser().getEmail(), version: VERSION });
   } catch (err) {
     return reply({ ok: false, error: 'bad-request' });
   }
@@ -30,7 +31,12 @@ function sendOne(m) {
   try {
     if (!/^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$/.test(m.to)) return 'bad-address';
     if (MailApp.getRemainingDailyQuota() < 1) return 'quota';
-    MailApp.sendEmail({ to: m.to, subject: String(m.subject), body: String(m.text), htmlBody: String(m.html), name: 'EGY STEM' });
+    var mail = { to: m.to, subject: String(m.subject), body: String(m.text), htmlBody: String(m.html), name: 'EGY STEM' };
+    if (m.certificate) {
+      mail.inlineImages = { certificate: Utilities.newBlob(Utilities.base64Decode(m.certificate.jpeg), 'image/jpeg', 'certificate.jpg') };
+      mail.attachments = [Utilities.newBlob(Utilities.base64Decode(m.certificate.pdf), 'application/pdf', 'EGY-STEM-Certificate.pdf')];
+    }
+    MailApp.sendEmail(mail);
     return 'sent';
   } catch (err) {
     return 'failed';

@@ -9,7 +9,7 @@ vi.mock("../../firebase/config", () => ({ db: {}, auth: {} }));
 vi.mock("firebase/firestore", () => ({ collection: vi.fn(), deleteDoc: vi.fn(), doc: vi.fn(), limit: vi.fn(), orderBy: vi.fn(), query: vi.fn(), setDoc: vi.fn() }));
 vi.mock("../../firebase/api", () => ({ errorMessage: vi.fn(), logSend: vi.fn(async () => {}), saveTemplate: vi.fn() }));
 vi.mock("../../lib/records", () => ({ loadStudentRecords: async () => ({ list: [student] }) }));
-vi.mock("../../lib/useFirestore", () => ({ useLive: () => ({ data: [], loading: false }) }));
+vi.mock("../../lib/useFirestore", () => ({ useLive: (_, key) => ({ data: key === "a-all-sessions" ? [{ courseId: "c1", liveAt: Date.UTC(2099, 0, 9, 16) }] : [], loading: false }) }));
 vi.mock("../../lib/useNames", () => ({ useNames: () => ({}) }));
 vi.mock("../teach/CommsTab", () => ({ AnnouncementForm: () => null, AnnouncementList: () => null }));
 vi.mock("../../i18n/I18nProvider", () => ({ useI18n: () => ({ t: (k) => k, L: (x) => x?.ar || "", fmtDate: String }) }));
@@ -30,6 +30,7 @@ test("the WhatsApp button beside a student opens WhatsApp templates, filled in",
   expect(link.pathname).toBe("/201000000001");
   expect(link.searchParams.get("text")).toContain("EG26-0001");
   expect(link.searchParams.get("text")).toContain("أردوينو");
+  expect(link.searchParams.get("text")).toContain("9 يناير 2099");
   expect(box.querySelectorAll("select")[0].options.length).toBeGreaterThanOrEqual(3);
 });
 test("switching between email and WhatsApp", async () => {

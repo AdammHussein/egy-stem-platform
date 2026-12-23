@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Maximize, Minimize, Pause, Play, Volume2, VolumeX } from "lucide-react";
+import { Maximize, Minimize, Pause, Play, RotateCcw, Volume1, Volume2, VolumeX } from "lucide-react";
 import { youtubeEmbedUrl } from "../lib/live";
 import { useRecorderGuard } from "../lib/desktop";
 import "../styles/SecureVideoPlayer.css";
 
 const YT_ORIGIN = "https://www.youtube-nocookie.com";
 const PLAYING = 1;
-const BUFFERING = 3;
+const HIDE_AFTER_MS = 3000;
+const MIDDLE_MS = 4000; // YouTube draws a grey button in the middle this long after a start
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 
 function clock(sec) {
@@ -21,9 +22,10 @@ function clock(sec) {
  *   onTick ({ position, duration, delta })  like SecureVideoPlayer, for watch progress
  *
  * YouTube's own fullscreen is off (fs=0): this container goes fullscreen, so the watermark stays.
- * YouTube's own controls are off and a transparent layer covers the whole iframe, so its title,
- * "Copy link", "Watch on YouTube" and right-click menu can't be reached; the controls here are ours.
- * If a browser (some phones) refuses to start from our button, the layer opens until playback starts.
+ * Nothing of YouTube shows. Its controls are off, our cover stays on until the picture is moving and comes
+ * back at the end, a layer over the iframe takes every click, and the iframe is three times as tall as the
+ * picture with the extra cut off, because YouTube puts its title and logo at the iframe's own top and bottom.
+ * (That cut assumes wide videos: a 4:3 or vertical one would lose its top and bottom.)
  *   live  hides the seek bar and speed
  * Honest limit: a YouTube video can't be encrypted, and an enrolled student with
  * technical skills can still find its id. Use the encrypted player for the most valuable videos.
@@ -38,11 +40,15 @@ export default function YouTubePlayer({ youtubeId, watermark, title, labels = {}
   const [isFs, setIsFs] = useState(false);
   const [failed, setFailed] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [volume, setVolume] = useState(100);
   const [muted, setMuted] = useState(false);
+  const [stage, setStage] = useState("idle"); // idle | starting | slow | on | ended
+  const [quiet, setQuiet] = useState(false); // controls hidden while watching
+  const [middle, setMiddle] = useState(true); // our own button over YouTube's
   const [time, setTime] = useState({ now: startAt, total: 0 });
   const [speed, setSpeed] = useState(1);
-  const [needsTap, setNeedsTap] = useState(false);
-  const tapTimer = useRef(null);
+  const timers = useRef([]);
+  const hideTimer = useRef(null);
   const recorders = useRecorderGuard();
   const blocked = recorders.length > 0;
 
@@ -55,6 +61,14 @@ export default function YouTubePlayer({ youtubeId, watermark, title, labels = {}
     []
   );
   const command = useCallback((func, args = []) => send({ event: "command", func, args }), [send]);
+  const clearTimers = () => timers.current.forEach(clearTimeout);
+
+  // Controls show on any movement and leave again while the video plays.
+  const wake = useCallback(() => {
+    setQuiet(false);
+    clearTimeout(hideTimer.current);
+    hideTimer.current = setTimeout(() => setQuiet(playing.current), HIDE_AFTER_MS);
+  }, []);
 
   // YouTube IFrame API over postMessage (no third-party script on our page).
   useEffect(() => {
@@ -82,16 +96,26 @@ export default function YouTubePlayer({ youtubeId, watermark, title, labels = {}
         const was = playing.current;
         playing.current = info.playerState === PLAYING;
         setIsPlaying(playing.current);
-        if (playing.current || info.playerState === BUFFERING) {
-          clearTimeout(tapTimer.current);
-          setNeedsTap(false);
+        if (playing.current && !was) {
+          clearTimers();
+          timers.current = [setTimeout(() => setStage("on"), 250), setTimeout(() => setMiddle(false), MIDDLE_MS)];
+          wake();
         }
-        if (was && !playing.current) cbRef.current.onPause?.();
+        if (info.playerState === 0) setStage("ended");
+        if (!playing.current) {
+          setMiddle(true);
+          if (was) cbRef.current.onPause?.();
+        }
       }
       if (typeof info.currentTime === "number") {
         const now = info.currentTime;
         const delta = playing.current && last !== null && now > last && now - last < 4 ? now - last : 0;
         last = now;
+        // Stop just short of the end, before YouTube suggests other videos.
+        if (!live && playing.current && duration > 5 && now > duration - 0.8) {
+          command("pauseVideo");
+          setStage("ended");
+        }
         setTime((x) => (Math.floor(x.now) === Math.floor(now) && x.total === duration ? x : { now, total: duration }));
         cbRef.current.onTick?.({ position: now, duration, delta });
       }
@@ -101,11 +125,13 @@ export default function YouTubePlayer({ youtubeId, watermark, title, labels = {}
     return () => {
       window.removeEventListener("message", onMessage);
       clearInterval(hello);
-      clearTimeout(tapTimer.current);
+      clearTimers();
+      clearTimeout(hideTimer.current);
       playing.current = false;
       setIsPlaying(false);
+      setStage("idle");
     };
-  }, [blocked, youtubeId, send, command]);
+  }, [blocked, youtubeId, live, send, command, wake]);
 
   useEffect(() => {
     const move = () => setPos({ top: 8 + Math.random() * 70, left: 4 + Math.random() * 60 });
@@ -124,9 +150,24 @@ export default function YouTubePlayer({ youtubeId, watermark, title, labels = {}
       command("pauseVideo");
       return;
     }
+    if (stage === "ended") command("seekTo", [0, true]);
+    if (stage !== "on") setStage("starting");
+    command("setVolume", [volume]);
     command("playVideo");
-    clearTimeout(tapTimer.current);
-    tapTimer.current = setTimeout(() => setNeedsTap(true), 4000);
+    clearTimers();
+    if (stage === "on") return;
+    timers.current = [
+      // Some browsers start a video only without sound; the student turns it up from the volume bar.
+      setTimeout(() => { command("mute"); setMuted(true); command("playVideo"); }, 5000),
+      setTimeout(() => setStage("slow"), 12000),
+    ];
+  };
+
+  // A finger's first tap only brings the controls back.
+  const onShield = (e) => {
+    const hidden = quiet && e.nativeEvent.pointerType === "touch";
+    wake();
+    if (!hidden) togglePlay();
   };
 
   const seek = (e) => {
@@ -141,7 +182,15 @@ export default function YouTubePlayer({ youtubeId, watermark, title, labels = {}
     command("setPlaybackRate", [v]);
   };
 
+  const changeVolume = (v) => {
+    const next = Math.min(100, Math.max(0, v));
+    setVolume(next);
+    setMuted(next === 0);
+    command("setVolume", [next]);
+    command(next === 0 ? "mute" : "unMute");
+  };
   const toggleMute = () => {
+    if (muted && volume === 0) return changeVolume(50);
     command(muted ? "unMute" : "mute");
     setMuted(!muted);
   };
@@ -152,17 +201,37 @@ export default function YouTubePlayer({ youtubeId, watermark, title, labels = {}
     else setIsFs((x) => !x); // iPhones have no fullscreen for pages: fill the window instead
   };
 
+  // Keyboard, as in any video player. Buttons, sliders and text boxes keep their own keys.
+  const onKey = useRef(null);
+  useEffect(() => {
+    onKey.current = (e) => {
+      if (blocked || e.ctrlKey || e.altKey || e.metaKey || e.target.closest?.("input, select, textarea, button, a, [contenteditable]")) return;
+      const jump = (by) => !live && time.total > 0 && seek({ target: { value: Math.min(time.total - 1, Math.max(0, time.now + by)) } });
+      const act = { " ": togglePlay, k: togglePlay, m: toggleMute, f: toggleFs, ArrowLeft: () => jump(-5), ArrowRight: () => jump(5), ArrowUp: () => changeVolume(volume + 10), ArrowDown: () => changeVolume(volume - 10) }[e.key];
+      if (!act) return;
+      e.preventDefault();
+      wake();
+      act();
+    };
+  });
+  useEffect(() => {
+    const on = (e) => onKey.current(e);
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
+  }, []);
+
+  const VolumeIcon = muted ? VolumeX : volume < 50 ? Volume1 : Volume2;
   const message = blocked
     ? (labels.recorder || "Close the screen recording program to continue: {names}").replace("{names}", recorders.join(", "))
     : failed
-      ? labels.youtubeError || "YouTube can't play this video here."
+      ? labels.youtubeError || "This video can't play right now."
       : "";
 
   return (
-    <div ref={wrapRef} className="sv-wrap" data-fullscreen={isFs} onContextMenu={(e) => e.preventDefault()}>
+    <div ref={wrapRef} className="sv-wrap" data-fullscreen={isFs} data-quiet={quiet && isPlaying} onPointerMove={wake} onFocus={wake} onContextMenu={(e) => e.preventDefault()}>
       {!blocked && (
         <>
-          <iframe
+          <div className="sv-stage"><div className="sv-crop"><iframe
             ref={frameRef}
             className="sv-video"
             src={youtubeEmbedUrl(youtubeId, { start, origin: window.location.origin })}
@@ -172,23 +241,34 @@ export default function YouTubePlayer({ youtubeId, watermark, title, labels = {}
             sandbox="allow-scripts allow-same-origin allow-presentation"
             referrerPolicy="strict-origin-when-cross-origin"
             style={{ border: 0 }}
-          />
-          {!needsTap && <div className="sv-shield" onClick={togglePlay} />}
+          /></div></div>
+          <div className="sv-shield" onClick={onShield} />
+          {stage === "on" && middle && <span className="sv-start sv-middle" data-playing={isPlaying} aria-hidden="true">{isPlaying ? <Pause /> : <Play />}</span>}
+          {stage !== "on" && (
+            <button type="button" className="sv-cover board" onClick={togglePlay} disabled={stage === "starting"} aria-label={labels.playPause || "Play or pause"}>
+              <span className="sv-start">{stage === "starting" ? <i className="sv-wait" /> : stage === "ended" ? <RotateCcw aria-hidden="true" /> : <Play aria-hidden="true" />}</span>
+              <strong dir="auto">{title}</strong>
+              {stage === "slow" && <span>{live ? labels.slowLive : labels.slow}</span>}
+            </button>
+          )}
           <div className="sv-controls" dir="ltr">
             <button type="button" onClick={togglePlay} aria-label={labels.playPause || "Play or pause"}>
               {isPlaying ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
             </button>
-            <button type="button" onClick={toggleMute} aria-label={labels.mute || "Mute"} aria-pressed={muted}>
-              {muted ? <VolumeX aria-hidden="true" /> : <Volume2 aria-hidden="true" />}
-            </button>
             {!live && (
               <>
-                <input type="range" min="0" max={Math.max(1, Math.floor(time.total))} value={Math.floor(time.now)} onChange={seek} aria-label={labels.seek || "Seek"} />
+                <input className="sv-seek" type="range" min="0" max={Math.max(1, Math.floor(time.total))} value={Math.floor(time.now)} style={{ "--at": `${time.total ? (time.now / time.total) * 100 : 0}%` }} onChange={seek} aria-label={labels.seek || "Seek"} />
                 <span className="num">{clock(time.now)} / {clock(time.total)}</span>
-                <select value={speed} onChange={changeSpeed} aria-label={labels.speed || "Speed"}>
-                  {SPEEDS.map((v) => <option key={v} value={v}>{v}×</option>)}
-                </select>
               </>
+            )}
+            <button type="button" onClick={toggleMute} aria-label={labels.mute || "Mute"} aria-pressed={muted}>
+              <VolumeIcon aria-hidden="true" />
+            </button>
+            <input className="sv-volume" type="range" min="0" max="100" step="5" value={muted ? 0 : volume} style={{ "--at": `${muted ? 0 : volume}%` }} onChange={(e) => changeVolume(Number(e.target.value))} aria-label={labels.volume || "Volume"} />
+            {!live && (
+              <select value={speed} onChange={changeSpeed} aria-label={labels.speed || "Speed"}>
+                {SPEEDS.map((v) => <option key={v} value={v}>{v}×</option>)}
+              </select>
             )}
           </div>
         </>

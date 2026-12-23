@@ -14,6 +14,7 @@ import { useNow } from "../lib/useNow";
 import { recordingReady } from "../lib/live";
 import { openInPlayer } from "../lib/desktop";
 import InstallHint from "../components/InstallHint";
+import NextSteps from "../components/NextSteps";
 import { Button, Empty, Field, Notice, Nodes, PageSkeleton, Pill, useToast } from "../components/ui";
 import { CourseCover } from "./Courses";
 
@@ -210,6 +211,8 @@ function Learn() {
           ) : (
             active.map((e) => <CourseRow key={e.id} courseId={e.courseId} uid={user.uid} />)
           )}
+          {/* The team is for the STEM school age, not the youngest students. */}
+          {role === "student" && enrollments.data?.length > 0 && <NextSteps uid={user.uid} team={profile.ageGroup !== "8-12"} />}
         </section>
 
         <aside className="stack">

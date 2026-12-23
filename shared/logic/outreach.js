@@ -22,6 +22,39 @@ export function fill(text, vars, { html = false } = {}) {
 /** What one student's record puts into a template. */
 export const templateVars = (r, courseTitle = "") => ({ Name: r.nameEn || r.nameAr || r.name, NameAr: r.nameAr || r.name, SCODE: r.code, Course: courseTitle, Email: r.email });
 
+const cairo = (locale, options) => (ms) => new Intl.DateTimeFormat(locale, { timeZone: "Africa/Cairo", ...options }).format(new Date(ms));
+const day = { weekday: "long", day: "numeric", month: "long", year: "numeric" };
+const moment = { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit", hour12: true };
+
+/** Dates a template can use: a student's first session, and the course's next live class. A date nobody has set stays empty. */
+export const dateVars = ({ start, live, now }) => ({
+  Start: start ? cairo("en-GB", day)(start) : "",
+  StartAr: start ? cairo("ar-EG-u-nu-latn", day)(start) : "",
+  Live: live ? cairo("en-GB", moment)(live) : "",
+  LiveAr: live ? cairo("ar-EG-u-nu-latn", moment)(live) : "",
+  Year: cairo("en-GB", { year: "numeric" })(now),
+});
+
+/** A student's final score, only once their instructor has published it. book: one row of lib/gradebook.js. */
+export const scoreVars = (book) => (book?.manual?.published ? { Score: String(book.score.total), Max: String(book.score.max) } : { Score: "", Max: "" });
+
+/** What the certificate says. The name is the student's English one when they gave it. */
+export const certificateFacts = (r, course, now) => ({
+  name: r.nameEn || r.nameAr || r.name, course: course?.title?.en || course?.title?.ar || "", code: r.code || "",
+  date: cairo("en-GB", { day: "numeric", month: "long", year: "numeric" })(now),
+});
+
+/** Each course's next live class, never one that has passed: { courseId: ms }. sessions: [{ courseId, liveAt }]. */
+export function nextLives(sessions, now) {
+  const out = {};
+  for (const { courseId, liveAt } of sessions) if (liveAt > now && !(out[courseId] <= liveAt)) out[courseId] = liveAt;
+  return out;
+}
+
+/** A day typed as "2027-01-09", as a moment that is the same day in Cairo; and back. */
+export const fromDay = (v) => (v ? Date.parse(`${v}T10:00:00Z`) : null);
+export const toDay = (ms) => (ms ? cairo("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" })(ms) : "");
+
 /** wa.me link with the message already written. */
 export function whatsappText(number, text) {
   const n = String(number).replace(/\D/g, "").replace(/^00/, "").replace(/^0/, "20");
