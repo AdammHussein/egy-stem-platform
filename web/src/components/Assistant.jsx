@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { collection, doc, limit, orderBy, query, where } from "firebase/firestore";
-import { Bot, Flag, Send, X } from "lucide-react";
+import { Flag, Send, X } from "lucide-react";
 import { db } from "../firebase/config";
 import { errorMessage } from "../firebase/api";
 import { askAssistant } from "../lib/assistant";
 import { useAuth } from "../auth/AuthProvider";
 import { useI18n } from "../i18n/I18nProvider";
+import { setAsk } from "../lib/zaki";
+import Zaki from "./Zaki";
 import { useLive } from "../lib/useFirestore";
 import { Button, Notice, Pill } from "./ui";
 import config from "../../../shared/assistant.config.json";
@@ -19,6 +21,7 @@ export default function Assistant({ courseId }) {
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
   const [msgs, setMsgs] = useState([]);
+  const [mood, setMood] = useState("hello");
   const listRef = useRef(null);
   const inputRef = useRef(null);
 
@@ -55,6 +58,19 @@ export default function Assistant({ courseId }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
+  // Zaki in the corner opens this chat.
+  useEffect(() => {
+    setAsk({ open, start: () => setOpen(true) });
+    return () => setAsk(null);
+  }, [open]);
+
+  // A feeling passes; then he just listens.
+  useEffect(() => {
+    if (!open || mood === "idle" || mood === "thinking") return undefined;
+    const timer = setTimeout(() => setMood("idle"), 5000);
+    return () => clearTimeout(timer);
+  }, [open, mood]);
+
   const send = async (e) => {
     e.preventDefault();
     const question = q.trim();
@@ -62,20 +78,24 @@ export default function Assistant({ courseId }) {
     setQ("");
     setMsgs((m) => [...m, { role: "me", text: question }]);
     setBusy(true);
+    setMood("thinking");
     try {
       const r = await askAssistant({ courseId, courseTitle: L(course.data?.title) || courseId, question, locale, ageGroup: profile?.ageGroup });
       setMsgs((m) => [...m, { role: "bot", text: r.answer, flagged: r.flagged, sources: r.sources }]);
+      setMood(r.flagged ? "confused" : "happy");
     } catch (err) {
       setMsgs((m) => [...m, { role: "bot", text: errorMessage(err, t), error: true }]);
+      setMood("sad");
     } finally {
       setBusy(false);
     }
   };
 
   if (!open) {
+    if (!isStaff) return null; // ZakiCompanion is the button
     return (
       <Button className="ai-fab" onClick={() => setOpen(true)} aria-haspopup="dialog">
-        <Bot aria-hidden="true" />
+        <Zaki head className="fab-zaki" />
         {t("ai.ask")}
       </Button>
     );
@@ -84,7 +104,7 @@ export default function Assistant({ courseId }) {
   return (
     <section className="ai-panel" role="dialog" aria-modal="false" aria-label={t("ai.ask")}>
       <header className="ai-head">
-        <span className="avatar"><Bot aria-hidden="true" /></span>
+        <Zaki head mood={mood} className="ai-zaki" />
         <div>
           <strong>{assistantName}</strong>
           <div className="tiny" style={{ color: "var(--on-navy-2)" }}>{config.tagline[locale]}</div>

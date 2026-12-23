@@ -15,6 +15,7 @@ import { useNow } from "../lib/useNow";
 import { desktop, device, playerLink, protectedApp } from "../lib/desktop";
 import { useCourseData } from "../lib/course";
 import { touchActivity } from "../lib/activity";
+import { react } from "../lib/zaki";
 
 const FLUSH_EVERY_MS = 60_000;
 
@@ -62,6 +63,7 @@ function useProgressWriter({ uid, video, session, existing }) {
           completed,
           updatedAt: serverTimestamp(),
         });
+        if (completed && !last.current?.completed) react("sessionDone");
         last.current = { watched, at: now, exists: true, completed };
         touchActivity(uid);
       } catch {

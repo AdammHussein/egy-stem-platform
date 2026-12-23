@@ -10,6 +10,7 @@ import { submissionId, taskStatus, toMillis } from "../lib/data";
 import { Button, Empty, Field, Notice, PageSkeleton, Pill, useToast } from "../components/ui";
 import Assistant from "../components/Assistant";
 import { touchActivity } from "../lib/activity";
+import { react } from "../lib/zaki";
 import { STATUS_TONE } from "../lib/course";
 
 function TaskPage() {
@@ -53,8 +54,12 @@ function TaskPage() {
     setError("");
     const l = link.trim();
     const tx = text.trim();
-    if (!l && !tx) return setError(t("task.needOne"));
-    if (l && !/^https:\/\/\S+$/.test(l)) return setError(t("task.badLink"));
+    const fix = (message) => {
+      setError(message);
+      react("fix");
+    };
+    if (!l && !tx) return fix(t("task.needOne"));
+    if (l && !/^https:\/\/\S+$/.test(l)) return fix(t("task.badLink"));
     setBusy(true);
     const ref = doc(db, "submissions", submissionId(taskId, user.uid));
     const write = (late) =>
@@ -69,13 +74,16 @@ function TaskPage() {
       await write(late);
       touchActivity(user.uid);
       toast(t("task.saved"));
+      react(late ? "submittedLate" : "submitted");
     } catch {
       // Clock skew right at the deadline: the server decides "late", so try the other value once.
       try {
         await write(!late);
         toast(t("task.saved"));
+        react(late ? "submitted" : "submittedLate");
       } catch {
         setError(t("err.generic"));
+        react("error");
       }
     } finally {
       setBusy(false);

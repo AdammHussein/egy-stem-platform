@@ -2,6 +2,8 @@ import { lazy, Suspense } from "react";
 import { Link, Route, Routes, useLocation } from "react-router-dom";
 import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
+import Zaki from "./components/Zaki";
+import ZakiCompanion from "./components/ZakiCompanion";
 import { PageSkeleton } from "./components/ui";
 import { RequireAuth, RequireRole } from "./auth/guards";
 import { useI18n } from "./i18n/I18nProvider";
@@ -29,6 +31,7 @@ function NotFound() {
   return (
     <div className="container page">
       <div className="empty">
+        <Zaki mood="confused" className="empty-zaki" />
         <p>{t("common.notFound")}</p>
         <Link className="btn secondary" to="/">{t("common.goHome")}</Link>
       </div>
@@ -81,6 +84,7 @@ function Site() {
         </Suspense>
       </main>
       <Footer />
+      <ZakiCompanion />
     </>
   );
 }

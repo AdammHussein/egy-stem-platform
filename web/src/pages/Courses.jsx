@@ -6,6 +6,7 @@ import { db } from "../firebase/config";
 import { useAuth } from "../auth/AuthProvider";
 import { useI18n } from "../i18n/I18nProvider";
 import { useLive } from "../lib/useFirestore";
+import { react } from "../lib/zaki";
 import { enrollmentId, isEnrollmentActive } from "../lib/data";
 import { Button, Empty, Notice, Pill, Skeleton, useToast } from "../components/ui";
 
@@ -51,8 +52,10 @@ function Courses() {
         createdAt: serverTimestamp(),
       });
       toast(t("courses.requestSent"));
+      react("requested");
     } catch {
       setError(t("err.generic"));
+      react("error");
     } finally {
       setBusyId(null);
     }
