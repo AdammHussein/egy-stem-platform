@@ -1,12 +1,15 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
-import { addDoc, collection, doc, getDoc, query, serverTimestamp, where } from "firebase/firestore";
+import { addDoc, collection, serverTimestamp } from "firebase/firestore";
 import { AlertTriangle, MessageSquare, RefreshCw, Users } from "lucide-react";
 import { auth, db } from "../../firebase/config";
-import { errorMessage, setMentor } from "../../firebase/api";
+import { errorMessage } from "../../firebase/api";
+import { useAuth } from "../../auth/AuthProvider";
 import { useI18n } from "../../i18n/I18nProvider";
 import { loadFollowUp } from "../../lib/followup";
-import { useLive } from "../../lib/useFirestore";
+import { useNow } from "../../lib/useNow";
 import { Button, Empty, Notice, Pill, Progress, Skeleton, useToast } from "../../components/ui";
+import RemindButton from "../../components/RemindButton";
+import { MentorPicker, useMentors } from "./MentorPicker";
 
 function MessageRow({ uid, courseId, onDone }) {
   const { t } = useI18n();
@@ -38,47 +41,16 @@ function MessageRow({ uid, courseId, onDone }) {
   );
 }
 
-/** Everyone with the mentor role, for the list in each row. */
-function useMentors() {
-  const roles = useLive(query(collection(db, "roles"), where("role", "==", "mentor")), "t-mentors");
-  const [names, setNames] = useState({});
-  const ids = (roles.data || []).filter((r) => !r.disabled).map((r) => r.id).sort().join(",");
-  useEffect(() => {
-    if (!ids) return;
-    Promise.all(ids.split(",").map((u) => getDoc(doc(db, "users", u)).catch(() => null)))
-      .then((snaps) => setNames(Object.fromEntries(ids.split(",").map((u, i) => [u, snaps[i]?.data()?.name || u.slice(0, 6)]))));
-  }, [ids]);
-  return ids ? ids.split(",").map((uid) => ({ uid, name: names[uid] || "…" })) : [];
-}
-
-function MentorPicker({ uid, name, courseId, mentors }) {
-  const { t } = useI18n();
-  const toast = useToast();
-  const saved = useLive(doc(db, "mentoring", uid), `mentoring-${uid}`);
-  const current = saved.data?.mentors?.[courseId] || "";
-  const choose = async (e) => {
-    try {
-      await setMentor({ uid, courseId, mentorUid: e.target.value });
-      toast(t("dash.saved"));
-    } catch (err) {
-      toast(errorMessage(err, t));
-    }
-  };
-  return (
-    <select className="select" style={{ minWidth: 130 }} aria-label={`${t("admin.mentor")}: ${name}`} value={mentors.some((m) => m.uid === current) ? current : ""} onChange={choose} disabled={saved.loading}>
-      <option value="">—</option>
-      {mentors.map((m) => <option key={m.uid} value={m.uid}>{m.name}</option>)}
-    </select>
-  );
-}
-
-export default function StudentsTab({ courseId }) {
+export default function StudentsTab({ courseId, course }) {
   const { t } = useI18n();
   const toast = useToast();
   const [students, setStudents] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
   const [openMsg, setOpenMsg] = useState(null);
   const mentors = useMentors();
+  const now = useNow();
+  const { can } = useAuth();
+  const talks = can("messages");
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
@@ -167,11 +139,12 @@ export default function StudentsTab({ courseId }) {
                     <td className="num">{st.lateTaskIds?.length ? <Pill tone="warn" icon={false}>{st.lateTaskIds.length}</Pill> : st.lateTaskIds ? 0 : "–"}</td>
                     <td className="num">{st.scorePct != null ? `${st.scorePct}%` : "–"}</td>
                     <td className="num">{st.points}</td>
-                    <td>
+                    <td>{talks && (<span className="row" style={{ flexWrap: "nowrap" }}>
+                      <RemindButton student={st} courseId={courseId} courseTitle={course.title} tasks={st.tasks} submittedIds={st.submittedIds} now={now} />
                       <button type="button" className="icon-btn" aria-label={`${t("teach.message")}: ${name}`} aria-expanded={openMsg === uid} onClick={() => setOpenMsg(openMsg === uid ? null : uid)}>
                         <MessageSquare aria-hidden="true" />
                       </button>
-                    </td>
+                    </span>)}</td>
                   </tr>
                   {openMsg === uid && (
                     <tr>

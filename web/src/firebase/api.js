@@ -1,7 +1,10 @@
 import {
-  collection, deleteDoc, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch,
+  addDoc, arrayRemove, arrayUnion, collection, deleteDoc, doc, getDoc, getDocs, limit, orderBy, query, runTransaction, serverTimestamp, setDoc, Timestamp,
+  updateDoc, where, writeBatch,
 } from "firebase/firestore";
 import { auth, db } from "./config";
+import { isEnrollmentActive } from "../lib/data";
+import { studentCode } from "../../../shared/logic/outreach.js";
 
 // Staff actions, written straight to Firestore. firestore.rules decide who may do each one, so a
 // student calling these from the browser console is refused by the database itself.
@@ -20,11 +23,67 @@ export async function setRole({ uid, role, disabled = false }) {
   await batch.commit();
 }
 
+/**
+ * Admin: everything about one staff member, saved together. courseIds: the courses an instructor teaches.
+ * perms, hours and phone are described in firestore.rules (roles).
+ */
+export async function saveStaff({ uid, role, disabled = false, perms = {}, hours = null, phone = "", courseIds = [], courses = [] }) {
+  const batch = writeBatch(db);
+  batch.set(doc(db, "roles", uid), { role, disabled, perms, hours, phone, updatedAt: serverTimestamp(), updatedBy: me() });
+  for (const c of courses) {
+    const has = (c.instructorIds || []).includes(uid);
+    const wants = role === "instructor" && courseIds.includes(c.id);
+    if (has !== wants) batch.update(doc(db, "courses", c.id), { instructorIds: wants ? arrayUnion(uid) : arrayRemove(uid) });
+  }
+  addAudit(batch, "saveStaff", { uid, role, disabled, perms, hours });
+  await batch.commit();
+}
+
+/** Admin: gives each of these students the next Student ID, unless they have one. The counter stops two admins giving the same number. */
+export async function giveStudentCodes(uids) {
+  const year = new Date().getFullYear();
+  const counter = doc(db, "counters", `studentId-${year % 100}`);
+  const given = {};
+  for (let i = 0; i < uids.length; i += 100) {
+    const part = uids.slice(i, i + 100);
+    await runTransaction(db, async (tx) => {
+      const refs = part.map((u) => doc(db, "studentIds", u));
+      const [count, ...have] = await Promise.all([tx.get(counter), ...refs.map((r) => tx.get(r))]);
+      let last = count.data()?.last || 0;
+      const fresh = {};
+      have.forEach((snap, k) => {
+        if (snap.exists()) return;
+        fresh[part[k]] = studentCode(year, ++last);
+        tx.set(refs[k], { code: fresh[part[k]], createdAt: serverTimestamp() });
+      });
+      if (Object.keys(fresh).length) tx.set(counter, { last });
+      Object.assign(given, fresh);
+    });
+  }
+  return given;
+}
+
+/** Admin: refresh the copies of WhatsApp numbers that course instructors use for reminders. */
+export async function savePhoneCopies(rows) {
+  for (let i = 0; i < rows.length; i += 200) {
+    const batch = writeBatch(db);
+    rows.slice(i, i + 200).forEach((r) => batch.set(doc(db, "phones", `${r.uid}_${r.courseId}`), r));
+    await batch.commit();
+  }
+}
+
+export const saveTemplate = (id, f) =>
+  setDoc(id ? doc(db, "templates", id) : doc(collection(db, "templates")), { name: f.name.trim(), channel: f.channel, subject: f.subject.trim(), body: f.body, updatedAt: serverTimestamp() });
+
+/** status: "sent" or "failed" for email, "opened" for WhatsApp (the site can't see whether it was sent). */
+export const logSend = ({ uid, channel, title, status, courseId = null }) =>
+  addDoc(collection(db, "sendLog"), { uid, channel, title: title.slice(0, 200), status, courseId, by: me(), at: serverTimestamp() });
+
 /** Admin: the only way a course opens for a student. expiresAt: millis or null. */
 export async function setEnrollment({ uid, courseId, active, expiresAt = null }) {
   const id = `${uid}_${courseId}`;
   const ref = doc(db, "enrollments", id);
-  const [prev, course] = await Promise.all([getDoc(ref), getDoc(doc(db, "courses", courseId))]);
+  const [prev, course, contact] = await Promise.all([getDoc(ref), getDoc(doc(db, "courses", courseId)), getDoc(doc(db, "contacts", uid))]);
   const batch = writeBatch(db);
   batch.set(
     ref,
@@ -51,8 +110,10 @@ export async function setEnrollment({ uid, courseId, active, expiresAt = null })
       readAt: null,
     });
   }
+  if (active && contact.exists()) batch.set(doc(db, "phones", id), { uid, courseId, whatsapp: contact.data().whatsapp });
   addAudit(batch, "setEnrollment", { uid, courseId, active, expiresAt });
   await batch.commit();
+  if (active) await giveStudentCodes([uid]);
 }
 
 /** Admin confirms (or rejects) parental consent after contacting the parent. */
@@ -63,7 +124,7 @@ export async function reviewConsent({ uid, status }) {
   await batch.commit();
 }
 
-/** Admin: everyone who signed up, newest first, with their role. (Emails stay in Firebase Auth.) */
+/** Admin: everyone who signed up, newest first, with their role and staff settings. (Sign-in emails stay in Firebase Auth.) */
 export async function listUsers() {
   const [users, roles] = await Promise.all([
     getDocs(query(collection(db, "users"), orderBy("createdAt", "desc"), limit(1000))),
@@ -77,6 +138,7 @@ export async function listUsers() {
       uid: d.id, name: u.name || "", ageGroup: u.ageGroup || null, createdAt: u.createdAt,
       role: r?.role || u.role || "student", // u.role: accounts made admin by scripts/make-admin.mjs
       disabled: r?.disabled === true,
+      perms: r?.perms || {}, hours: r?.hours || null, phone: r?.phone || "", locale: u.locale || "ar",
     };
   });
 }
@@ -84,9 +146,12 @@ export async function listUsers() {
 /** Student: their own details. The WhatsApp number is stored apart, because their mentor may see it. */
 export async function saveMyInfo(uid, f) {
   const keys = ["nameAr", "nameEn", "email", "governorate", "school", "gradeLevel", "parentName", "parentPhone", "relation"];
+  const mine = await getDocs(query(collection(db, "enrollments"), where("uid", "==", uid)));
   const batch = writeBatch(db);
   batch.set(doc(db, "studentInfo", uid), { ...Object.fromEntries(keys.map((k) => [k, f[k].trim()])), updatedAt: serverTimestamp() });
   batch.set(doc(db, "contacts", uid), { whatsapp: f.whatsapp.trim(), updatedAt: serverTimestamp() });
+  mine.docs.map((d) => d.data()).filter((e) => isEnrollmentActive(e))
+    .forEach((e) => batch.set(doc(db, "phones", `${uid}_${e.courseId}`), { uid, courseId: e.courseId, whatsapp: f.whatsapp.trim() }));
   await batch.commit();
 }
 

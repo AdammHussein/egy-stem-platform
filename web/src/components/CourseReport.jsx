@@ -5,13 +5,13 @@ import { Pill, Progress } from "./ui";
 export const STATUS_TONES = { present: "ok", watched: "ok", partial: "info", recording: "info", absent: "bad", pending: "" };
 
 /** One student's score by part, and their attendance session by session. */
-export default function CourseReport({ book }) {
+export default function CourseReport({ book, showGrades = true, showAttendance = true }) {
   const { t } = useI18n();
   const { parts, bonus } = book.score;
   return (
     <div className="report">
-      <dl className="report-parts">
-        {Object.entries(parts).map(([id, p]) => (
+      {showGrades && <dl className="report-parts">
+        {Object.entries(parts).filter(([id]) => showAttendance || id !== "sessions").map(([id, p]) => (
           <div key={id}>
             <dt>{t(`score.${id}`)}</dt>
             <dd className="num" dir="ltr">{p.got} / {p.max}</dd>
@@ -19,8 +19,8 @@ export default function CourseReport({ book }) {
           </div>
         ))}
         {bonus > 0 && <div><dt>{t("score.bonus")}</dt><dd className="num" dir="ltr">+{bonus}</dd></div>}
-      </dl>
-      {book.cells.length > 0 && (
+      </dl>}
+      {showAttendance && book.cells.length > 0 && (
         <div className="stack" style={{ gap: 8 }}>
           <h3 className="small">{t("att.title")}</h3>
           <ol className="report-sessions">

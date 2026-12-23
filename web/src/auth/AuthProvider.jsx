@@ -2,6 +2,8 @@ import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { onIdTokenChanged, signOut } from "firebase/auth";
 import { doc, onSnapshot } from "firebase/firestore";
 import { auth, db } from "../firebase/config";
+import { useNow } from "../lib/useNow";
+import { can, offDuty } from "../../../shared/logic/staff.js";
 
 const AuthContext = createContext(null);
 
@@ -9,6 +11,8 @@ const AuthContext = createContext(null);
  * user    - Firebase user (or null)
  * role    - from roles/{uid}, which only admins can write; without one, the ID token's claim
  *           (the first admin, scripts/make-admin.mjs). Default "student". firestore.rules use the same order.
+ *           "offduty" = a mentor or instructor locked outside their work hours.
+ * can(p)  - is this staff switch on for me (content, grades, attendance, messages)
  * profile - users/{uid} document
  */
 export function AuthProvider({ children }) {
@@ -57,7 +61,8 @@ export function AuthProvider({ children }) {
     };
   }, [uid]);
 
-  const role = roleDoc?.role || claim;
+  const now = useNow(30_000);
+  const role = offDuty(roleDoc, now) ? "offduty" : roleDoc?.role || claim;
   const loading = user === undefined || (!!user && roleDoc === undefined);
   const value = useMemo(
     () => ({
@@ -67,9 +72,11 @@ export function AuthProvider({ children }) {
       loading,
       isAdmin: role === "admin",
       isStaff: role === "admin" || role === "instructor",
+      can: (p) => can(role, roleDoc?.perms, p),
+      hours: roleDoc?.hours || null,
       logout: () => signOut(auth),
     }),
-    [user, role, profile, loading]
+    [user, role, roleDoc, profile, loading]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

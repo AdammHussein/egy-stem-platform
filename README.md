@@ -12,6 +12,7 @@ Courses, manual subscriptions, protected video sessions, tasks, grades, instruct
 | `tests/` | Emulator tests for the rules, the AI Worker and the video key server |
 | `video/encode.mjs` | MP4 to encrypted HLS (AES-128, 480p and 720p), with optional Firestore registration |
 | `shared/` | `assistant.config.json`, **the one place** to name the AI assistant and set its limits, and the logic used by both the website and the Worker (badges, follow-up, answers, safety) |
+| `mail/` | Google Apps Script that sends the admins' emails from the course's own Gmail (free, 100 a day) |
 | `scripts/` | Seed data, first admin, cost estimate, license key generator |
 | `docs/` | [User guide: students, instructors, admins (Arabic)](docs/user-guide.md), [Try a video locally (Arabic)](docs/try-a-video.md), [Deploy guide (Arabic)](docs/deploy.md), [Security and limits](docs/security-and-limits.md), [Desktop Player](docs/desktop-player-api.md) |
 | `.github/workflows/ci.yml` | Lint, build and every test on each push |
@@ -59,7 +60,7 @@ npm test
 | Suite | Count | Covers |
 |---|---|---|
 | `test:unit` | 27 | Badges and points, at-risk logic, assistant answers and safety, enrollment expiry, license signatures |
-| `test:rules` | 71 | Students can't write roles, grades, points or enrollments. Only admins activate and give roles. Grades are hidden until published. AI suggestions can't publish. Live links are for enrolled students only. |
+| `test:rules` | 102 | Students can't write roles, grades, points or enrollments. Only admins activate and give roles. Grades are hidden until published. AI suggestions can't publish. Live links are for enrolled students only. |
 | `test:worker` | 7 | The AI Worker against the real rules: enrollment, parental consent, limits, no grade is ever written |
 | `test:integration` | 9 | Encrypted-video key server: 401/403/404/200 and the 2-device limit |
 | `test:web` | 27 | Removing, hiding or covering the watermark pauses the video. Live link parsing and class windows. |

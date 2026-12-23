@@ -1,31 +1,44 @@
 import { collection, getDocs } from "firebase/firestore";
 import { db } from "../firebase/config";
-import { listUsers } from "../firebase/api";
-import { isEnrollmentActive } from "./data";
+import { giveStudentCodes, listUsers, savePhoneCopies } from "../firebase/api";
+import { isEnrollmentActive, toMillis } from "./data";
 import { governorateName } from "./governorates";
 
 /** Admin only (the rules refuse anyone else): every student with their saved details and active courses. */
 export async function loadStudentRecords() {
   const all = (name) => getDocs(collection(db, name)).then((s) => s.docs.map((d) => ({ id: d.id, ...d.data() })));
-  const [users, infos, contacts, enrollments] = await Promise.all([listUsers(), all("studentInfo"), all("contacts"), all("enrollments")]);
+  const [users, infos, contacts, enrollments, ids, copies] = await Promise.all([listUsers(), all("studentInfo"), all("contacts"), all("enrollments"), all("studentIds"), all("phones")]);
+  const codes = Object.fromEntries(ids.map((x) => [x.id, x.code]));
   const info = Object.fromEntries(infos.map((x) => [x.id, x]));
   const phone = Object.fromEntries(contacts.map((x) => [x.id, x.whatsapp]));
   const list = users.filter((u) => u.role === "student").map((u) => ({
-    ...u, ...(info[u.uid] || {}), uid: u.uid, whatsapp: phone[u.uid] || "", complete: Boolean(info[u.uid] && phone[u.uid]),
+    ...u, ...(info[u.uid] || {}), uid: u.uid, whatsapp: phone[u.uid] || "", complete: Boolean(info[u.uid] && phone[u.uid]), code: codes[u.uid] || "",
     courseIds: enrollments.filter((e) => e.uid === u.uid && isEnrollmentActive(e)).map((e) => e.courseId),
   }));
-  return { list, records: Object.fromEntries(list.map((r) => [r.uid, r])) };
+  await tidy(list, Object.fromEntries(copies.map((x) => [x.id, x.whatsapp]))).catch(() => {}); // the list is still right if this fails
+  return { list, users, enrollments, records: Object.fromEntries(list.map((r) => [r.uid, r])) };
+}
+
+/** Students accepted before IDs and reminders existed get theirs the first time an admin looks. */
+async function tidy(list, copies) {
+  const accepted = list.filter((r) => r.courseIds.length);
+  const rows = accepted.filter((r) => r.whatsapp).flatMap((r) => r.courseIds.map((courseId) => ({ uid: r.uid, courseId, whatsapp: r.whatsapp })))
+    .filter((x) => copies[`${x.uid}_${x.courseId}`] !== x.whatsapp);
+  const need = accepted.filter((r) => !r.code).sort((a, b) => toMillis(a.createdAt) - toMillis(b.createdAt)).map((r) => r.uid);
+  const given = need.length ? await giveStudentCodes(need) : {};
+  list.forEach((r) => (r.code ||= given[r.uid] || ""));
+  if (rows.length) await savePhoneCopies(rows);
 }
 
 /** File 1: who the students are. */
 export function studentSheet({ list, courseTitle, t, locale, fmtDate }) {
-  const head = ["nameAr", "nameEn", "email", "whatsapp", "governorate", "school", "gradeLevel", "age", "parentName", "relation", "parentPhone", "courses", "joined"];
+  const head = ["code", "nameAr", "nameEn", "email", "whatsapp", "governorate", "school", "gradeLevel", "age", "parentName", "relation", "parentPhone", "courses", "joined"];
   return {
     name: t("info.sheet"), rtl: locale === "ar",
     rows: [
       head.map((k) => t(`info.${k}`)),
       ...list.map((r) => [
-        r.nameAr || r.name, r.nameEn, r.email, r.whatsapp, governorateName(r.governorate, locale), r.school, r.gradeLevel, r.ageGroup,
+        r.code, r.nameAr || r.name, r.nameEn, r.email, r.whatsapp, governorateName(r.governorate, locale), r.school, r.gradeLevel, r.ageGroup,
         r.parentName, r.relation ? t(`consent.${r.relation}`) : "", r.parentPhone, r.courseIds.map(courseTitle).join(", "),
         fmtDate(r.createdAt, { dateStyle: "medium" }),
       ]),
@@ -35,8 +48,8 @@ export function studentSheet({ list, courseTitle, t, locale, fmtDate }) {
 
 /** File 2: one course's scores, with a second sheet for attendance. */
 export function scoreSheets({ rows, records, scoring: s, sessions, t, rtl }) {
-  const who = (r) => [records[r.uid]?.nameAr || r.name, records[r.uid]?.nameEn || "", records[r.uid]?.email || ""];
-  const names = ["nameAr", "nameEn", "email"].map((k) => t(`info.${k}`));
+  const who = (r) => [records[r.uid]?.code || "", records[r.uid]?.nameAr || r.name, records[r.uid]?.nameEn || "", records[r.uid]?.email || ""];
+  const names = ["code", "nameAr", "nameEn", "email"].map((k) => t(`info.${k}`));
   const quizzes = Array.from({ length: s.quizCount }, (_, i) => i);
   return [
     {

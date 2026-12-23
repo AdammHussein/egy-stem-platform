@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { collection, limit, query, where } from "firebase/firestore";
-import { Bell, BookOpen, GraduationCap, Home, LayoutDashboard, LogIn, LogOut, Menu, Presentation, Shield, Star, Users, X } from "lucide-react";
+import { Bell, BookOpen, GraduationCap, Home, LayoutDashboard, LogIn, LogOut, Menu, Presentation, Send, Star, UserCog, Users, X } from "lucide-react";
 import ThemeToggle from "./ThemeToggle";
 import { db } from "../firebase/config";
 import { useAuth } from "../auth/AuthProvider";
@@ -21,18 +21,23 @@ function Navbar() {
   );
   const hasUnread = (unread.data?.length || 0) > 0;
 
-  const links = [
+  // Admins see only their own four pages; each role sees the pages it works in.
+  const links = role === "admin" ? [
+    { to: "/admin/students", label: t("staff.students"), icon: Users },
+    { to: "/admin/staff", label: t("staff.title"), icon: UserCog },
+    { to: "/admin/courses", label: t("nav.courses"), icon: BookOpen },
+    { to: "/admin/messages", label: t("out.title"), icon: Send },
+  ] : [
     { to: "/", label: t("nav.home"), icon: Home, end: true },
     { to: "/courses", label: t("nav.courses"), icon: BookOpen },
     ...(role === "mentor" ? [{ to: "/mentor", label: t("mentor.title"), icon: Users }] : []),
-    ...(user && role !== "mentor"
+    ...(user && role === "student"
       ? [
           { to: "/learn", label: t("nav.myLearning"), icon: LayoutDashboard },
           { to: "/grades", label: t("nav.grades"), icon: Star },
         ]
       : []),
-    ...(role === "instructor" || role === "admin" ? [{ to: "/teach", label: t("nav.teach"), icon: Presentation }] : []),
-    ...(role === "admin" ? [{ to: "/admin", label: t("nav.admin"), icon: Shield }] : []),
+    ...(role === "instructor" ? [{ to: "/teach", label: t("nav.teach"), icon: Presentation }] : []),
   ];
 
   const handleLogout = async () => {
@@ -69,7 +74,7 @@ function Navbar() {
 
           <div className="nav-actions">
             <div className="nav-prefs">{prefs}</div>
-            {user && (
+            {user && role !== "admin" && (
               <Link to="/inbox" className="icon-btn" aria-label={t("nav.inbox")}>
                 <Bell aria-hidden="true" />
                 {hasUnread && <span className="dot" />}

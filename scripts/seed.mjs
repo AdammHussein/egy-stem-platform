@@ -51,7 +51,7 @@ async function user(key, name, { role, ageGroup = "18+", locale = "ar" } = {}) {
 const adminUid = await user("admin", "EGY STEM Admin", { role: "admin", locale: "en" });
 const teacher = await user("teacher", "Mr. Karim", { role: "instructor" });
 const student = await user("student", "Mariam", { ageGroup: "8-12" });
-await user("student2", "Youssef", { ageGroup: "13-17" });
+const student2 = await user("student2", "Youssef", { ageGroup: "13-17" });
 
 const mentor = await user("mentor", "Ms. Hana", { role: "mentor" });
 const student3 = await user("student3", "Omar", { ageGroup: "13-17" });
@@ -138,6 +138,15 @@ await db.doc(`studentInfo/${student}`).set({
   parentName: "Demo Parent", parentPhone: "01000000000", relation: "mother", updatedAt: Timestamp.now(),
 });
 await db.doc(`contacts/${student}`).set({ whatsapp: "01000000001", updatedAt: Timestamp.now() });
+await db.doc(`studentInfo/${student3}`).set({
+  nameAr: "عمر خالد", nameEn: "Omar Khaled", email: "omar@example.com", governorate: "Giza", school: "October STEM School", gradeLevel: "Grade 10",
+  parentName: "خالد", parentPhone: "01000000004", relation: "father", updatedAt: Timestamp.now(),
+});
+await db.doc(`contacts/${student3}`).set({ whatsapp: "01000000003", updatedAt: Timestamp.now() });
+// The admin's page gives student IDs and copies the numbers by itself the first time it is opened.
+await db.doc(`enrollmentRequests/${student2}_robotics-l1`).set({ uid: student2, courseId: "robotics-l1", note: null, createdAt: Timestamp.now() });
+await db.doc(`roles/${mentor}`).set({ phone: "01000000008", hours: { days: [6, 7, 1, 2, 3], from: 960, to: 1200, lock: false } }, { merge: true });
+await db.doc(`roles/${teacher}`).set({ phone: "01000000009" }, { merge: true });
 
 console.log("Seeded the emulators: 6 users, 2 courses x 8 sessions, 4 tasks, 2 enrollments.");
 console.log("Sign-ins are listed at the top of scripts/seed.mjs. Videos: run video/encode.mjs with --register.");

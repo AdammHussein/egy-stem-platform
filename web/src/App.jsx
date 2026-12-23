@@ -4,6 +4,7 @@ import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
 import Zaki from "./components/Zaki";
 import { PageSkeleton } from "./components/ui";
+import OffDuty from "./components/OffDuty";
 import { RequireAuth, RequireRole } from "./auth/guards";
 import { useAuth } from "./auth/AuthProvider";
 import { useI18n } from "./i18n/I18nProvider";
@@ -58,10 +59,18 @@ function App() {
   return <Site />;
 }
 
-/** "My learning", or a mentor's own page. */
+/** "My learning", or the page a staff member works in. */
+const WORK_PAGES = { mentor: "/mentor", instructor: "/teach", admin: "/admin/students" };
 function MyPage() {
   const { role } = useAuth();
-  return role === "mentor" ? <Navigate to="/mentor" replace /> : <Learn />;
+  if (role === "offduty") return <OffDuty />;
+  return WORK_PAGES[role] ? <Navigate to={WORK_PAGES[role]} replace /> : <Learn />;
+}
+
+/** The admin's list of courses is one of their four pages. */
+function Teach() {
+  const { isAdmin } = useAuth();
+  return isAdmin ? <Navigate to="/admin/courses" replace /> : <TeachHome />;
 }
 
 /** The installed app starts at /?app: straight to the student's own page when logged in. */
@@ -95,9 +104,10 @@ function Site() {
             <Route path="/consent" element={authed(<Consent />)} />
             <Route path="/my-info" element={authed(<MyInfo />)} />
             <Route path="/mentor" element={<RequireRole roles={["mentor"]}><Mentor /></RequireRole>} />
-            <Route path="/teach" element={staff(<TeachHome />)} />
+            <Route path="/teach" element={staff(<Teach />)} />
             <Route path="/teach/:courseId" element={staff(<TeachCourse />)} />
-            <Route path="/admin" element={<RequireRole roles={["admin"]}><Admin /></RequireRole>} />
+            <Route path="/admin" element={<Navigate to="/admin/students" replace />} />
+            <Route path="/admin/:page" element={<RequireRole roles={["admin"]}><Admin /></RequireRole>} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </Suspense>

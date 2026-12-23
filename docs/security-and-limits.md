@@ -71,3 +71,9 @@ Lectures are YouTube links played in the **Windows player and the Android app**,
 > Our videos are protected and carry your name. Recording or sharing them breaks the course terms, and a shared copy shows whose account it came from.
 
 Don't promise that recording is impossible.
+
+## Staff access and messages
+- Each mentor and instructor has switches (content, grades, attendance, messages) and optional work hours in `roles/{uid}`. The rules check them on every request, so hiding a button is never the only protection. For an instructor a switch stops changes; they can still read the grades and attendance of their own courses. For a mentor it also hides them.
+- Instructors see WhatsApp numbers only for students in their own courses, mentors only for their own students. Other personal details stay admin-only.
+- The Gmail script accepts requests from anywhere but sends only when the caller's sign-in can read an admin-only document. An admin account can therefore send email as the course: keep those accounts few and well protected.
+- The site can't tell whether a WhatsApp message was actually sent, only that it was opened.

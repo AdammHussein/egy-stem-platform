@@ -7,9 +7,10 @@ import { earnedBadges, publicName } from "../../../shared/logic/badges.js";
 const rowsOf = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 
 /** Pure: one follow-up row per active student, worked out from the course's own records. */
-export function buildRows({ now, courseId, enrollments, sessions, tasks, progress, submissions, grades, users, activity }) {
+export function buildRows({ now, courseId, enrollments, sessions, tasks, progress, submissions, grades, users, activity, phones = [] }) {
   const videoIds = sessions.map((s) => s.videoId).filter(Boolean);
-  const taskList = tasks.map((t) => ({ id: t.id, dueAt: toMillis(t.dueAt) }));
+  const taskList = tasks.map((t) => ({ id: t.id, title: t.title, dueAt: toMillis(t.dueAt) }));
+  const phoneOf = Object.fromEntries(phones.map((p) => [p.uid, p.whatsapp]));
   const by = (list, uid, key) => Object.fromEntries(list.filter((x) => x.uid === uid).map((x) => [x[key], x]));
 
   return enrollments.filter((e) => isEnrollmentActive(e, now)).map(({ uid, createdAt }) => {
@@ -34,6 +35,10 @@ export function buildRows({ now, courseId, enrollments, sessions, tasks, progres
       nickname: users[uid]?.leaderboardOptIn === true ? publicName(users[uid]) : null,
       points,
       lastActiveAt,
+      whatsapp: phoneOf[uid] || null,
+      locale: users[uid]?.locale || "ar",
+      tasks: taskList,
+      submittedIds: Object.keys(subsByTask),
       ...studentRow({
         now, enrolledAt: toMillis(createdAt) || null, lastActiveAt, videoIds, progressByVideo, tasks: taskList, subsByTask, gradesByTask,
       }),
@@ -44,9 +49,10 @@ export function buildRows({ now, courseId, enrollments, sessions, tasks, progres
 /** Loads a course's follow-up table (course staff only) and refreshes the course's leaderboard and counts. */
 export async function loadFollowUp(courseId) {
   const inCourse = (name, ...more) => getDocs(query(collection(db, name), where("courseId", "==", courseId), ...more)).then(rowsOf);
-  const [enrollments, sessions, tasks, progress, submissions, grades, board] = await Promise.all([
+  const [enrollments, sessions, tasks, progress, submissions, grades, board, phones] = await Promise.all([
     inCourse("enrollments"), inCourse("sessions"), inCourse("tasks"), inCourse("progress"), inCourse("submissions"),
     inCourse("grades", where("published", "==", true)), inCourse("leaderboard"),
+    inCourse("phones").catch(() => []), // refused when this instructor's messages are switched off
   ]);
   const uids = enrollments.filter((e) => isEnrollmentActive(e)).map((e) => e.uid);
   const each = async (name) => {
@@ -54,7 +60,7 @@ export async function loadFollowUp(courseId) {
     return Object.fromEntries(uids.map((u, i) => [u, snaps[i]?.data()]));
   };
   const [users, activity] = await Promise.all([each("users"), each("activity")]);
-  const rows = buildRows({ now: Date.now(), courseId, enrollments, sessions, tasks, progress, submissions, grades, users, activity });
+  const rows = buildRows({ now: Date.now(), courseId, enrollments, sessions, tasks, progress, submissions, grades, users, activity, phones });
 
   publish(courseId, rows, board).catch(() => {}); // the table is still right if this fails
   return rows;

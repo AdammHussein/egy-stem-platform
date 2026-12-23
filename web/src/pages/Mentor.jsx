@@ -1,35 +1,45 @@
 import { useEffect, useState } from "react";
-import { collection, doc, getDoc, query, where } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, query, where } from "firebase/firestore";
 import { MessageCircle, Users } from "lucide-react";
 import { db } from "../firebase/config";
 import { useAuth } from "../auth/AuthProvider";
 import { useI18n } from "../i18n/I18nProvider";
 import { useLive } from "../lib/useFirestore";
-import { isEnrollmentActive, whatsappLink } from "../lib/data";
+import { useNow } from "../lib/useNow";
+import { isEnrollmentActive, toMillis, whatsappLink } from "../lib/data";
 import { loadStudentBook } from "../lib/gradebook";
 import { Empty, Notice, PageSkeleton, Skeleton } from "../components/ui";
 import CourseReport, { Total } from "../components/CourseReport";
+import RemindButton from "../components/RemindButton";
 
-async function loadStudent(uid, courseId) {
+async function loadStudent(uid, courseId, { showGrades, showAttendance, talks }) {
   const enrollment = await getDoc(doc(db, "enrollments", `${uid}_${courseId}`));
   if (!isEnrollmentActive(enrollment.data())) return null;
-  const [user, contact, book] = await Promise.all([
-    getDoc(doc(db, "users", uid)), getDoc(doc(db, "contacts", uid)).catch(() => null), loadStudentBook(courseId, uid),
+  const inCourse = (name, ...more) => (talks ? getDocs(query(collection(db, name), where("courseId", "==", courseId), ...more)).then((s) => s.docs.map((d) => ({ id: d.id, ...d.data() }))) : []);
+  const [user, contact, code, book, tasks, submissions] = await Promise.all([
+    getDoc(doc(db, "users", uid)), talks ? getDoc(doc(db, "contacts", uid)) : null, getDoc(doc(db, "studentIds", uid)),
+    loadStudentBook(courseId, uid, { showGrades, showAttendance }), inCourse("tasks"), inCourse("submissions", where("uid", "==", uid)),
   ]);
-  return { name: user.data()?.name || uid.slice(0, 6), whatsapp: contact?.data()?.whatsapp || null, book };
+  return {
+    uid, name: user.data()?.name || uid.slice(0, 6), locale: user.data()?.locale || "ar", code: code.data()?.code || "", whatsapp: contact?.data()?.whatsapp || null, book,
+    tasks: tasks.map((x) => ({ id: x.id, title: x.title, dueAt: toMillis(x.dueAt) })), submittedIds: submissions.map((x) => x.taskId),
+  };
 }
 
 /** Read only: the students given to this mentor, with their attendance and published scores. */
 function Student({ uid, courseId }) {
   const { t, L } = useI18n();
+  const { can } = useAuth();
+  const now = useNow();
+  const [showGrades, showAttendance, talks] = [can("grades"), can("attendance"), can("messages")];
   const [s, setS] = useState(undefined);
   useEffect(() => {
     let live = true;
-    loadStudent(uid, courseId).then((x) => live && setS(x), () => live && setS("error"));
+    loadStudent(uid, courseId, { showGrades, showAttendance, talks }).then((x) => live && setS(x), () => live && setS("error"));
     return () => {
       live = false;
     };
-  }, [uid, courseId]);
+  }, [uid, courseId, showGrades, showAttendance, talks]);
 
   if (s === undefined) return <Skeleton h={72} />;
   if (s === null) return null;
@@ -41,15 +51,15 @@ function Student({ uid, courseId }) {
       <summary>
         <span className="stack" style={{ gap: 2 }}>
           <strong dir="auto">{s.name}</strong>
-          <span className="tiny muted">{L(s.book.course?.title) || courseId} · {t("mentor.summary", { came, missed })}</span>
+          <span className="tiny muted">{s.code && <><bdi className="num">{s.code}</bdi> · </>}{L(s.book.course?.title) || courseId}{showAttendance && <> · {t("mentor.summary", { came, missed })}</>}</span>
         </span>
-        <Total score={s.book.score} />
+        {showGrades && showAttendance && <Total score={s.book.score} />}
       </summary>
       <div className="stack" style={{ paddingBlockStart: 16 }}>
         {s.whatsapp && (
-          <div><a className="btn secondary sm" href={whatsappLink(s.whatsapp)} target="_blank" rel="noreferrer"><MessageCircle aria-hidden="true" /><span dir="ltr">{s.whatsapp}</span></a></div>
+          <div className="row"><RemindButton student={s} courseId={courseId} courseTitle={s.book.course?.title} tasks={s.tasks} submittedIds={s.submittedIds} now={now} /><a className="btn ghost sm" href={whatsappLink(s.whatsapp)} target="_blank" rel="noreferrer"><MessageCircle aria-hidden="true" /><span dir="ltr">{s.whatsapp}</span></a></div>
         )}
-        <CourseReport book={s.book} />
+        <CourseReport book={s.book} showGrades={showGrades} showAttendance={showAttendance} />
       </div>
     </details>
   );

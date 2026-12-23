@@ -1,0 +1,346 @@
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { collection, deleteDoc, doc, limit, orderBy, query, setDoc } from "firebase/firestore";
+import { Copy, FileText, History, Mail, Megaphone, MessageCircle, Send } from "lucide-react";
+import mailScript from "../../../../mail/Code.gs?raw";
+import { db } from "../../firebase/config";
+import { errorMessage, logSend, saveTemplate } from "../../firebase/api";
+import { useI18n } from "../../i18n/I18nProvider";
+import { DEMO_MAIL, checkMailer, sendEmails } from "../../lib/mailer";
+import { loadStudentRecords } from "../../lib/records";
+import { useLive } from "../../lib/useFirestore";
+import { useNames } from "../../lib/useNames";
+import { STARTERS, withStarters } from "../../lib/starterTemplates";
+import { Button, Empty, Field, Notice, Pill, Skeleton, Tabs, useToast } from "../../components/ui";
+import { AnnouncementForm, AnnouncementList } from "../teach/CommsTab";
+import { cleanEmailHtml, fill, plainText, templateVars, whatsappText } from "../../../../shared/logic/outreach.js";
+
+const nameOf = (r) => r.nameAr || r.name;
+
+/** What the student will get. The frame runs no scripts and can't reach the page. */
+function Preview({ channel, subject, body }) {
+  const { t } = useI18n();
+  return (
+    <div className="stack" style={{ gap: 8 }}>
+      {channel === "email" && <p className="small"><span className="muted">{t("out.subject")}:</span> <strong dir="auto">{subject}</strong></p>}
+      {channel === "email"
+        ? <iframe className="mail-preview" title={t("out.preview")} sandbox="" srcDoc={`<base target="_blank"><body style="margin:0">${body}</body>`} />
+        : <p className="wa-preview" dir="auto">{body}</p>}
+    </div>
+  );
+}
+
+function SendTab({ courses, templates, url, goTo }) {
+  const { t, L } = useI18n();
+  const toast = useToast();
+  const [params] = useSearchParams();
+  const one = params.get("to");
+  const [channel, setChannel] = useState(params.get("by") === "whatsapp" ? "whatsapp" : "email");
+  const fits = templates.filter((x) => x.channel === channel);
+  const [templateId, setTemplateId] = useState("");
+  const [courseId, setCourseId] = useState("");
+  const [fresh, setFresh] = useState(false);
+  const [students, setStudents] = useState(null);
+  const [picked, setPicked] = useState(one ? [one] : []);
+  const [results, setResults] = useState({});
+  const [busy, setBusy] = useState(false);
+  const log = useLive(query(collection(db, "sendLog"), orderBy("at", "desc"), limit(1000)), "a-sendlog");
+
+  useEffect(() => {
+    loadStudentRecords().then((d) => setStudents(d.list.filter((r) => !r.disabled)), (err) => {
+      setStudents([]);
+      toast(errorMessage(err, t));
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  if (!students) return <Skeleton h={280} />;
+
+  const tpl = fits.find((x) => x.id === templateId) || fits[0];
+  const email = tpl.channel === "email";
+  const titleOf = (id) => {
+    const c = courses.find((x) => x.id === id);
+    return c ? L(c.title) : "";
+  };
+  const build = (r) => {
+    const vars = templateVars(r, titleOf(courseId || r.courseIds[0]));
+    const subject = fill(tpl.subject, vars);
+    const body = fill(tpl.body, vars, { html: email });
+    return { subject: subject.text, body: body.text, missing: [...new Set([...(email ? subject.missing : []), ...body.missing])] };
+  };
+  const got = new Set((log.data || []).filter((x) => x.channel === tpl.channel && x.title === tpl.name && x.status !== "failed").map((x) => x.uid));
+  const address = (r) => (email ? r.email : r.whatsapp);
+  const rows = students
+    .filter((r) => (!courseId || r.courseIds.includes(courseId)) && (!fresh || !got.has(r.uid) || results[r.uid]))
+    .map((r) => ({ r, problem: !address(r) ? t(email ? "out.noEmail" : "out.noNumber") : build(r).missing.length ? t("out.missing", { what: build(r).missing.join(", ") }) : "" }));
+  const ready = rows.filter((x) => !x.problem);
+  const chosen = ready.filter((x) => picked.includes(x.r.uid)).map((x) => x.r);
+  const sample = chosen[0] || ready[0]?.r || students[0];
+  const shown = sample ? build(sample) : { subject: tpl.subject, body: tpl.body };
+  const allOn = ready.length > 0 && ready.every((x) => picked.includes(x.r.uid));
+  const flip = (uid) => setPicked((p) => (p.includes(uid) ? p.filter((x) => x !== uid) : [...p, uid]));
+  const pickChannel = (c) => {
+    setChannel(c);
+    setTemplateId("");
+    setResults({});
+  };
+  const pickTemplate = (id) => {
+    setTemplateId(id);
+    setResults({});
+  };
+
+  const send = async () => {
+    if (chosen.length > 1 && !window.confirm(t("out.confirm", { n: chosen.length, name: tpl.name }))) return;
+    setBusy(true);
+    setResults({});
+    try {
+      const mails = chosen.map((r) => {
+        const m = build(r);
+        return { to: r.email, subject: m.subject, html: m.body, text: plainText(m.body) };
+      });
+      let sent = 0;
+      await sendEmails(url, mails, (i, status) => {
+        const { uid } = chosen[i];
+        if (status === "sent") sent++;
+        setResults((x) => ({ ...x, [uid]: status }));
+        if (!DEMO_MAIL || status === "sent") logSend({ uid, channel: "email", title: tpl.name, status: status === "sent" ? "sent" : "failed", courseId: courseId || null }).catch(() => {});
+      });
+      setPicked([]);
+      toast(t("out.sentCount", { n: sent, all: chosen.length }));
+    } catch (err) {
+      toast(err.message === "not-admin" ? t("err.permission") : t("out.mailDown"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="send-grid">
+      <div className="stack">
+        <div className="days" role="group" aria-label={t("out.channel")}>
+          {[["email", Mail], ["whatsapp", MessageCircle]].map(([c, Icon]) => (
+            <button key={c} type="button" aria-pressed={channel === c} disabled={busy} onClick={() => pickChannel(c)}><Icon aria-hidden="true" />{t(`out.${c}`)}</button>
+          ))}
+        </div>
+        {email && DEMO_MAIL && <Notice>{t("out.demo")}</Notice>}
+        {email && !DEMO_MAIL && !url && <Notice tone="warn" action={<Button size="sm" variant="secondary" onClick={() => goTo("gmail")}>{t("out.connect")}</Button>}>{t("out.notConnected")}</Notice>}
+        <div className="form-grid">
+          <Field label={t("out.template")}>
+            <select className="select" value={tpl.id} onChange={(e) => pickTemplate(e.target.value)}>
+              {fits.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+            </select>
+          </Field>
+          <Field label={t("admin.courses")}>
+            <select className="select" value={courseId} onChange={(e) => setCourseId(e.target.value)}>
+              <option value="">{t("info.allCourses")}</option>
+              {courses.map((c) => <option key={c.id} value={c.id}>{L(c.title)}</option>)}
+            </select>
+          </Field>
+        </div>
+        <label className="check"><input type="checkbox" checked={fresh} onChange={(e) => setFresh(e.target.checked)} /><span>{t("out.onlyNew")}</span></label>
+        {rows.length === 0 ? <Empty icon={Send}>{t("err.notFound")}</Empty> : (
+          <div className="table-wrap">
+            <table className="table">
+              {email && (
+                <thead><tr><th colSpan={3}><label className="check"><input type="checkbox" checked={allOn} disabled={busy} onChange={() => setPicked(allOn ? [] : ready.map((x) => x.r.uid))} /><span>{t("out.all", { n: ready.length })}</span></label></th></tr></thead>
+              )}
+              <tbody>
+                {rows.map(({ r, problem }) => (
+                  <tr key={r.uid} className={r.uid === one ? "picked" : undefined}>
+                    <td>
+                      {email
+                        ? <label className="check"><input type="checkbox" checked={!problem && picked.includes(r.uid)} disabled={busy || Boolean(problem)} onChange={() => flip(r.uid)} /><span dir="auto">{nameOf(r)}</span></label>
+                        : <span dir="auto">{nameOf(r)}</span>}
+                    </td>
+                    <td className="small num" dir="ltr">{r.code}</td>
+                    <td className="small">
+                      {results[r.uid] ? <Pill tone={results[r.uid] === "sent" ? "ok" : "bad"}>{t(`out.result.${results[r.uid]}`)}</Pill>
+                        : problem ? <span className="muted">{problem}</span>
+                          : !email ? (
+                            <a className="btn secondary sm" href={whatsappText(r.whatsapp, build(r).body)} target="_blank" rel="noreferrer" onClick={() => logSend({ uid: r.uid, channel: "whatsapp", title: tpl.name, status: "opened", courseId: courseId || null }).catch(() => {})}>
+                              <MessageCircle aria-hidden="true" />{t("out.openWhatsapp")}
+                            </a>
+                          ) : null}
+                      {!results[r.uid] && got.has(r.uid) && <span className="tiny muted"> {t(email ? "out.gotIt" : "out.openedBefore")}</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {email && <div><Button loading={busy} disabled={busy || !chosen.length || (!url && !DEMO_MAIL)} onClick={send}><Mail aria-hidden="true" />{t("out.send", { n: chosen.length })}</Button></div>}
+      </div>
+      <div className="stack" style={{ gap: 8 }}>
+        <h3>{t("out.preview")}{sample && <>: <bdi className="small muted">{nameOf(sample)}</bdi></>}</h3>
+        <Preview channel={tpl.channel} subject={shown.subject} body={shown.body} />
+      </div>
+    </div>
+  );
+}
+
+const SAMPLE = { Name: "Mariam Ali", NameAr: "مريم علي", SCODE: "EG26-0001", Course: "Arduino", Email: "mariam@example.com" };
+
+function TemplatesTab({ templates }) {
+  const { t } = useI18n();
+  const toast = useToast();
+  const [f, setF] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
+  const remove = (x) => t(STARTERS.some((s) => s.id === x.id) ? "out.reset" : "teach.delete");
+  const save = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await saveTemplate(f.id, { ...f, body: f.channel === "email" ? cleanEmailHtml(f.body) : f.body, subject: f.channel === "email" ? f.subject : "" });
+      setF(null);
+      toast(t("dash.saved"));
+    } catch (err) {
+      toast(errorMessage(err, t));
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (f) {
+    const email = f.channel === "email";
+    const body = fill(email ? cleanEmailHtml(f.body) : f.body, SAMPLE, { html: email });
+    const subject = fill(f.subject, SAMPLE);
+    const unknown = [...new Set([...(email ? subject.missing : []), ...body.missing])];
+    return (
+      <form className="send-grid" onSubmit={save}>
+        <div className="stack">
+          <div className="form-grid">
+            <Field label={t("out.templateName")}><input className="input" required maxLength={80} value={f.name} onChange={set("name")} /></Field>
+            <Field label={t("out.channel")}>
+              <select className="select" value={f.channel} onChange={set("channel")}>
+                <option value="email">{t("out.email")}</option>
+                <option value="whatsapp">{t("out.whatsapp")}</option>
+              </select>
+            </Field>
+          </div>
+          {email && <Field label={t("out.subject")}><input className="input" dir="auto" required maxLength={200} value={f.subject} onChange={set("subject")} /></Field>}
+          <Field label={email ? t("out.html") : t("teach.body")} hint={email ? t("out.htmlHint") : t("out.waHint")}>
+            <textarea className={`textarea ${email ? "code" : ""}`} dir={email ? "ltr" : "auto"} spellCheck={!email} required maxLength={200000} value={f.body} onChange={set("body")} />
+          </Field>
+          <p className="small muted">{t("out.vars")} <span dir="ltr">{Object.keys(SAMPLE).map((k) => <code key={k}>{`{{${k}}}`} </code>)}</span></p>
+          {unknown.length > 0 && <Notice tone="warn">{t("out.unknown", { what: unknown.join(", ") })}</Notice>}
+          <div className="row">
+            <Button type="submit" loading={busy}>{t("common.save")}</Button>
+            <Button type="button" variant="ghost" onClick={() => setF(null)}>{t("common.cancel")}</Button>
+          </div>
+        </div>
+        <div className="stack" style={{ gap: 8 }}><h3>{t("out.preview")}</h3><Preview channel={f.channel} subject={subject.text} body={body.text} /></div>
+      </form>
+    );
+  }
+  return (
+    <div className="stack">
+      <div className="row">
+        <Button onClick={() => setF({ name: "", channel: "email", subject: "", body: "" })}>{t("out.addTemplate")}</Button>
+      </div>
+      <ul className="panel flush list">
+          {templates.map((x) => (
+            <li key={x.id} className="row-between">
+              <span><strong dir="auto">{x.name}</strong> <Pill icon={false}>{t(`out.${x.channel}`)}</Pill></span>
+              <span className="row">
+                <Button size="sm" variant="secondary" onClick={() => setF(x)}>{t("teach.edit")}</Button>
+                {x.saved && <Button size="sm" variant="ghost" onClick={() => window.confirm(`${remove(x)}: ${x.name}?`) && deleteDoc(doc(db, "templates", x.id)).catch((err) => toast(errorMessage(err, t)))}>{remove(x)}</Button>}
+              </span>
+            </li>
+          ))}
+      </ul>
+    </div>
+  );
+}
+
+function LogTab() {
+  const { t, fmtDate } = useI18n();
+  const log = useLive(query(collection(db, "sendLog"), orderBy("at", "desc"), limit(200)), "a-sendlog-200");
+  const names = useNames((log.data || []).flatMap((x) => [x.uid, x.by]));
+  if (log.loading) return <Skeleton h={240} />;
+  if (!log.data?.length) return <Empty icon={History}>{t("out.noLog")}</Empty>;
+  return (
+    <div className="table-wrap">
+      <table className="table">
+        <thead><tr>{["out.when", "info.name", "out.template", "out.channel", "admin.status", "out.by"].map((k) => <th key={k} scope="col">{t(k)}</th>)}</tr></thead>
+        <tbody>
+          {log.data.map((x) => (
+            <tr key={x.id}>
+              <td className="small">{fmtDate(x.at)}</td>
+              <td dir="auto">{names[x.uid]?.name || x.uid.slice(0, 6)}</td>
+              <td dir="auto">{x.title === "Task reminder" ? t("out.taskReminder") : x.title}</td>
+              <td>{t(`out.${x.channel}`)}</td>
+              <td><Pill tone={x.status === "failed" ? "bad" : x.status === "sent" ? "ok" : ""}>{t(`out.status.${x.status}`)}</Pill></td>
+              <td dir="auto">{names[x.by]?.name || x.by.slice(0, 6)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function GmailTab({ saved }) {
+  const { t } = useI18n();
+  const toast = useToast();
+  const [url, setUrl] = useState(saved);
+  const [state, setState] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const copy = () => navigator.clipboard.writeText(mailScript.replace("__PROJECT_ID__", import.meta.env.VITE_FIREBASE_PROJECT_ID)).then(() => toast(t("out.copied")), () => toast(t("err.generic")));
+  const connect = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setState(null);
+    try {
+      await setDoc(doc(db, "mailSettings", "main"), { url: url.trim() });
+      if (url.trim()) {
+        const r = await checkMailer(url.trim());
+        if (!r.ok) throw new Error(r.error);
+        setState({ tone: "ok", text: t("out.connected", { from: r.from, left: r.left }) });
+      } else toast(t("dash.saved"));
+    } catch (err) {
+      setState({ tone: "bad", text: err.code ? t("out.badUrl") : t("out.mailDown") });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="stack" style={{ maxWidth: 720 }}>
+      <p>{t("out.gmailWhy")}</p>
+      <ol className="steps">{[1, 2, 3, 4, 5].map((n) => <li key={n}>{t(`out.step${n}`)}{n === 2 && <div><Button type="button" size="sm" variant="secondary" onClick={copy}><Copy aria-hidden="true" />{t("out.copy")}</Button></div>}</li>)}</ol>
+      <form className="stack" onSubmit={connect}>
+        <Field label={t("out.url")}><input className="input" dir="ltr" type="url" placeholder="https://script.google.com/macros/s/…/exec" value={url} onChange={(e) => setUrl(e.target.value)} /></Field>
+        <div><Button type="submit" loading={busy}>{t("out.saveCheck")}</Button></div>
+      </form>
+      {state && <Notice tone={state.tone}>{state.text}</Notice>}
+    </div>
+  );
+}
+
+export default function MessagesPage({ courses }) {
+  const { t } = useI18n();
+  const [params, setParams] = useSearchParams();
+  const templates = useLive(query(collection(db, "templates"), orderBy("name")), "a-templates");
+  const settings = useLive(doc(db, "mailSettings", "main"), "a-mail");
+  const tab = params.get("tab") || "send";
+  const goTo = (id) => setParams({ tab: id });
+  if (templates.loading || settings.loading) return <Skeleton h={280} />;
+  const url = settings.data?.url || "";
+  const all = withStarters(templates.data || []);
+  const tabs = [
+    { id: "send", label: t("out.sendTab"), icon: Send },
+    { id: "templates", label: t("out.templates"), icon: FileText },
+    { id: "log", label: t("out.log"), icon: History },
+    { id: "news", label: t("admin.announcements"), icon: Megaphone },
+    { id: "gmail", label: "Gmail", icon: Mail },
+  ];
+  return (
+    <>
+      <Tabs tabs={tabs} value={tab} onChange={goTo} label={t("out.title")} />
+      {tab === "send" && <SendTab key={params.toString()} courses={courses} templates={all} url={url} goTo={goTo} />}
+      {tab === "templates" && <TemplatesTab templates={all} />}
+      {tab === "log" && <LogTab />}
+      {tab === "news" && <div className="dash-grid"><AnnouncementList courseId={null} /><AnnouncementForm courseId={null} /></div>}
+      {tab === "gmail" && <GmailTab saved={url} />}
+    </>
+  );
+}

@@ -52,14 +52,19 @@ export function bookRows(book, course) {
   }));
 }
 
-/** One student in one course, with published scores only: what the student and their mentor may see. */
-export async function loadStudentBook(courseId, uid) {
+/**
+ * One student in one course, with published scores only: what the student and their mentor may see.
+ * A mentor whose grades or attendance switch is off asks only for the other half.
+ */
+export async function loadStudentBook(courseId, uid, { showGrades = true, showAttendance = true } = {}) {
+  const only = (allowed, read) => (allowed ? read() : []);
   const both = [where("courseId", "==", courseId), where("uid", "==", uid)];
   const published = where("published", "==", true);
   const [course, sessions, attendance, marks, progress, grades, manual] = await Promise.all([
     getDoc(doc(db, "courses", courseId)).then((s) => s.data() || null, () => null),
-    find("sessions", where("courseId", "==", courseId)), find("attendance", ...both), find("attendanceMarks", ...both), find("progress", ...both),
-    find("grades", ...both, published), find("courseScores", ...both, published),
+    find("sessions", where("courseId", "==", courseId)), only(showAttendance, () => find("attendance", ...both)),
+    only(showAttendance, () => find("attendanceMarks", ...both)), find("progress", ...both),
+    only(showGrades, () => find("grades", ...both, published)), only(showGrades, () => find("courseScores", ...both, published)),
   ]);
   return { course, ...studentBook({ course, sessions: sorted(sessions), attendance, marks, progress, grades, manual: manual[0] || null }) };
 }

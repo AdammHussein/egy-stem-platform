@@ -2,6 +2,7 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { collection, doc, query, where } from "firebase/firestore";
 import { ArrowLeft, ArrowRight, Bot, ClipboardCheck, ClipboardList, FileText, ListChecks, Megaphone, PlayCircle, Star, Users } from "lucide-react";
 import { db } from "../../firebase/config";
+import { useAuth } from "../../auth/AuthProvider";
 import { useI18n } from "../../i18n/I18nProvider";
 import { useLive } from "../../lib/useFirestore";
 import { Empty, PageSkeleton, Tabs } from "../../components/ui";
@@ -27,11 +28,16 @@ const TABS = {
   messages: CommsTab,
 };
 
+// The switch each tab needs (roles/{uid}.perms). Firestore rules check the same ones.
+const NEEDS = { attendance: "attendance", scores: "grades", grading: "grades", ai: "grades", sessions: "content", tasks: "content", materials: "content", messages: "messages" };
+
 function TeachCourse() {
+  const { can, isAdmin } = useAuth();
+  const allowed = (id) => TABS[id] && (!NEEDS[id] || can(NEEDS[id]));
   const { courseId } = useParams();
   const { t, L } = useI18n();
   const [params, setParams] = useSearchParams();
-  const tab = TABS[params.get("tab")] ? params.get("tab") : "students";
+  const tab = allowed(params.get("tab")) ? params.get("tab") : "students";
   const course = useLive(doc(db, "courses", courseId), `course-${courseId}`);
   const pending = useLive(
     query(collection(db, "aiSuggestions"), where("courseId", "==", courseId), where("status", "==", "pending")),
@@ -53,13 +59,13 @@ function TeachCourse() {
     { id: "ai", label: t("teach.ai"), icon: Bot, count: pending.data?.length || 0 },
     { id: "materials", label: t("teach.materials"), icon: FileText },
     { id: "messages", label: t("teach.messages"), icon: Megaphone },
-  ];
+  ].filter((x) => allowed(x.id));
 
   return (
     <div className="container page">
       <Link to="/teach" className="btn ghost sm" style={{ marginBlockEnd: 8 }}>
         <BackIcon aria-hidden="true" />
-        {t("teach.myCourses")}
+        {isAdmin ? t("nav.courses") : t("teach.myCourses")}
       </Link>
       <div className="page-head">
         <h1>{L(course.data.title)}</h1>

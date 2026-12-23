@@ -17,11 +17,12 @@ export default function MyInfo() {
   const info = useLive(doc(db, "studentInfo", user.uid), `info-${user.uid}`);
   const contact = useLive(doc(db, "contacts", user.uid), `contact-${user.uid}`);
   const consent = useLive(doc(db, "consents", user.uid), `consent-${user.uid}`);
+  const id = useLive(doc(db, "studentIds", user.uid), `code-${user.uid}`);
   if (info.loading || contact.loading || consent.loading || !profile) return <PageSkeleton />;
-  return <InfoForm user={user} adult={profile.ageGroup === "18+"} saved={{ ...consent.data, ...info.data, whatsapp: contact.data?.whatsapp }} />;
+  return <InfoForm user={user} code={id.data?.code} adult={profile.ageGroup === "18+"} saved={{ ...consent.data, ...info.data, whatsapp: contact.data?.whatsapp }} />;
 }
 
-function InfoForm({ user, adult, saved }) {
+function InfoForm({ user, code, adult, saved }) {
   const { t, locale } = useI18n();
   const toast = useToast();
   const navigate = useNavigate();
@@ -72,6 +73,7 @@ function InfoForm({ user, adult, saved }) {
     <div className="auth-page">
       <form className="auth-card" style={{ maxWidth: 640 }} onSubmit={submit} noValidate>
         <h1>{t("info.title")}</h1>
+        {code && <p>{t("info.code")}: <strong className="num" dir="ltr">{code}</strong></p>}
         <p className="small muted">{t("info.who")}</p>
         {Object.keys(errors).length > 0 && <Notice tone="bad">{t("info.fix")}</Notice>}
         <div className="form-grid">

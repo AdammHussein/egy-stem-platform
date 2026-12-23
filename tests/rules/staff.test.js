@@ -1,0 +1,194 @@
+// Staff permissions, work hours, student IDs and messages (emulator). Run: npm run test:rules
+import { readFileSync } from "node:fs";
+import { after, before, beforeEach, describe, test } from "node:test";
+import { assertFails, assertSucceeds, initializeTestEnvironment } from "@firebase/rules-unit-testing";
+import { Timestamp, addDoc, collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, setLogLevel, updateDoc, where, writeBatch } from "firebase/firestore";
+import { cairoClock, withinHours } from "../../shared/logic/staff.js";
+
+setLogLevel("silent");
+let env;
+const ts = serverTimestamp;
+before(async () => {
+  const [host, port] = (process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8080").split(":");
+  env = await initializeTestEnvironment({ projectId: "demo-egy-staff", firestore: { rules: readFileSync("firestore.rules", "utf8"), host, port: Number(port) } });
+});
+after(async () => env?.cleanup());
+const put = (path, data) => env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), path), data));
+const as = (uid, claims) => env.authenticatedContext(uid, claims).firestore();
+const admin = () => as("admin1", { role: "admin" });
+
+const task = { courseId: "arduino", title: "Blink", description: "", dueAt: Timestamp.fromMillis(Date.now() + 86400000), maxScore: 10, links: [] };
+const staff = (role, over = {}) => ({ role, disabled: false, ...over });
+const role = (over = {}) => ({ role: "instructor", disabled: false, updatedAt: ts(), updatedBy: "admin1", ...over });
+const ALL = [1, 2, 3, 4, 5, 6, 7];
+
+beforeEach(async () => {
+  await env.clearFirestore();
+  await Promise.all([
+    put("courses/arduino", { published: true, instructorIds: ["teach"], title: { en: "Arduino" } }),
+    put("courses/other", { published: true, instructorIds: ["teach2"], title: { en: "Other" } }),
+    ...["alice", "bob", "teach", "teach2", "ment"].map((u) => put(`users/${u}`, { name: u, ageGroup: "18+" })),
+    put("roles/teach", staff("instructor")), put("roles/teach2", staff("instructor")), put("roles/ment", staff("mentor")),
+    put("enrollments/alice_arduino", { uid: "alice", courseId: "arduino", active: true, expiresAt: null }),
+    put("mentoring/alice", { mentors: { arduino: "ment" }, mentorUids: ["ment"] }),
+    put("contacts/alice", { whatsapp: "01000000001" }), put("contacts/bob", { whatsapp: "01000000002" }),
+    put("phones/alice_arduino", { uid: "alice", courseId: "arduino", whatsapp: "01000000001" }),
+    put("sessions/s1", { courseId: "arduino", title: "S1" }),
+    put("tasks/t1", task),
+    put("submissions/t1_alice", { uid: "alice", taskId: "t1", courseId: "arduino", text: "x", status: "submitted" }),
+    put("grades/t1_alice", { uid: "alice", taskId: "t1", courseId: "arduino", score: 5, published: true }),
+    put("attendance/s1_alice", { uid: "alice", sessionId: "s1", courseId: "arduino", minutes: 5 }),
+  ]);
+});
+
+const writes = {
+  content: (db) => addDoc(collection(db, "tasks"), task),
+  grades: (db) => setDoc(doc(db, "grades/t1_alice"), { uid: "alice", taskId: "t1", courseId: "arduino", score: 7, maxScore: 10, feedback: "", published: true, gradedBy: "teach", source: "instructor", updatedAt: ts() }),
+  attendance: (db) => setDoc(doc(db, "attendanceMarks/s1_alice"), { uid: "alice", sessionId: "s1", courseId: "arduino", status: "present", updatedAt: ts(), updatedBy: "teach" }),
+  messages: (db) => addDoc(collection(db, "messages"), { toUid: "alice", fromUid: "teach", courseId: "arduino", body: "Hi", createdAt: ts(), readAt: null }),
+};
+
+describe("permission switches", () => {
+  for (const off of Object.keys(writes)) {
+    test(`an instructor without "${off}" loses that and nothing else`, async () => {
+      for (const w of Object.values(writes)) await assertSucceeds(w(as("teach")));
+      await put("roles/teach", staff("instructor", { perms: { [off]: false } }));
+      for (const [k, w] of Object.entries(writes)) await (k === off ? assertFails : assertSucceeds)(w(as("teach")));
+    });
+  }
+  test("course details need content, scoring needs grades", async () => {
+    await put("roles/teach", staff("instructor", { perms: { content: false } }));
+    await assertFails(updateDoc(doc(as("teach"), "courses/arduino"), { title: { en: "x" } }));
+    await assertSucceeds(updateDoc(doc(as("teach"), "courses/arduino"), { scoring: { quizCount: 3 } }));
+    await put("roles/teach", staff("instructor", { perms: { grades: false } }));
+    await assertFails(updateDoc(doc(as("teach"), "courses/arduino"), { scoring: { quizCount: 4 } }));
+  });
+  test("a mentor sees only what is switched on, for their own students", async () => {
+    const see = { grades: "grades/t1_alice", attendance: "attendance/s1_alice", messages: "contacts/alice" };
+    for (const p of Object.values(see)) await assertSucceeds(getDoc(doc(as("ment"), p)));
+    for (const off of Object.keys(see)) {
+      await put("roles/ment", staff("mentor", { perms: { [off]: false } }));
+      for (const [k, p] of Object.entries(see)) await (k === off ? assertFails : assertSucceeds)(getDoc(doc(as("ment"), p)));
+    }
+    await assertFails(getDoc(doc(as("ment"), "contacts/bob")));
+  });
+  test("a mentor can work out missing tasks, but never change one", async () => {
+    const db = as("ment");
+    await assertSucceeds(getDocs(query(collection(db, "tasks"), where("courseId", "==", "arduino"))));
+    await assertSucceeds(getDocs(query(collection(db, "submissions"), where("courseId", "==", "arduino"), where("uid", "==", "alice"))));
+    await assertFails(getDocs(query(collection(db, "submissions"), where("courseId", "==", "arduino"), where("uid", "==", "bob"))));
+    await assertFails(updateDoc(doc(db, "tasks/t1"), { title: "x" }));
+  });
+  test("nobody gives themselves a permission, and only known ones are accepted", async () => {
+    await assertFails(updateDoc(doc(as("teach"), "roles/teach"), { perms: {} }));
+    await assertSucceeds(setDoc(doc(admin(), "roles/teach"), role({ perms: { grades: false }, phone: "01000000009" })));
+    await assertFails(setDoc(doc(admin(), "roles/teach"), role({ perms: { everything: true } })));
+    await assertFails(setDoc(doc(admin(), "roles/teach"), role({ perms: { grades: "no" } })));
+  });
+});
+
+describe("work hours", () => {
+  // A window around now, and one that has nothing to do with now, on the Cairo clock.
+  const c = cairoClock(Date.now());
+  const at = (m) => ((m % 1440) + 1440) % 1440;
+  const open = { days: ALL, from: at(c.minutes - 60), to: at(c.minutes + 60), lock: true };
+  const closed = { days: ALL, from: at(c.minutes + 120), to: at(c.minutes + 240), lock: true };
+  const works = () => writes.grades(as("teach"));
+  test("the lock shuts staff powers outside the hours, and only then", async () => {
+    await put("roles/teach", staff("instructor", { hours: open }));
+    await assertSucceeds(works());
+    await put("roles/teach", staff("instructor", { hours: closed }));
+    await assertFails(works());
+    await assertFails(getDoc(doc(as("teach"), "grades/t1_alice")));
+    await assertSucceeds(getDoc(doc(as("teach"), "roles/teach"))); // so the site can say why
+    await put("roles/teach", staff("instructor", { hours: { ...closed, lock: false } }));
+    await assertSucceeds(works());
+  });
+  test("another weekday is outside the hours", async () => {
+    const day = { days: [c.day], from: 0, to: 1440, lock: true };
+    await put("roles/teach", staff("instructor", { hours: day }));
+    await assertSucceeds(works());
+    await put("roles/teach", staff("instructor", { hours: { ...day, days: ALL.filter((d) => d !== c.day) } }));
+    await assertFails(works());
+  });
+  test("a mentor is locked the same way", async () => {
+    await put("roles/ment", staff("mentor", { hours: closed }));
+    await assertFails(getDoc(doc(as("ment"), "contacts/alice")));
+  });
+  test("bad hours are refused", async () => {
+    const save = (hours) => setDoc(doc(admin(), "roles/teach"), role({ hours }));
+    await assertSucceeds(save({ days: [7, 1], from: 600, to: 1080, lock: true }));
+    await assertSucceeds(save(null));
+    for (const bad of [{ days: [], from: 0, to: 60, lock: true }, { days: [8], from: 0, to: 60, lock: true }, { days: [1], from: 60, to: 60, lock: true }, { days: [1], from: 0, to: 60 }]) await assertFails(save(bad));
+  });
+  test("the site and the rules agree on overnight hours", () => {
+    const night = { days: [4], from: 1320, to: 120 }; // Thursday 22:00 to 02:00
+    assertEqual(withinHours(night, Date.UTC(2026, 11, 24, 21)), true); // Thu 23:00 in winter
+    assertEqual(withinHours(night, Date.UTC(2026, 11, 24, 23)), true); // Fri 01:00
+    assertEqual(withinHours(night, Date.UTC(2026, 11, 25, 21)), false); // Fri 23:00
+    assertEqual(withinHours(night, Date.UTC(2026, 6, 2, 19)), true); // Thu 22:00 in summer
+  });
+});
+function assertEqual(a, b) { if (a !== b) throw new Error(`${a} !== ${b}`); }
+
+describe("student IDs and phone numbers", () => {
+  test("only an admin gives an ID, once", async () => {
+    const id = { code: "EG26-0001", createdAt: ts() };
+    await assertFails(setDoc(doc(as("alice"), "studentIds/alice"), id));
+    await assertFails(setDoc(doc(as("teach"), "studentIds/alice"), id));
+    await assertFails(setDoc(doc(admin(), "studentIds/alice"), { ...id, code: "hello" }));
+    await assertSucceeds(setDoc(doc(admin(), "studentIds/alice"), id));
+    await assertFails(setDoc(doc(admin(), "studentIds/alice"), { ...id, code: "EG26-0002" }));
+    await assertSucceeds(getDoc(doc(as("alice"), "studentIds/alice")));
+    await assertFails(getDoc(doc(as("bob"), "studentIds/alice")));
+  });
+  test("the counter only goes up", async () => {
+    await assertSucceeds(setDoc(doc(admin(), "counters/studentId-26"), { last: 5 }));
+    await assertFails(setDoc(doc(admin(), "counters/studentId-26"), { last: 4 }));
+    await assertFails(setDoc(doc(as("teach"), "counters/studentId-26"), { last: 9 }));
+  });
+  test("an instructor reads numbers in their own course only", async () => {
+    const list = (u) => getDocs(query(collection(as(u), "phones"), where("courseId", "==", "arduino")));
+    await assertSucceeds(list("teach"));
+    await assertFails(list("teach2"));
+    await assertFails(list("bob"));
+    await assertFails(getDoc(doc(as("teach"), "contacts/alice")));
+    await assertFails(getDoc(doc(as("teach"), "studentInfo/alice")));
+  });
+  test("a student updates their number everywhere at once, and only their own", async () => {
+    const save = (u, copy) => {
+      const db = as(u);
+      const b = writeBatch(db);
+      b.set(doc(db, `contacts/${u}`), { whatsapp: "01111111111", updatedAt: ts() });
+      b.set(doc(db, `phones/${u}_arduino`), { uid: u, courseId: "arduino", whatsapp: copy });
+      return b.commit();
+    };
+    await assertSucceeds(save("alice", "01111111111"));
+    await assertFails(save("alice", "01222222222"));
+    await assertFails(save("bob", "01111111111")); // not enrolled
+  });
+});
+
+describe("messages out", () => {
+  const url = "https://script.google.com/macros/s/AKfy_c-1/exec";
+  test("templates and the mailbox belong to admins", async () => {
+    const t = { name: "Welcome", channel: "email", subject: "Hi", body: "<p>Hi</p>", updatedAt: ts() };
+    await assertSucceeds(setDoc(doc(admin(), "templates/w"), t));
+    await assertSucceeds(setDoc(doc(admin(), "mailSettings/main"), { url }));
+    await assertFails(setDoc(doc(admin(), "mailSettings/main"), { url: "https://example.com/steal" }));
+    for (const u of ["alice", "teach", "ment"]) {
+      await assertFails(getDoc(doc(as(u), "templates/w")));
+      await assertFails(getDoc(doc(as(u), "mailSettings/main")));
+      await assertFails(setDoc(doc(as(u), "templates/w"), t));
+    }
+  });
+  test("reminders are logged by the person who sent them, for their own students", async () => {
+    const log = (by, over = {}) => addDoc(collection(by === "admin1" ? admin() : as(by), "sendLog"), { uid: "alice", channel: "whatsapp", title: "Reminder", status: "opened", courseId: "arduino", by, at: ts(), ...over });
+    for (const u of ["admin1", "teach", "ment"]) await assertSucceeds(log(u));
+    for (const u of ["teach2", "alice"]) await assertFails(log(u));
+    await assertFails(log("teach", { channel: "email", status: "sent" }));
+    await assertFails(log("ment", { uid: "bob" }));
+    await assertFails(getDocs(collection(as("teach"), "sendLog")));
+    await assertFails(deleteDoc(doc(admin(), "sendLog/x")));
+  });
+});

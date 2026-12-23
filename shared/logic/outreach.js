@@ -1,0 +1,61 @@
+// Student IDs, templates and reminder texts. Pure, so the same code is tested and used by the pages.
+
+export const studentCode = (year, n) => `EG${String(year % 100).padStart(2, "0")}-${String(n).padStart(4, "0")}`;
+
+const escapeHtml = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+/** Fills {{Name}}-style variables, whatever their case. Returns the text and any variable left without a value. */
+export function fill(text, vars, { html = false } = {}) {
+  const values = Object.fromEntries(Object.entries(vars).map(([k, v]) => [k.toLowerCase(), v]));
+  const missing = new Set();
+  const out = String(text).replace(/\{\{\s*([\w-]+)\s*\}\}/g, (all, key) => {
+    const v = values[key.toLowerCase()];
+    if (v === undefined || v === null || v === "") {
+      missing.add(key);
+      return all;
+    }
+    return html ? escapeHtml(v) : String(v);
+  });
+  return { text: out, missing: [...missing] };
+}
+
+/** What one student's record puts into a template. */
+export const templateVars = (r, courseTitle = "") => ({ Name: r.nameEn || r.nameAr || r.name, NameAr: r.nameAr || r.name, SCODE: r.code, Course: courseTitle, Email: r.email });
+
+/** wa.me link with the message already written. */
+export function whatsappText(number, text) {
+  const n = String(number).replace(/\D/g, "").replace(/^00/, "").replace(/^0/, "20");
+  return `https://wa.me/${n}?text=${encodeURIComponent(text)}`;
+}
+
+/** Tasks with nothing handed in: late ones, and those due within `days`. */
+export function missingTasks({ tasks, submittedIds, now, days = 7 }) {
+  return tasks
+    .filter((t) => !submittedIds.includes(t.id) && t.dueAt < now + days * 86400000)
+    .sort((a, b) => a.dueAt - b.dueAt)
+    .map((t) => ({ ...t, late: t.dueAt < now }));
+}
+
+export function reminderText({ name, course, tasks, locale = "ar", url }) {
+  const date = (ms) => new Intl.DateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { timeZone: "Africa/Cairo", weekday: "long", day: "numeric", month: "long" }).format(new Date(ms));
+  const ar = locale === "ar";
+  const lines = tasks.map((t) => `• ${t.title} (${t.late ? (ar ? "كان ميعادها" : "was due") : (ar ? "آخر ميعاد" : "due")} ${date(t.dueAt)})`);
+  return ar
+    ? [`أهلاً ${name}،`, `معاك فريق EGY STEM. دي المهام اللي لسه مستنيينها في كورس ${course}:`, ...lines, `التسليم من هنا: ${url}`, "لو فيه أي سؤال أو حاجة صعبة، الرد هنا وإحنا معاك."].join("\n")
+    : [`Hi ${name},`, `This is the EGY STEM team. These tasks are still open in ${course}:`, ...lines, `Hand them in here: ${url}`, "If you need help with anything, reply here and we'll help."].join("\n");
+}
+
+/** An email copied out of Gmail carries Gmail's own picture and link wrappers; this puts the originals back. */
+export const cleanEmailHtml = (html) => String(html)
+  .replace(/https:\/\/ci\d+\.googleusercontent\.com\/[^"'\s#]*#(https?:\/\/[^"'\s]+)/g, "$1")
+  .replace(/\s+data-saferedirecturl="[^"]*"/g, "")
+  .replace(/\s+data-saferedirecturl='[^']*'/g, "");
+
+/** The plain-text copy sent with an HTML email. */
+export const plainText = (html) => String(html)
+  .replace(/<(style|script|head)[\s\S]*?<\/\1>/gi, "")
+  .replace(/<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi, "$2 ($1)")
+  .replace(/<br\s*\/?>|<\/(p|div|tr|h\d|li)>/gi, "\n")
+  .replace(/<[^>]+>/g, "")
+  .replace(/&nbsp;/g, " ").replace(/&copy;/g, "©").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&")
+  .replace(/[ \t]+/g, " ").replace(/\s*\n\s*/g, "\n").trim();
