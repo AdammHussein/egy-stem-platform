@@ -124,9 +124,7 @@
 [data-side="l"] .zk-tools { left: calc(100% + 2px); flex-direction: row-reverse; }
 .zk-btn[data-act="pushups"] + .zk-tools, .zk-btn[data-act="tan"] + .zk-tools { visibility: hidden; }
 .zk-ask { min-height: 36px; padding: 0 14px; border: 0; border-radius: var(--radius-sm); background: var(--primary); color: var(--on-primary); font-weight: 600; font-size: 0.875rem; white-space: nowrap; cursor: pointer; }
-.zk-more { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text-2); cursor: pointer; }
-.zk-more:hover { color: var(--primary); border-color: var(--primary); }
-.zk-more svg { width: 16px; height: 16px; stroke-width: 1.5; }
+.hello-buddy .zaki { width: 30px; height: 22px; }
 .zk-back { position: fixed; inset-block-end: 10px; inset-inline-end: 10px; z-index: 40; padding: 6px 8px; border-radius: 14px; border: 1px solid var(--border-strong); background: var(--surface); cursor: pointer; }
 .zk-back .zaki { width: 40px; height: 29px; }
 /* He needs a strip of floor, so pages end a little lower. */

@@ -36,6 +36,18 @@ export function onAsk(fn) {
   return () => bus.removeEventListener("ask", fn);
 }
 
+// His controls live on the student's own page, not beside him. fn opens them; null: he isn't on this page.
+let controls = null;
+export const getControls = () => controls;
+export function setControls(fn) {
+  controls = fn;
+  bus.dispatchEvent(new Event("controls"));
+}
+export function onControls(fn) {
+  bus.addEventListener("controls", fn);
+  return () => bus.removeEventListener("controls", fn);
+}
+
 /** Zaki shares the feeling of a grade, and a low one is never the end of the world. */
 export function gradeReaction({ score, maxScore }) {
   const share = maxScore > 0 ? score / maxScore : 0;

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Link } from "react-router-dom";
 import { collection, doc, limit, orderBy, query, where } from "firebase/firestore";
 import { Award, BookOpen, Clapperboard, Flame, Puzzle, Rocket, Star, Trophy, Zap } from "lucide-react";
@@ -13,8 +13,10 @@ import { isEnrollmentActive, sessionState, toMillis } from "../lib/data";
 import { useNow } from "../lib/useNow";
 import { recordingReady } from "../lib/live";
 import { openInPlayer } from "../lib/desktop";
+import { getControls, onControls } from "../lib/zaki";
 import InstallHint from "../components/InstallHint";
 import NextSteps from "../components/NextSteps";
+import Zaki from "../components/Zaki";
 import { Button, Empty, Field, Notice, Nodes, PageSkeleton, Pill, useToast } from "../components/ui";
 import { CourseCover } from "./Courses";
 
@@ -155,6 +157,14 @@ function Leaderboard({ optedIn, courseIds }) {
   );
 }
 
+/** Zaki's or Farida's outfit, weather, tricks and settings. */
+function BuddyControls() {
+  const { t } = useI18n();
+  const open = useSyncExternalStore(onControls, getControls);
+  if (!open) return null;
+  return <button type="button" className="btn on-board sm hello-buddy" onClick={open} aria-haspopup="dialog"><Zaki head />{t("zaki.options")}</button>;
+}
+
 function Learn() {
   const { t, L } = useI18n();
   const { user, profile, role } = useAuth();
@@ -173,7 +183,10 @@ function Learn() {
       <header className="hello board">
         <div className="stack" style={{ gap: 12, justifyItems: "start" }}>
           <h1>{t("dash.hello", { name: profile.name?.split(" ")[0] || "" })}</h1>
-          {role === "student" && info.data && <Link className="btn on-board sm" to="/my-info">{t("info.title")}</Link>}
+          <div className="row">
+            {role === "student" && info.data && <Link className="btn on-board sm" to="/my-info">{t("info.title")}</Link>}
+            <BuddyControls />
+          </div>
         </div>
         <dl className="hello-stats">
           <div><dt>{t("dash.points")}</dt><dd className="num">{badges.points}</dd></div>

@@ -1,7 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useLocation } from "react-router-dom";
 import { collection, getDocs, query, where } from "firebase/firestore";
-import { SlidersHorizontal } from "lucide-react";
 import { db } from "../firebase/config";
 import { useAuth } from "../auth/AuthProvider";
 import { useI18n } from "../i18n/I18nProvider";
@@ -9,7 +8,7 @@ import { isEnrollmentActive } from "../lib/data";
 import { useLive } from "../lib/useFirestore";
 import { useNow } from "../lib/useNow";
 import { checkBadges } from "../lib/useMyBadges";
-import { REACTIONS, getAsk, gradeReaction, noteProgress, onAsk, onReact, react } from "../lib/zaki";
+import { REACTIONS, getAsk, gradeReaction, noteProgress, onAsk, onReact, react, setControls } from "../lib/zaki";
 import { FOODS, ZakiLife } from "../lib/zakiLife";
 import { blip } from "../lib/blip";
 import { setBuddy, useBuddy } from "../lib/buddy";
@@ -218,6 +217,17 @@ function Companion({ uid, calm }) {
     };
   }, [life]);
 
+  // Someone who hasn't picked a robot yet is asked that first.
+  const ready = !calm && Boolean(profile?.buddy);
+  useEffect(() => {
+    if (!ready) return undefined;
+    setControls(() => {
+      life.save({ show: true });
+      life.set({ panel: true });
+    });
+    return () => setControls(null);
+  }, [life, ready]);
+
   useEffect(() => life.configure({ lang, buddy, calm, paused, body }), [life, lang, buddy, calm, paused, body]);
 
   // Back to his corner when a lesson opens, the language flips, or he returns from the chat.
@@ -350,7 +360,7 @@ function Companion({ uid, calm }) {
           {sign && !words && !state.asleep && act !== "game" && (
             <div className="zk-sign">
               <span>{sign}</span>
-              {act !== "focus" && <button type="button" onClick={() => life.note("")}>{t("zaki.done")}</button>}
+              <button type="button" onClick={() => (act === "focus" ? life.stopFocus() : life.note(""))}>{t(act === "focus" ? "zaki.game.stop" : "zaki.done")}</button>
             </div>
           )}
         </div>
@@ -361,14 +371,9 @@ function Companion({ uid, calm }) {
         >
           <Zaki mood={mood} outfit={state.outfit} held={held} />
         </button>
-        {act !== "game" && (
+        {ask && act !== "game" && (
           <div className="zk-tools">
-            {ask && <button type="button" className="zk-ask" onClick={ask.start} aria-haspopup="dialog">{t("ai.ask")}</button>}
-            {!calm && (
-              <button type="button" className="zk-more" onClick={() => life.set({ panel: !state.panel })} aria-expanded={state.panel} aria-label={t("zaki.options")}>
-                <SlidersHorizontal aria-hidden="true" />
-              </button>
-            )}
+            <button type="button" className="zk-ask" onClick={ask.start} aria-haspopup="dialog">{t("ai.ask")}</button>
           </div>
         )}
       </div>
