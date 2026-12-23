@@ -6,16 +6,19 @@ import { useI18n } from "../../i18n/I18nProvider";
 import { useLive } from "../../lib/useFirestore";
 import { fromLocalInput, toLocalInput, toMillis } from "../../lib/data";
 import { useNow } from "../../lib/useNow";
+import { scoringOf, taskSlots } from "../../../../shared/logic/score.js";
 import { Button, Empty, Field, Notice, Pill, useToast } from "../../components/ui";
 
-function TaskForm({ courseId, initial, sessions, onClose }) {
+/** `points`: what each of the course's tasks is worth. `slot`: which of them this one is, 0 for none. */
+function TaskForm({ courseId, initial, sessions, points, slot, onClose }) {
   const { t } = useI18n();
   const toast = useToast();
   const [f, setF] = useState({
     title: initial?.title || "",
     description: initial?.description || "",
     dueAt: toLocalInput(initial?.dueAt),
-    maxScore: initial?.maxScore || 10,
+    maxScore: initial?.maxScore || points[slot - 1] || 10,
+    slot,
     bonus: initial?.bonus || 0,
     links: (initial?.links || []).join("\n"),
     sessionId: initial?.sessionId || "",
@@ -38,6 +41,7 @@ function TaskForm({ courseId, initial, sessions, onClose }) {
       description: f.description.slice(0, 5000),
       dueAt: Timestamp.fromDate(fromLocalInput(f.dueAt)),
       maxScore: Number(f.maxScore),
+      slot: Number(f.slot),
       bonus: Math.min(100, Math.max(0, Number(f.bonus) || 0)),
       links: links.slice(0, 10),
       sessionId: f.sessionId || null,
@@ -60,6 +64,15 @@ function TaskForm({ courseId, initial, sessions, onClose }) {
       <div className="form-grid">
         <Field label={t("teach.title_")} className="full">
           <input className="input" value={f.title} onChange={set("title")} maxLength={140} required />
+        </Field>
+        <Field label={t("task.slot")} hint={t(Number(f.slot) ? "task.slotHint" : "task.slotNone")}>
+          <select
+            className="select" value={f.slot}
+            onChange={(e) => setF((x) => ({ ...x, slot: e.target.value, ...(!initial && points[e.target.value - 1] ? { maxScore: points[e.target.value - 1] } : {}) }))}
+          >
+            {points.map((p, i) => <option key={i} value={i + 1}>{t("task.slotN", { n: i + 1, p })}</option>)}
+            <option value={0}>{t("task.extra")}</option>
+          </select>
         </Field>
         <Field label={t("teach.dueAt")} hint="Cairo time">
           <input className="input" type="datetime-local" value={f.dueAt} onChange={set("dueAt")} required />
@@ -94,12 +107,17 @@ function TaskForm({ courseId, initial, sessions, onClose }) {
   );
 }
 
-export default function TasksTab({ courseId }) {
+export default function TasksTab({ courseId, course }) {
   const { t, fmtDate } = useI18n();
   const now = useNow();
   const tasks = useLive(query(collection(db, "tasks"), where("courseId", "==", courseId), orderBy("dueAt")), `tasks-${courseId}`);
   const sessions = useLive(query(collection(db, "sessions"), where("courseId", "==", courseId), orderBy("order")), `sessions-${courseId}`);
   const [editing, setEditing] = useState(null);
+  const points = scoringOf(course).tasks;
+  const slots = taskSlots(tasks.data || [], points.length);
+  const taken = new Set(Object.values(slots));
+  const free = points.findIndex((_, i) => !taken.has(i));
+  const slotOf = (task) => (task.id in slots ? slots[task.id] + 1 : 0);
 
   const remove = async (task) => {
     if (!window.confirm(`${t("teach.delete")}: ${task.title}?`)) return;
@@ -109,7 +127,7 @@ export default function TasksTab({ courseId }) {
   return (
     <div className="stack">
       {editing ? (
-        <TaskForm courseId={courseId} initial={editing === "new" ? null : editing} sessions={sessions.data || []} onClose={() => setEditing(null)} />
+        <TaskForm courseId={courseId} initial={editing === "new" ? null : editing} sessions={sessions.data || []} points={points} slot={editing === "new" ? free + 1 : slotOf(editing)} onClose={() => setEditing(null)} />
       ) : (
         <div><Button onClick={() => setEditing("new")}><Plus aria-hidden="true" />{t("teach.newTask")}</Button></div>
       )}
@@ -122,6 +140,7 @@ export default function TasksTab({ courseId }) {
               <div>
                 <strong>{task.title}</strong>
                 <div className="row tiny muted">
+                  <span>{slotOf(task) ? t("task.slotN", { n: slotOf(task), p: points[slotOf(task) - 1] }) : t("task.extra")}</span>
                   <span>{t("course.due", { date: fmtDate(task.dueAt) })}</span>
                   <span className="num">{t("task.maxScore", { n: task.maxScore })}</span>
                   {toMillis(task.dueAt) < now && <Pill tone="warn" icon={false}>{t("status.late")}</Pill>}

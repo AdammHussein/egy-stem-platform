@@ -1,7 +1,7 @@
 import { collection, doc, getDoc, getDocs, query, where } from "firebase/firestore";
 import { db } from "../firebase/config";
 import { isEnrollmentActive, toMillis } from "./data";
-import { attendanceStatus, courseScore, scoringOf } from "../../../shared/logic/score.js";
+import { attendanceStatus, courseScore, modeOf, scoringOf, taskSlots } from "../../../shared/logic/score.js";
 
 const rowsOf = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 const by = (list, key) => Object.fromEntries(list.map((x) => [x[key], x]));
@@ -9,7 +9,8 @@ const find = (name, ...filters) => getDocs(query(collection(db, name), ...filter
 const sorted = (sessions) => sessions.sort((a, b) => (a.order || 0) - (b.order || 0));
 
 /** Pure: one student's attendance for each session, and their score. */
-export function studentBook({ course, sessions, attendance, marks, progress, grades, manual, now = Date.now() }) {
+export function studentBook({ course, enrollment, tasks, sessions, attendance, marks, progress, grades, manual, now = Date.now() }) {
+  const scoring = scoringOf(course);
   const seen = by(attendance, "sessionId");
   const marked = by(marks, "sessionId");
   const videos = by(progress, "videoId");
@@ -24,20 +25,23 @@ export function studentBook({ course, sessions, attendance, marks, progress, gra
     const mark = marked[session.id]?.status || null;
     return { session, mark, minutes: facts.minutes, status: attendanceStatus({ ...facts, mark }), auto: attendanceStatus(facts) };
   });
-  return { cells, manual, grades, score: courseScore({ scoring: scoringOf(course), statuses: cells.map((c) => c.status), grades, manual }) };
+  const mode = modeOf(enrollment, manual);
+  const slots = taskSlots(tasks, scoring.tasks.length);
+  return { cells, manual, grades, mode, score: courseScore({ scoring, statuses: cells.map((c) => c.status), grades, manual, mode, slots }) };
 }
 
 /** Course staff: every active student's records, read once. Turn it into rows with bookRows(). */
 export async function loadCourseBook(courseId) {
   const here = where("courseId", "==", courseId);
-  const [enrollments, sessions, attendance, marks, progress, grades, manual] = await Promise.all([
-    find("enrollments", here), find("sessions", here), find("attendance", here), find("attendanceMarks", here), find("progress", here),
+  const [enrollments, tasks, sessions, attendance, marks, progress, grades, manual] = await Promise.all([
+    find("enrollments", here), find("tasks", here), find("sessions", here), find("attendance", here), find("attendanceMarks", here), find("progress", here),
     find("grades", here, where("published", "==", true)), find("courseScores", here),
   ]);
-  const uids = enrollments.filter((e) => isEnrollmentActive(e)).map((e) => e.uid);
+  const active = enrollments.filter((e) => isEnrollmentActive(e));
+  const uids = active.map((e) => e.uid);
   const users = await Promise.all(uids.map((u) => getDoc(doc(db, "users", u)).catch(() => null)));
-  const students = uids.map((uid, i) => ({ uid, name: users[i]?.data()?.name || uid.slice(0, 6) })).sort((a, b) => a.name.localeCompare(b.name));
-  return { students, sessions: sorted(sessions), attendance, marks, progress, grades, manual };
+  const students = active.map((enrollment, i) => ({ uid: enrollment.uid, enrollment, name: users[i]?.data()?.name || enrollment.uid.slice(0, 6) })).sort((a, b) => a.name.localeCompare(b.name));
+  return { students, tasks, sessions: sorted(sessions), attendance, marks, progress, grades, manual };
 }
 
 export function bookRows(book, course) {
@@ -46,7 +50,7 @@ export function bookRows(book, course) {
   return book.students.map((s) => ({
     ...s,
     ...studentBook({
-      course, now, sessions: book.sessions, attendance: mine(book.attendance, s.uid), marks: mine(book.marks, s.uid),
+      course, now, enrollment: s.enrollment, tasks: book.tasks, sessions: book.sessions, attendance: mine(book.attendance, s.uid), marks: mine(book.marks, s.uid),
       progress: mine(book.progress, s.uid), grades: mine(book.grades, s.uid), manual: mine(book.manual, s.uid)[0] || null,
     }),
   }));
@@ -60,11 +64,13 @@ export async function loadStudentBook(courseId, uid, { showGrades = true, showAt
   const only = (allowed, read) => (allowed ? read() : []);
   const both = [where("courseId", "==", courseId), where("uid", "==", uid)];
   const published = where("published", "==", true);
-  const [course, sessions, attendance, marks, progress, grades, manual] = await Promise.all([
+  const [course, enrollment, tasks, sessions, attendance, marks, progress, grades, manual] = await Promise.all([
     getDoc(doc(db, "courses", courseId)).then((s) => s.data() || null, () => null),
+    getDoc(doc(db, "enrollments", `${uid}_${courseId}`)).then((s) => s.data() || null, () => null),
+    only(showGrades, () => find("tasks", where("courseId", "==", courseId))),
     find("sessions", where("courseId", "==", courseId)), only(showAttendance, () => find("attendance", ...both)),
     only(showAttendance, () => find("attendanceMarks", ...both)), find("progress", ...both),
     only(showGrades, () => find("grades", ...both, published)), only(showGrades, () => find("courseScores", ...both, published)),
   ]);
-  return { course, ...studentBook({ course, sessions: sorted(sessions), attendance, marks, progress, grades, manual: manual[0] || null }) };
+  return { course, ...studentBook({ course, enrollment, tasks, sessions: sorted(sessions), attendance, marks, progress, grades, manual: manual[0] || null }) };
 }

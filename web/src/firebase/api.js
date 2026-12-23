@@ -80,7 +80,7 @@ export const logSend = ({ uid, channel, title, status, courseId = null }) =>
   addDoc(collection(db, "sendLog"), { uid, channel, title: title.slice(0, 200), status, courseId, by: me(), at: serverTimestamp() });
 
 /** Admin: the only way a course opens for a student. expiresAt: millis or null. */
-export async function setEnrollment({ uid, courseId, active, expiresAt = null }) {
+export async function setEnrollment({ uid, courseId, active, expiresAt = null, mode = null }) {
   const id = `${uid}_${courseId}`;
   const ref = doc(db, "enrollments", id);
   const [prev, course, contact] = await Promise.all([getDoc(ref), getDoc(doc(db, "courses", courseId)), getDoc(doc(db, "contacts", uid))]);
@@ -91,6 +91,7 @@ export async function setEnrollment({ uid, courseId, active, expiresAt = null })
       uid,
       courseId,
       active,
+      ...(mode ? { mode } : {}),
       expiresAt: expiresAt ? Timestamp.fromMillis(expiresAt) : null,
       updatedAt: serverTimestamp(),
       updatedBy: me(),
@@ -172,9 +173,18 @@ export async function saveAttendanceMark({ uid, sessionId, courseId, status }) {
 
 export const saveScoring = (courseId, scoring) => updateDoc(doc(db, "courses", courseId), { scoring });
 
-/** Course staff: workshop, quiz and project scores. The student sees them only when published. */
-export const saveCourseScores = (data) =>
-  setDoc(doc(db, "courseScores", `${data.courseId}_${data.uid}`), { ...data, updatedAt: serverTimestamp(), updatedBy: me() });
+const stamp = () => ({ updatedAt: serverTimestamp(), updatedBy: me() });
+
+/** Course staff: a student takes the course online, or in full with the workshop. */
+export const setMode = ({ uid, courseId, mode }) => updateDoc(doc(db, "enrollments", `${uid}_${courseId}`), { mode, ...stamp() });
+
+/** Course staff: task, workshop, quiz and project scores, and how the student takes the course. Scores show only when published. */
+export async function saveCourseScores(data, mode = null) {
+  const batch = writeBatch(db);
+  batch.set(doc(db, "courseScores", `${data.courseId}_${data.uid}`), { ...data, ...stamp() });
+  if (mode) batch.update(doc(db, "enrollments", `${data.uid}_${data.courseId}`), { mode, ...stamp() });
+  await batch.commit();
+}
 
 /** Admin or the course's instructor: choose (or clear) a student's mentor in one course. */
 export async function setMentor({ uid, courseId, mentorUid }) {

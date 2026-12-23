@@ -190,12 +190,15 @@ table.table { width: 100%; border-collapse: collapse; font-size: 0.9375rem; }
 }
 
 /* ---------- footer ---------- */
-.footer { background: var(--navy); color: var(--on-navy); padding-block: 32px; }
+.footer { background: var(--surface-2); color: var(--text); border-block-start: 1px solid var(--border); padding-block: 32px; }
 .footer .container { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; align-items: center; }
-.footer a { color: var(--on-navy); text-decoration: underline; text-underline-offset: 3px; }
+.footer a { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
 .footer-brand { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
-.footer-badges { box-sizing: content-box; height: 56px; width: auto; padding: 8px 12px; border-radius: 12px; background: #fff; } /* their lettering is dark */
-.footer p { color: var(--on-navy-2); font-size: 0.875rem; }
+.footer-badges { height: 60px; width: auto; margin-inline-start: 8px; }
+@media (max-width: 480px) { .footer-badges { margin-inline-start: 0; } }
+[data-theme="dark"] .footer-badges.dark, :root:not([data-theme="dark"]) .footer-badges.light { display: none; }
+[data-theme="dark"] .footer { background: var(--navy); }
+.footer p { color: var(--text-2); font-size: 0.875rem; }
 
 /* ---------- auth ---------- */
 .auth-page { min-height: calc(100dvh - var(--nav-h)); display: grid; place-items: center; padding: 96px 16px 48px; background: radial-gradient(circle, var(--hole) 1.5px, transparent 2px) 0 0 / 22px 22px; }

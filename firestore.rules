@@ -403,13 +403,13 @@ service cloud.firestore {
       allow delete: if edits(resource.data.courseId, 'attendance');
     }
 
-    // courseScores/{courseId}_{uid}: workshop, quiz and project scores typed in by course staff.
+    // courseScores/{courseId}_{uid}: task, workshop, quiz and project scores typed in by course staff.
     // The student (and their mentor) can read them only once published.
     match /courseScores/{scoreId} {
       function points(v) { return v == null || (v is number && v >= 0 && v <= 1000); }
       function quiz(l, i) { return l.size() <= i || points(l[i]); }
       function validScores(d) {
-        return d.keys().hasOnly(['uid', 'courseId', 'inWorkshop', 'workshop', 'quizzes', 'project', 'projectBonus', 'published', 'updatedAt', 'updatedBy'])
+        return d.keys().hasOnly(['uid', 'courseId', 'inWorkshop', 'workshop', 'workshopDays', 'tasks', 'quizzes', 'project', 'projectBonus', 'published', 'updatedAt', 'updatedBy'])
           && scoreId == d.courseId + '_' + d.uid
           && exists(docPath('enrollments', d.uid + '_' + d.courseId))
           && d.inWorkshop is bool && d.published is bool
@@ -417,6 +417,9 @@ service cloud.firestore {
           && d.quizzes is list && d.quizzes.size() <= 10
           && quiz(d.quizzes, 0) && quiz(d.quizzes, 1) && quiz(d.quizzes, 2) && quiz(d.quizzes, 3) && quiz(d.quizzes, 4)
           && quiz(d.quizzes, 5) && quiz(d.quizzes, 6) && quiz(d.quizzes, 7) && quiz(d.quizzes, 8) && quiz(d.quizzes, 9)
+          && (!('workshopDays' in d) || (d.workshopDays is list && d.workshopDays.size() <= 10 && d.workshopDays.hasOnly([true, false])))
+          // Checking all 15 one by one passes the limit on expressions. Only graders write them, and score.js clamps each to its task.
+          && (!('tasks' in d) || (d.tasks is list && d.tasks.size() <= 15))
           && d.updatedAt == request.time
           && d.updatedBy == me();
       }
@@ -464,7 +467,8 @@ service cloud.firestore {
     // ---------- enrollments (admin-only) ----------
     // The only thing that opens a course. Students and instructors can never write one.
     function validEnrollment(id, d) {
-      return d.keys().hasOnly(['uid', 'courseId', 'active', 'expiresAt', 'note', 'createdAt', 'updatedAt', 'updatedBy'])
+      return d.keys().hasOnly(['uid', 'courseId', 'active', 'mode', 'expiresAt', 'note', 'createdAt', 'updatedAt', 'updatedBy'])
+        && (!('mode' in d) || d.mode in ['online', 'full'])
         && d.uid is string && d.courseId is string
         && id == d.uid + '_' + d.courseId
         && d.active is bool
@@ -483,9 +487,10 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time
         && exists(docPath('users', request.resource.data.uid))
         && exists(docPath('courses', request.resource.data.courseId));
-      allow update: if isAdmin()
-        && validEnrollment(enrollmentId, request.resource.data)
-        && !changed().hasAny(['createdAt']);
+      // Course staff who grade may only say whether the student is online or full course.
+      allow update: if validEnrollment(enrollmentId, request.resource.data)
+        && ((isAdmin() && !changed().hasAny(['createdAt']))
+          || (edits(resource.data.courseId, 'grades') && changed().hasOnly(['mode', 'updatedAt', 'updatedBy'])));
       allow delete: if false;
     }
 
@@ -513,11 +518,12 @@ service cloud.firestore {
         && (!('sessionId' in d) || d.sessionId == null || d.sessionId is string)
         && (!('aiSuggest' in d) || d.aiSuggest is bool)
         && (!('bonus' in d) || (d.bonus is number && d.bonus >= 0 && d.bonus <= 100))
+        && (!('slot' in d) || (d.slot is int && d.slot >= 0 && d.slot <= 15))
         && optStr(d, 'rubric', 3000);
     }
     match /tasks/{taskId} {
-      // Mentors read tasks to remind their students of what is missing.
-      allow read: if teaches(resource.data.courseId) || enrolled(resource.data.courseId) || (isMentor() && can('messages'));
+      // Mentors read tasks to remind their students of what is missing, and to follow their scores.
+      allow read: if teaches(resource.data.courseId) || enrolled(resource.data.courseId) || (isMentor() && (can('messages') || can('grades')));
       allow create: if edits(request.resource.data.courseId, 'content') && validTask(request.resource.data);
       allow update: if edits(resource.data.courseId, 'content')
         && request.resource.data.courseId == resource.data.courseId

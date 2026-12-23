@@ -483,6 +483,34 @@ describe("student records, mentors, attendance marks and course scores", () => {
     await put("contacts/bob", { whatsapp: "01001234568" });
   });
 
+  test("online or full course: grading staff and admins choose it, and change nothing else", async () => {
+    const put = (db, by, over) => updateDoc(doc(db, "enrollments/alice_arduino"), { mode: "online", updatedAt: serverTimestamp(), updatedBy: by, ...over });
+    await assertSucceeds(put(as.teacher(), "teacher1"));
+    await assertSucceeds(put(as.admin(), "admin1", { mode: "full" }));
+    await assertFails(put(as.teacher(), "teacher1", { mode: "vip" }));
+    await assertFails(put(as.teacher(), "teacher1", { active: false }));
+    await assertFails(put(as.teacher(), "teacher1", { expiresAt: future() }));
+    await assertFails(put(as.teacher2(), "teacher2"));
+    await assertFails(put(as.alice(), "alice", { mode: "online" }));
+    await assertFails(put(mentor(), "mentor1"));
+  });
+  test("task scores and workshop days are typed by course staff only, within limits", async () => {
+    const save = (db, over) => setDoc(doc(db, "courseScores/arduino_alice"), scores(over));
+    await assertSucceeds(save(as.teacher(), { tasks: [10, null, 7.5], workshopDays: [true, false] }));
+    // The fullest record, saved together with the student's type as the page does: still inside the rules' limits.
+    const db = as.teacher();
+    const batch = writeBatch(db);
+    batch.set(doc(db, "courseScores/arduino_alice"), scores({ tasks: Array(15).fill(5), workshopDays: Array(10).fill(true), quizzes: Array(10).fill(20) }));
+    batch.update(doc(db, "enrollments/alice_arduino"), { mode: "full", updatedAt: serverTimestamp(), updatedBy: "teacher1" });
+    await assertSucceeds(batch.commit());
+    for (const bad of [{ tasks: Array(16).fill(1) }, { tasks: "10" }, { workshopDays: ["yes"] }, { workshopDays: Array(11).fill(true) }]) await assertFails(save(as.teacher(), bad));
+    await assertFails(save(as.alice(), { tasks: [10], updatedBy: "alice" }));
+  });
+  test("a task says which of the course's tasks it is", async () => {
+    const task = (slot) => updateDoc(doc(as.teacher(), "tasks/t1"), { slot });
+    for (const slot of [0, 1, 15]) await assertSucceeds(task(slot));
+    for (const slot of [-1, 16, "1", 1.5]) await assertFails(task(slot));
+  });
   test("a student saves their own details; only they and admins read them", async () => {
     await assertSucceeds(setDoc(doc(as.alice(), "studentInfo/alice"), info()));
     await assertFails(setDoc(doc(as.alice(), "studentInfo/bob"), info()));

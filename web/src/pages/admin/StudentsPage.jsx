@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { collection, deleteDoc, doc, query, where } from "firebase/firestore";
 import { ChevronDown, Download, Mail, MessageCircle, Users } from "lucide-react";
 import { db } from "../../firebase/config";
-import { errorMessage, reviewConsent, setEnrollment, setRole } from "../../firebase/api";
+import { errorMessage, reviewConsent, setEnrollment, setMode, setRole } from "../../firebase/api";
 import { useI18n } from "../../i18n/I18nProvider";
 import { isEnrollmentActive, toMillis, whatsappLink } from "../../lib/data";
 import { governorateName } from "../../lib/governorates";
@@ -12,6 +12,8 @@ import { useLive } from "../../lib/useFirestore";
 import { downloadXlsx } from "../../lib/xlsx";
 import { Button, Empty, Field, Pill, Skeleton, useToast } from "../../components/ui";
 import { MentorPicker, useMentors } from "../teach/MentorPicker";
+import ModeSelect from "../../components/ModeSelect";
+import { MODES } from "../../../../shared/logic/score.js";
 
 /** Runs one action at a time, says how it went, then reloads the list. */
 function useAction(onDone) {
@@ -63,7 +65,9 @@ function Waiting({ records, title, reload }) {
                 <Wa n={records[r.uid]?.whatsapp} />
               </div>
               <div className="row">
-                <Button size="sm" loading={busy === r.id} onClick={() => run(r.id, () => setEnrollment({ uid: r.uid, courseId: r.courseId, active: true }))}>{t("staff.accept")}</Button>
+                {MODES.map((mode) => (
+                  <Button key={mode} size="sm" variant={mode === "full" ? "primary" : "secondary"} loading={busy === r.id + mode} onClick={() => run(r.id + mode, () => setEnrollment({ uid: r.uid, courseId: r.courseId, active: true, mode }))}>{t(`staff.accept.${mode}`)}</Button>
+                ))}
                 <Button size="sm" variant="ghost" disabled={busy === r.id} onClick={() => run(r.id, () => deleteDoc(doc(db, "enrollmentRequests", r.id)))}>{t("admin.dismiss")}</Button>
               </div>
             </li>
@@ -96,7 +100,7 @@ function Waiting({ records, title, reload }) {
 function Details({ r, enrollments, courses, title, mentors, reload }) {
   const { t, L, fmtDate } = useI18n();
   const [busy, run] = useAction(reload);
-  const [add, setAdd] = useState({ courseId: "", expires: "" });
+  const [add, setAdd] = useState({ courseId: "", expires: "", mode: "" });
   const mine = enrollments.filter((e) => e.uid === r.uid);
   const free = courses.filter((c) => !mine.some((e) => e.courseId === c.id && isEnrollmentActive(e)));
   const endOf = (day) => (day ? new Date(`${day}T23:59:59+02:00`).getTime() : null);
@@ -110,6 +114,7 @@ function Details({ r, enrollments, courses, title, mentors, reload }) {
             <div key={e.courseId} className="row-between">
               <span>{title(e.courseId)} {e.expiresAt && <span className="tiny muted">{t("staff.until", { date: fmtDate(e.expiresAt, { dateStyle: "medium" }) })}</span>}</span>
               <span className="row">
+                {on && <ModeSelect name={r.name} value={e.mode || ""} disabled={busy === `m${e.courseId}`} onChange={(mode) => run(`m${e.courseId}`, () => setMode({ uid: r.uid, courseId: e.courseId, mode }))} />}
                 {on && mentors.length > 0 && <MentorPicker uid={r.uid} name={r.name} courseId={e.courseId} mentors={mentors} empty={t("staff.noMentor")} />}
                 {!on && <Pill tone="warn">{t("admin.inactive")}</Pill>}
                 <Button size="sm" variant="secondary" loading={busy === e.courseId} onClick={() => run(e.courseId, () => setEnrollment({ uid: r.uid, courseId: e.courseId, active: !on, expiresAt: on ? toMillis(e.expiresAt) || null : null }))}>
@@ -127,8 +132,11 @@ function Details({ r, enrollments, courses, title, mentors, reload }) {
                 {free.map((c) => <option key={c.id} value={c.id}>{L(c.title)}</option>)}
               </select>
             </Field>
+            <Field label={t("score.mode")}>
+              <ModeSelect value={add.mode} onChange={(mode) => setAdd({ ...add, mode })} />
+            </Field>
             <Field label={t("admin.expires")}><input className="input" type="date" value={add.expires} onChange={(e) => setAdd({ ...add, expires: e.target.value })} /></Field>
-            <Button size="sm" disabled={!add.courseId} loading={busy === "add"} onClick={() => run("add", () => setEnrollment({ uid: r.uid, courseId: add.courseId, active: true, expiresAt: endOf(add.expires) }))}>{t("admin.activate")}</Button>
+            <Button size="sm" disabled={!add.courseId || !add.mode} loading={busy === "add"} onClick={() => run("add", () => setEnrollment({ uid: r.uid, courseId: add.courseId, active: true, mode: add.mode, expiresAt: endOf(add.expires) }))}>{t("admin.activate")}</Button>
           </div>
         )}
       </section>

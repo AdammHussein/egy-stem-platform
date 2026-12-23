@@ -55,10 +55,10 @@ export function scoreSheets({ rows, records, scoring: s, sessions, t, rtl }) {
     {
       name: t("score.title"), rtl,
       rows: [
-        [...names, t("score.sessions"), t("score.tasks"), t("score.workshop"), ...quizzes.map((i) => t("score.quiz", { n: i + 1 })), t("score.project"), t("score.bonus"), t("score.total"), t("score.max"), "%"],
+        [...names, t("score.mode"), t("score.sessions"), ...s.tasks.map((_, i) => t("score.task", { n: i + 1 })), t("score.tasks"), t("score.workshop"), ...quizzes.map((i) => t("score.quiz", { n: i + 1 })), t("score.project"), t("score.bonus"), t("score.total"), t("score.max"), "%"],
         ...rows.map((r) => {
           const p = r.score.parts;
-          return [...who(r), p.sessions.got, p.tasks.got, p.workshop ? p.workshop.got : "–", ...quizzes.map((i) => r.manual?.quizzes?.[i] ?? ""), r.manual?.project ?? "", r.score.bonus, r.score.total, r.score.max, r.score.pct];
+          return [...who(r), r.mode ? t(`feed.${r.mode}`) : "", p.sessions.got, ...r.score.tasks.map((x) => x.got ?? ""), p.tasks.got, r.mode ? p.workshop.got : "", ...quizzes.map((i) => r.manual?.quizzes?.[i] ?? ""), r.manual?.project ?? "", r.score.bonus, r.score.total, r.score.max, r.score.pct];
         }),
       ],
     },

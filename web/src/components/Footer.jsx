@@ -1,8 +1,9 @@
 import { useI18n } from "../i18n/I18nProvider";
 import { LOGO_URL, WHATSAPP_URL } from "../lib/data";
 
-// The two STEM.org badges, on EGY STEM's own image host (the emails use the same picture).
-const BADGES_URL = "https://ik.imagekit.io/plze1lhzv/STEM%20Logos1.png?tr=h-168";
+// The two STEM.org badges: dark lettering for light mode, white for dark mode. app.css shows the right one,
+// and the hidden one is never downloaded.
+const BADGES = ["dark", "light"];
 
 export default function Footer() {
   const { t } = useI18n();
@@ -15,7 +16,9 @@ export default function Footer() {
             <strong>EGY STEM</strong>
             <p>{t("app.tagline")}</p>
           </div>
-          <img className="footer-badges" src={BADGES_URL} alt={t("home.accredited")} width="212" height="56" loading="lazy" />
+          {BADGES.map((ink) => (
+            <img key={ink} className={`footer-badges ${ink}`} src={`${import.meta.env.BASE_URL}stem-badges-${ink}.webp`} alt={t("home.accredited")} width="264" height="60" loading="lazy" />
+          ))}
         </div>
         <div className="row small">
           <a href={WHATSAPP_URL} target="_blank" rel="noreferrer">WhatsApp</a>

@@ -26,7 +26,7 @@ export default function Feedback() {
   if (!list.length) return <div className="container page"><Empty icon={BookOpen} action={<Link className="btn primary" to="/courses">{t("dash.browse")}</Link>}>{t("feed.noCourse")}</Empty></div>;
   const courseId = list.some((c) => c.id === picked) ? picked : list[0].id;
   return (
-    <FeedbackForm key={courseId} uid={user.uid} courseId={courseId}>
+    <FeedbackForm key={courseId} uid={user.uid} courseId={courseId} mode={mine.data.find((e) => e.courseId === courseId)?.mode || ""}>
       {list.length > 1 && (
         <Field label={t("out.var.Course")}>
           <select className="select" value={courseId} onChange={(e) => setPicked(e.target.value)}>
@@ -38,7 +38,7 @@ export default function Feedback() {
   );
 }
 
-function FeedbackForm({ uid, courseId, children }) {
+function FeedbackForm({ uid, courseId, mode, children }) {
   const { t } = useI18n();
   const toast = useToast();
   const saved = useLive(doc(db, "feedback", `${courseId}_${uid}`), `feedback-${courseId}-${uid}`);
@@ -46,7 +46,7 @@ function FeedbackForm({ uid, courseId, children }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   if (saved.loading) return <PageSkeleton />;
-  const f = { rating: 0, mode: "", text: "", ...saved.data, ...edit };
+  const f = { rating: 0, mode, text: "", ...saved.data, ...edit };
   const set = (k, v) => setEdit((x) => ({ ...x, [k]: v }));
 
   const submit = async (e) => {
