@@ -2,7 +2,9 @@ import {
   addDoc, arrayRemove, arrayUnion, collection, deleteDoc, doc, getDoc, getDocs, limit, orderBy, query, runTransaction, serverTimestamp, setDoc, Timestamp,
   updateDoc, where, writeBatch,
 } from "firebase/firestore";
+import { sendPasswordResetEmail } from "firebase/auth";
 import { auth, db } from "./config";
+import { INFO_KEYS } from "../lib/studentInfo";
 import { isEnrollmentActive } from "../lib/data";
 import { studentCode } from "../../../shared/logic/outreach.js";
 
@@ -144,16 +146,48 @@ export async function listUsers() {
   });
 }
 
-/** Student: their own details. The WhatsApp number is stored apart, because their mentor may see it. */
-export async function saveMyInfo(uid, f) {
-  const keys = ["nameAr", "nameEn", "email", "governorate", "school", "gradeLevel", "parentName", "parentPhone", "relation"];
+/** A student's details. The WhatsApp number is stored apart, because their mentor may see it. */
+async function setInfo(batch, uid, f) {
+  const keys = INFO_KEYS.filter((k) => k !== "whatsapp");
   const mine = await getDocs(query(collection(db, "enrollments"), where("uid", "==", uid)));
-  const batch = writeBatch(db);
   batch.set(doc(db, "studentInfo", uid), { ...Object.fromEntries(keys.map((k) => [k, f[k].trim()])), updatedAt: serverTimestamp() });
   batch.set(doc(db, "contacts", uid), { whatsapp: f.whatsapp.trim(), updatedAt: serverTimestamp() });
   mine.docs.map((d) => d.data()).filter((e) => isEnrollmentActive(e))
     .forEach((e) => batch.set(doc(db, "phones", `${uid}_${e.courseId}`), { uid, courseId: e.courseId, whatsapp: f.whatsapp.trim() }));
+}
+
+/** Student: their own details. */
+export async function saveMyInfo(uid, f) {
+  const batch = writeBatch(db);
+  await setInfo(batch, uid, f);
   await batch.commit();
+}
+
+/** Admin: correct a student's details. The log keeps which fields changed, never what they say. */
+export async function saveStudentDetails(r, f, withInfo) {
+  const batch = writeBatch(db);
+  const account = { name: f.name.trim(), ...(f.ageGroup ? { ageGroup: f.ageGroup } : {}) };
+  if (Object.keys(account).some((k) => account[k] !== r[k])) batch.update(doc(db, "users", r.uid), account);
+  if (withInfo) await setInfo(batch, r.uid, f);
+  addAudit(batch, "editStudent", { uid: r.uid, fields: Object.keys(f).filter((k) => f[k].trim() !== (r[k] || "")) });
+  await batch.commit();
+}
+
+/** Admin: Firebase emails the student a link to choose a new password. Nobody ever sees the password itself. */
+export async function sendPasswordLink({ uid, email, locale }) {
+  auth.languageCode = locale;
+  await sendPasswordResetEmail(auth, email);
+  const batch = writeBatch(db);
+  addAudit(batch, "passwordLink", { uid });
+  await batch.commit();
+}
+
+/** Keeps the address someone signs in with where admins can find it, to send that link to the right place. Written once per device. */
+export async function rememberLoginEmail(user) {
+  const key = `loginEmail.${user.uid}`;
+  if (!user.email || localStorage.getItem(key)) return;
+  await setDoc(doc(db, "loginEmails", user.uid), { email: user.email });
+  localStorage.setItem(key, "1"); // not the address itself: the computer may be shared
 }
 
 /** Student: ask to join the team, or correct what they sent. */

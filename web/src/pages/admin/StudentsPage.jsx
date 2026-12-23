@@ -1,9 +1,9 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { collection, deleteDoc, doc, query, where } from "firebase/firestore";
-import { ChevronDown, Download, Mail, MessageCircle, Users } from "lucide-react";
+import { ChevronDown, Download, KeyRound, Mail, MessageCircle, Pencil, Users } from "lucide-react";
 import { db } from "../../firebase/config";
-import { errorMessage, reviewConsent, setEnrollment, setMode, setRole } from "../../firebase/api";
+import { errorMessage, reviewConsent, sendPasswordLink, setEnrollment, setMode, setRole } from "../../firebase/api";
 import { useI18n } from "../../i18n/I18nProvider";
 import { isEnrollmentActive, toMillis, whatsappLink } from "../../lib/data";
 import { governorateName } from "../../lib/governorates";
@@ -13,6 +13,7 @@ import { downloadXlsx } from "../../lib/xlsx";
 import { Button, Empty, Field, Pill, Skeleton, useToast } from "../../components/ui";
 import { MentorPicker, useMentors } from "../teach/MentorPicker";
 import ModeSelect from "../../components/ModeSelect";
+import EditStudent from "./EditStudent";
 import { MODES } from "../../../../shared/logic/score.js";
 
 /** Runs one action at a time, says how it went, then reloads the list. */
@@ -97,7 +98,37 @@ function Waiting({ records, title, reload }) {
   );
 }
 
-function Details({ r, enrollments, courses, title, mentors, reload }) {
+/** Emails a link to choose a new password. Until the student signs in once more, their sign-in address isn't known here, so the admin checks it. */
+function PasswordLink({ r }) {
+  const { t } = useI18n();
+  const toast = useToast();
+  const [typed, setTyped] = useState(r.email || "");
+  const [busy, setBusy] = useState(false);
+  const email = r.loginEmail || typed.trim();
+  const send = async (e) => {
+    e.preventDefault();
+    if (!window.confirm(t("staff.linkConfirm", { email }))) return;
+    setBusy(true);
+    try {
+      await sendPasswordLink({ uid: r.uid, email, locale: r.locale });
+      toast(t(r.loginEmail ? "staff.linkSent" : "staff.linkMaybe", { email }));
+    } catch (err) {
+      toast(errorMessage(err, t));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form className="stack" style={{ gap: 8 }} onSubmit={send}>
+      {r.loginEmail
+        ? <p className="small">{t("staff.loginEmail")}: <bdi>{r.loginEmail}</bdi></p>
+        : <Field label={t("staff.loginEmail")} hint={t("staff.loginUnknown")}><input className="input" type="email" dir="ltr" required value={typed} onChange={(e) => setTyped(e.target.value)} /></Field>}
+      <div><Button type="submit" size="sm" variant="secondary" loading={busy}><KeyRound aria-hidden="true" />{t("staff.passwordLink")}</Button></div>
+    </form>
+  );
+}
+
+function Details({ r, enrollments, courses, title, mentors, reload, onEdit }) {
   const { t, L, fmtDate } = useI18n();
   const [busy, run] = useAction(reload);
   const [add, setAdd] = useState({ courseId: "", expires: "", mode: "" });
@@ -143,6 +174,8 @@ function Details({ r, enrollments, courses, title, mentors, reload }) {
       <section className="stack" style={{ gap: 12 }}>
         <h3>{t("staff.account")}</h3>
         <p className="small muted">{t("info.joined")}: {fmtDate(r.createdAt, { dateStyle: "medium" })}</p>
+        <div><Button size="sm" variant="secondary" onClick={onEdit}><Pencil aria-hidden="true" />{t("staff.editInfo")}</Button></div>
+        <PasswordLink r={r} />
         <div>
           <Button size="sm" variant={r.disabled ? "secondary" : "danger"} loading={busy === "off"} onClick={() => run("off", () => setRole({ uid: r.uid, role: "student", disabled: !r.disabled }))}>
             {r.disabled ? t("staff.enable") : t("staff.disable")}
@@ -163,6 +196,8 @@ export default function StudentsPage({ courses }) {
   const [q, setQ] = useState("");
   const [courseId, setCourseId] = useState("");
   const [open, setOpen] = useState(null);
+  const [editing, setEditing] = useState(false);
+  const show = (uid, edit = false) => { setOpen(uid); setEditing(edit); };
   const reload = useCallback(async () => {
     try {
       setData(await loadStudentRecords());
@@ -208,7 +243,7 @@ export default function StudentsPage({ courses }) {
                     <tr>
                       <td className="num" dir="ltr">{r.code || <span className="muted">—</span>}</td>
                       <th scope="row">
-                        <button type="button" className="sheet-name" aria-expanded={open === r.uid} onClick={() => setOpen(open === r.uid ? null : r.uid)}>
+                        <button type="button" className="sheet-name" aria-expanded={open === r.uid} onClick={() => show(open === r.uid ? null : r.uid)}>
                           <span><span dir="auto">{r.nameAr || r.name}</span>{r.nameEn && <small dir="ltr">{r.nameEn}</small>}</span>
                           <ChevronDown aria-hidden="true" />
                         </button>
@@ -224,12 +259,17 @@ export default function StudentsPage({ courses }) {
                       <td className="wrap">{r.courseIds.map(title).join(t("common.comma"))}</td>
                       <td className="stick-end">
                         <span className="row" style={{ flexWrap: "nowrap", gap: 4 }}>
+                          <button type="button" className="icon-btn edit-btn" aria-label={`${t("staff.editInfo")}: ${r.name}`} onClick={() => show(r.uid, true)}><Pencil aria-hidden="true" /></button>
                           {r.email && <Link className="icon-btn" to={`/admin/messages?to=${r.uid}&by=email`} aria-label={`${t("out.email")}: ${r.name}`}><Mail aria-hidden="true" /></Link>}
                           {r.whatsapp && <Link className="icon-btn" to={`/admin/messages?to=${r.uid}&by=whatsapp`} aria-label={`${t("out.whatsapp")}: ${r.name}`}><MessageCircle aria-hidden="true" /></Link>}
                         </span>
                       </td>
                     </tr>
-                    {open === r.uid && <tr><td colSpan={COLUMNS.length + 1}><Details r={r} enrollments={data.enrollments} courses={courses} title={title} mentors={mentors} reload={reload} /></td></tr>}
+                    {open === r.uid && <tr><td colSpan={COLUMNS.length + 1}>
+                      {editing
+                        ? <EditStudent r={r} onCancel={() => setEditing(false)} onDone={async () => { await reload(); setEditing(false); }} />
+                        : <Details r={r} enrollments={data.enrollments} courses={courses} title={title} mentors={mentors} reload={reload} onEdit={() => setEditing(true)} />}
+                    </td></tr>}
                   </Fragment>
                 ))}
               </tbody>

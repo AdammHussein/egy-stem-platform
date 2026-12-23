@@ -7,12 +7,13 @@ import { governorateName } from "./governorates";
 /** Admin only (the rules refuse anyone else): every student with their saved details and active courses. */
 export async function loadStudentRecords() {
   const all = (name) => getDocs(collection(db, name)).then((s) => s.docs.map((d) => ({ id: d.id, ...d.data() })));
-  const [users, infos, contacts, enrollments, ids, copies] = await Promise.all([listUsers(), all("studentInfo"), all("contacts"), all("enrollments"), all("studentIds"), all("phones")]);
+  const [users, infos, contacts, enrollments, ids, copies, logins] = await Promise.all([listUsers(), all("studentInfo"), all("contacts"), all("enrollments"), all("studentIds"), all("phones"), all("loginEmails")]);
   const codes = Object.fromEntries(ids.map((x) => [x.id, x.code]));
   const info = Object.fromEntries(infos.map((x) => [x.id, x]));
+  const login = Object.fromEntries(logins.map((x) => [x.id, x.email]));
   const phone = Object.fromEntries(contacts.map((x) => [x.id, x.whatsapp]));
   const list = users.filter((u) => u.role === "student").map((u) => ({
-    ...u, ...(info[u.uid] || {}), uid: u.uid, whatsapp: phone[u.uid] || "", complete: Boolean(info[u.uid] && phone[u.uid]), code: codes[u.uid] || "",
+    ...u, ...(info[u.uid] || {}), uid: u.uid, whatsapp: phone[u.uid] || "", complete: Boolean(info[u.uid] && phone[u.uid]), code: codes[u.uid] || "", loginEmail: login[u.uid] || "",
     courseIds: enrollments.filter((e) => e.uid === u.uid && isEnrollmentActive(e)).map((e) => e.courseId),
   }));
   await tidy(list, Object.fromEntries(copies.map((x) => [x.id, x.whatsapp]))).catch(() => {}); // the list is still right if this fails

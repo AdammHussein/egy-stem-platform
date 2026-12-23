@@ -550,6 +550,37 @@ describe("student records, mentors, attendance marks and course scores", () => {
     await assertSucceeds(getDoc(doc(as.admin(), "studentInfo/alice")));
     for (const db of [as.bob(), as.teacher(), mentor()]) await assertFails(getDoc(doc(db, "studentInfo/alice")));
   });
+  test("an admin corrects a student's details, within the same limits; other staff can't", async () => {
+    const phone = (db, uid, whatsapp = "01009998887") => setDoc(doc(db, `contacts/${uid}`), { whatsapp, updatedAt: serverTimestamp() });
+    await assertSucceeds(setDoc(doc(as.admin(), "studentInfo/alice"), info({ school: "New school" })));
+    await assertSucceeds(phone(as.admin(), "alice"));
+    await assertFails(setDoc(doc(as.admin(), "studentInfo/alice"), info({ nameEn: "" })));
+    await assertFails(setDoc(doc(as.admin(), "studentInfo/alice"), info({ note: "x" })));
+    await assertFails(phone(as.admin(), "alice", "call me"));
+    await assertFails(setDoc(doc(as.admin(), "studentInfo/nobody"), info())); // never signed up
+    await assertFails(phone(as.admin(), "nobody"));
+    await assertSucceeds(updateDoc(doc(as.admin(), "users/alice"), { name: "Alice Adel", ageGroup: "13-17" }));
+    await assertFails(updateDoc(doc(as.admin(), "users/alice"), { ageGroup: "99" }));
+    await assertFails(updateDoc(doc(as.admin(), "users/alice"), { role: "admin" }));
+    await assertFails(updateDoc(doc(as.admin(), "users/alice"), { buddy: "zaki" }));
+    await assertFails(updateDoc(doc(as.alice(), "users/alice"), { ageGroup: "18+" })); // it decides whether a guardian must agree
+    for (const db of [as.bob(), as.teacher(), mentor()]) {
+      await assertFails(setDoc(doc(db, "studentInfo/alice"), info()));
+      await assertFails(phone(db, "alice"));
+      await assertFails(updateDoc(doc(db, "users/alice"), { name: "X" }));
+    }
+  });
+  test("a sign-in email is the student's own, and only admins see it", async () => {
+    const alice = env.authenticatedContext("alice", { email: "alice@example.com" }).firestore();
+    const save = (db, uid, data) => setDoc(doc(db, `loginEmails/${uid}`), data);
+    await assertSucceeds(save(alice, "alice", { email: "alice@example.com" }));
+    await assertFails(save(alice, "alice", { email: "other@example.com" }));
+    await assertFails(save(alice, "alice", { email: "alice@example.com", note: "x" }));
+    await assertFails(save(alice, "bob", { email: "alice@example.com" }));
+    await assertFails(save(as.admin(), "alice", { email: "alice@example.com" }));
+    await assertSucceeds(getDoc(doc(as.admin(), "loginEmails/alice")));
+    for (const db of [as.bob(), as.teacher(), mentor(), as.anon()]) await assertFails(getDoc(doc(db, "loginEmails/alice")));
+  });
   test("WhatsApp: the student, admins and that student's mentor", async () => {
     await assertSucceeds(setDoc(doc(as.alice(), "contacts/alice"), { whatsapp: "+20 100 123 4567", updatedAt: serverTimestamp() }));
     await assertFails(setDoc(doc(as.alice(), "contacts/alice"), { whatsapp: "javascript:x", updatedAt: serverTimestamp() }));

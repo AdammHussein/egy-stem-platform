@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { onIdTokenChanged, signOut } from "firebase/auth";
 import { doc, onSnapshot } from "firebase/firestore";
+import { rememberLoginEmail } from "../firebase/api";
 import { auth, db } from "../firebase/config";
 import { useNow } from "../lib/useNow";
 import { can, offDuty } from "../../../shared/logic/staff.js";
@@ -34,6 +35,7 @@ export function AuthProvider({ children }) {
         const token = await u.getIdTokenResult();
         setClaim(token.claims.role || "student");
         setUser(u);
+        rememberLoginEmail(u).catch(() => {}); // tried again next time
       }),
     []
   );

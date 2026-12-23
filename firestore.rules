@@ -139,17 +139,20 @@ service cloud.firestore {
         && validProfile(request.resource.data)
         && request.resource.data.ageGroup in ['8-12', '13-17', '18+']
         && request.resource.data.createdAt == request.time;
-      allow update: if signedIn() && me() == userId
-        && changed().hasOnly(['name', 'locale', 'leaderboardOptIn', 'nickname', 'buddy'])
-        && validProfile(request.resource.data);
+      allow update: if signedIn() && validProfile(request.resource.data)
+        && ((me() == userId && changed().hasOnly(['name', 'locale', 'leaderboardOptIn', 'nickname', 'buddy']))
+          || (isAdmin() && changed().hasOnly(['name', 'ageGroup']) && request.resource.data.ageGroup in ['8-12', '13-17', '18+']));
       allow delete: if false;
     }
 
     // ---------- student records ----------
-    // Personal and guardian details: the student writes them, and only they and admins can read them.
+    // Whose details may I write: my own, or as an admin those of anyone who signed up.
+    function writesFor(userId) { return signedIn() && (me() == userId || (isAdmin() && exists(docPath('users', userId)))); }
+
+    // Personal and guardian details: only the student and admins read or write them.
     match /studentInfo/{userId} {
       allow read: if signedIn() && (me() == userId || isAdmin());
-      allow create, update: if signedIn() && me() == userId
+      allow create, update: if writesFor(userId)
         && request.resource.data.keys().hasOnly(['nameAr', 'nameEn', 'email', 'governorate', 'school', 'gradeLevel',
                                                  'parentName', 'parentPhone', 'relation', 'updatedAt'])
         && str(request.resource.data.nameAr, 3, 120)
@@ -167,10 +170,20 @@ service cloud.firestore {
     // The student's own WhatsApp number, kept apart because their mentor may see it too.
     match /contacts/{userId} {
       allow read: if signedIn() && (me() == userId || isAdmin() || (mentorsStudent(userId) && can('messages')));
-      allow create, update: if signedIn() && me() == userId
+      allow create, update: if writesFor(userId)
         && request.resource.data.keys().hasOnly(['whatsapp', 'updatedAt'])
         && str(request.resource.data.whatsapp, 8, 20) && request.resource.data.whatsapp.matches('^[+0-9 ]+$')
         && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // loginEmails/{uid}: the address someone signs in with, so an admin can send the password link to the right place.
+    // It must be the one in their own sign-in, so nobody can point an admin at another address.
+    match /loginEmails/{userId} {
+      allow read: if isAdmin();
+      allow create, update: if signedIn() && me() == userId
+        && request.resource.data.keys().hasOnly(['email'])
+        && request.resource.data.email == request.auth.token.email;
       allow delete: if false;
     }
 

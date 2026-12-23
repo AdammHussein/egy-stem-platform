@@ -228,3 +228,5 @@ details.panel > summary { cursor: pointer; }
 .cert-file { display: grid; justify-items: start; }
 .cert-file bdi { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .my-certs { margin-block-end: 24px; }
+/* On a phone the icons would cover the names. The same button is inside the details. */
+@media (max-width: 520px) { .sheet .edit-btn { display: none; } }
