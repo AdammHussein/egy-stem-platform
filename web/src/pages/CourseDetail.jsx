@@ -10,7 +10,7 @@ import { STATUS_TONE, useCourseData } from "../lib/course";
 import { Empty, Notice, Nodes, PageSkeleton, Pill } from "../components/ui";
 import Assistant from "../components/Assistant";
 import { CourseCover } from "./Courses";
-import { liveState, recordingReady } from "../lib/live";
+import { isYoutubeVideo, liveState, recordingReady } from "../lib/live";
 import { useNow } from "../lib/useNow";
 import { openInPlayer } from "../lib/desktop";
 
@@ -103,7 +103,7 @@ function CourseDetail() {
                           </div>
                         </div>
                         {canSee && s.liveAt && liveState(s, now) === "open" ? (
-                          <Link className="btn primary sm" to={`/watch/${s.id}`}>
+                          <Link className="btn primary sm" to={`/watch/${s.id}`} onClick={() => isYoutubeVideo(s.videoId) && openPlayer(s)}>
                             <Radio aria-hidden="true" />
                             {t("live.join")}
                           </Link>

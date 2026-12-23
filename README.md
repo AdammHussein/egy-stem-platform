@@ -100,7 +100,7 @@ A YouTube link without a start time is an ordinary recording: the session gets a
 
 In Teach > Sessions, give a session a start time, a length and a link:
 
-- **YouTube Live** (use an *Unlisted* stream): plays inside the platform with the student's name moving over it.
+- **YouTube Live** (use an *Unlisted* stream): plays only in the Windows player and Android app, with the student's name moving over it.
 - **Zoom or Google Meet**: students get a Join button.
 
 The link is stored in `liveLinks/{sessionId}`, which only enrolled students and the course's instructors can read; the public session holds only the time. While the class runs, each student's open page records attendance once a minute in `attendance/{sessionId}_{uid}`, and the instructor sees "N attended · avg M min" on the session. After the class, encrypt the recording with `video/encode.mjs` and attach it to the same session.

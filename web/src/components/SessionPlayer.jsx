@@ -139,16 +139,22 @@ function LiveSection({ s, canSee, enrolled, watermark, labels }) {
   const now = useNow(30_000);
   const state = liveState(s, now);
   const link = useLive(canSee ? doc(db, "liveLinks", s.id) : null, canSee ? `live-${s.id}` : null);
-  useAttendance({ uid: user?.uid, session: s, active: enrolled && state === "open" });
+  // A YouTube class plays only in the protected apps. Zoom and Meet open outside the platform anyway.
+  const locked = !protectedApp && (link.data ? link.data.provider === "youtube" : isYoutubeVideo(s.videoId));
+  // Attendance waits for the link, and never counts a page that only says "open the app".
+  useAttendance({ uid: user?.uid, session: s, active: enrolled && state === "open" && !!link.data && !locked });
 
   if (state === "upcoming") {
     return (
+      <div className="stack">
       <div className="panel row" style={{ gap: 12 }}>
         <CalendarClock aria-hidden="true" />
         <div>
           <strong>{t("live.upcoming")}</strong>
           <div className="small muted">{fmtDate(s.liveAt, { dateStyle: "full", timeStyle: "short" })}</div>
         </div>
+      </div>
+      {locked && <OpenInPlayer sessionId={s.id} />}
       </div>
     );
   }
@@ -160,7 +166,7 @@ function LiveSection({ s, canSee, enrolled, watermark, labels }) {
     return (
       <div className="stack" style={{ gap: 8 }}>
         <span className="row"><Pill tone="bad" icon={false}><Radio aria-hidden="true" width={14} /> {t("live.now")}</Pill></span>
-        <YouTubePlayer live youtubeId={l.youtubeId} watermark={watermark} title={s.title} labels={labels} />
+        {locked ? <OpenInPlayer sessionId={s.id} /> : <YouTubePlayer live youtubeId={l.youtubeId} watermark={watermark} title={s.title} labels={labels} />}
       </div>
     );
   }
@@ -261,10 +267,10 @@ export default function SessionPlayer({ session: s }) {
 
   if (s.liveAt && (live === "open" || !recordingReady(s))) {
     return (
-      <>
+      <div className="stack">
         <LiveSection s={s} canSee={canSee} enrolled={enrolled} watermark={watermark} labels={labels} />
         {live === "ended" && <Empty>{t("live.recordingSoon")}</Empty>}
-      </>
+      </div>
     );
   }
   if (video.loading) return <PageSkeleton />;
