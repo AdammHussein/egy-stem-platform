@@ -74,7 +74,16 @@ service cloud.firestore {
     }
     // An account an admin has switched off loses its courses even while its enrollment is active.
     function enrolled(courseId) {
-      return signedIn() && courseId is string && enrollmentActive(me(), courseId) && myRole() != 'disabled';
+      return signedIn() && courseId is string && enrollmentActive(me(), courseId) && myRole() != 'disabled' && knownDevice();
+    }
+
+    // signIns/{uid}: where a student is signed in, two browsers and two apps at most. A sign-in is told apart by
+    // auth_time in its ID token, which Firebase signs, so a third device can't pretend to be one of the others.
+    // An account that has never opened the site since this began has no list yet.
+    function sid() { return string(request.auth.token.auth_time); }
+    function knownDevice() {
+      let p = docPath('signIns', me());
+      return !exists(p) || sid() in get(p).data.web || sid() in get(p).data.app;
     }
 
     // Mentors follow only the students given to them, course by course: mentoring/{studentUid}.
@@ -149,6 +158,12 @@ service cloud.firestore {
     // Whose details may I write: my own, or as an admin those of anyone who signed up.
     function writesFor(userId) { return signedIn() && (me() == userId || (isAdmin() && exists(docPath('users', userId)))); }
 
+    // Every phone number carries its country code: +201001234567.
+    function phone(v) { return v is string && v.matches('^[+][1-9][0-9]{7,14}$') && (!v.matches('^[+]20.*') || v.matches('^[+]201[0125][0-9]{8}$')); }
+    function adult(userId) { return get(docPath('users', userId)).data.get('ageGroup', '') == '18+'; }
+    // A student under 18 can't save their details, or ask for a course, without a guardian's.
+    function hasGuardian(d) { return str(d.parentName, 2, 80) && phone(d.parentPhone) && d.relation in ['mother', 'father', 'guardian']; }
+
     // Personal and guardian details: only the student and admins read or write them.
     match /studentInfo/{userId} {
       allow read: if signedIn() && (me() == userId || isAdmin());
@@ -162,8 +177,11 @@ service cloud.firestore {
         && str(request.resource.data.school, 2, 120)
         && str(request.resource.data.gradeLevel, 1, 60)
         && str(request.resource.data.parentName, 0, 80)
-        && str(request.resource.data.parentPhone, 0, 20) && request.resource.data.parentPhone.matches('^[+0-9 ]*$')
+        && (request.resource.data.parentPhone == '' || phone(request.resource.data.parentPhone))
         && request.resource.data.relation in ['', 'mother', 'father', 'guardian']
+        && (me() != userId || hasGuardian(request.resource.data) || adult(userId))
+        && existsAfter(docPath('contacts', userId))
+        && getAfter(docPath('contacts', userId)).data.whatsapp != request.resource.data.parentPhone
         && request.resource.data.updatedAt == request.time;
       allow delete: if false;
     }
@@ -172,7 +190,8 @@ service cloud.firestore {
       allow read: if signedIn() && (me() == userId || isAdmin() || (mentorsStudent(userId) && can('messages')));
       allow create, update: if writesFor(userId)
         && request.resource.data.keys().hasOnly(['whatsapp', 'updatedAt'])
-        && str(request.resource.data.whatsapp, 8, 20) && request.resource.data.whatsapp.matches('^[+0-9 ]+$')
+        && phone(request.resource.data.whatsapp)
+        && (!existsAfter(docPath('studentInfo', userId)) || getAfter(docPath('studentInfo', userId)).data.parentPhone != request.resource.data.whatsapp)
         && request.resource.data.updatedAt == request.time;
       allow delete: if false;
     }
@@ -184,6 +203,33 @@ service cloud.firestore {
       allow create, update: if signedIn() && me() == userId
         && request.resource.data.keys().hasOnly(['email'])
         && request.resource.data.email == request.auth.token.email;
+      allow delete: if false;
+    }
+
+    match /signIns/{userId} {
+      // A student adds or refreshes only the sign-in they are using, and may drop others (the same browser signing in again).
+      function mine(kind, before) {
+        let after = request.resource.data[kind];
+        let d = after.diff(before);
+        return after is map && after.size() <= 2
+          && d.addedKeys().hasOnly([sid()]) && d.changedKeys().hasOnly([sid()])
+          && (!(sid() in d.affectedKeys()) || !(sid() in after) || (
+            after[sid()].keys().hasOnly(['id', 'name', 'seen']) && str(after[sid()].id, 1, 80) && str(after[sid()].name, 1, 60)
+            && after[sid()].seen == request.time));
+      }
+      function dropsOnly(kind) {
+        let d = request.resource.data[kind].diff(resource.data[kind]);
+        return d.addedKeys().size() == 0 && d.changedKeys().size() == 0;
+      }
+      allow read: if signedIn() && (me() == userId || isAdmin());
+      allow create: if signedIn() && me() == userId
+        && request.resource.data.keys().hasOnly(['web', 'app', 'out']) && request.resource.data.out == []
+        && mine('web', {}) && mine('app', {});
+      allow update: if signedIn() && request.resource.data.keys().hasOnly(['web', 'app', 'out']) && (
+        (me() == userId && request.resource.data.out == resource.data.out && !(sid() in resource.data.out)
+          && mine('web', resource.data.web) && mine('app', resource.data.app))
+        // Admins end sign-ins, and never add one.
+        || (isAdmin() && dropsOnly('web') && dropsOnly('app') && request.resource.data.out is list && request.resource.data.out.size() <= 50));
       allow delete: if false;
     }
 
@@ -247,7 +293,7 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['name', 'email', 'whatsapp', 'school', 'grade', 'enrolled', 'levels', 'committee', 'answers', 'updatedAt'])
         && str(request.resource.data.name, 2, 120)
         && str(request.resource.data.email, 5, 120) && request.resource.data.email.matches('^[^@ ]+@[^@ ]+[.][^@ ]+$')
-        && str(request.resource.data.whatsapp, 8, 20) && request.resource.data.whatsapp.matches('^[+0-9 ]+$')
+        && phone(request.resource.data.whatsapp)
         && str(request.resource.data.school, 2, 120)
         && request.resource.data.grade in ['10', '11', '12']
         && request.resource.data.enrolled in ['yes', 'no']
@@ -297,8 +343,7 @@ service cloud.firestore {
       allow create: if signedIn() && me() == userId
         && request.resource.data.keys().hasOnly(['parentName', 'parentPhone', 'relation', 'agreed', 'status', 'createdAt'])
         && str(request.resource.data.parentName, 2, 80)
-        && str(request.resource.data.parentPhone, 6, 20)
-        && request.resource.data.parentPhone.matches('^[+0-9 ]+$')
+        && phone(request.resource.data.parentPhone)
         && request.resource.data.relation in ['mother', 'father', 'guardian']
         && request.resource.data.agreed == true
         && request.resource.data.status == 'pending'
@@ -516,6 +561,7 @@ service cloud.firestore {
         && request.resource.data.uid == me()
         && exists(docPath('courses', request.resource.data.courseId))
         && optStr(request.resource.data, 'note', 300)
+        && (adult(me()) || (exists(docPath('studentInfo', me())) && get(docPath('studentInfo', me())).data.parentPhone != ''))
         && request.resource.data.createdAt == request.time;
       allow delete: if isAdmin() || (signedIn() && resource.data.uid == me());
       allow update: if false;

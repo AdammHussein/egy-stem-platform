@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { doc } from "firebase/firestore";
 import { db } from "../firebase/config";
 import { errorMessage, saveMyInfo } from "../firebase/api";
 import { useAuth } from "../auth/AuthProvider";
 import { useI18n } from "../i18n/I18nProvider";
 import { useLive } from "../lib/useFirestore";
-import { INFO_KEYS, infoProblems } from "../lib/studentInfo";
+import { infoProblems, infoValues } from "../lib/studentInfo";
 import InfoFields from "../components/InfoFields";
 import { Button, Notice, PageSkeleton, useToast } from "../components/ui";
 
@@ -25,9 +25,8 @@ function InfoForm({ user, code, adult, saved }) {
   const { t } = useI18n();
   const toast = useToast();
   const navigate = useNavigate();
-  const [f, setF] = useState(() => Object.fromEntries(
-    INFO_KEYS.map((k) => [k, saved[k] || (k === "email" ? user.email : "") || ""])
-  ));
+  const need = useLocation().state?.need;
+  const [f, setF] = useState(() => infoValues({ email: user.email, ...saved }));
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState({});
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
@@ -54,6 +53,7 @@ function InfoForm({ user, code, adult, saved }) {
       <form className="auth-card" style={{ maxWidth: 640 }} onSubmit={submit} noValidate>
         <h1>{t("info.title")}</h1>
         {code && <p>{t("info.code")}: <strong className="num" dir="ltr">{code}</strong></p>}
+        {need && <Notice tone="warn">{t("info.needParent")}</Notice>}
         <p className="small muted">{t("info.who")}</p>
         {Object.keys(errors).length > 0 && <Notice tone="bad">{t("info.fix")}</Notice>}
         <InfoFields f={f} set={set} errors={errors} parent={!adult} />

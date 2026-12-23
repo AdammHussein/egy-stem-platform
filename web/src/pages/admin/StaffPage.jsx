@@ -7,6 +7,8 @@ import { useAuth } from "../../auth/AuthProvider";
 import { useI18n } from "../../i18n/I18nProvider";
 import { useLive } from "../../lib/useFirestore";
 import { whatsappLink } from "../../lib/data";
+import PhoneInput from "../../components/PhoneInput";
+import { cleanPhone, phoneOk } from "../../../../shared/logic/contact.js";
 import { Button, Field, Notice, Pill, Skeleton, Tabs, useToast } from "../../components/ui";
 import ApplicationsTab from "./ApplicationsTab";
 import Hours from "../../components/Hours";
@@ -19,7 +21,7 @@ function StaffForm({ u, courses, onDone, onCancel }) {
   const { t, L } = useI18n();
   const toast = useToast();
   const [f, setF] = useState(() => ({
-    role: ROLES.includes(u.role) ? u.role : "mentor", phone: u.phone, disabled: u.disabled, perms: u.perms,
+    role: ROLES.includes(u.role) ? u.role : "mentor", phone: cleanPhone(u.phone), disabled: u.disabled, perms: u.perms,
     courseIds: courses.filter((c) => (c.instructorIds || []).includes(u.uid)).map((c) => c.id),
     timed: Boolean(u.hours), days: u.hours?.days || [6, 7, 1, 2, 3], from: toTime(u.hours?.from ?? 960), to: toTime(u.hours?.to ?? 1200), lock: u.hours?.lock || false,
   }));
@@ -27,13 +29,14 @@ function StaffForm({ u, courses, onDone, onCancel }) {
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const flip = (list, v) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
   const timed = f.timed && f.role !== "admin";
-  const bad = timed && (!f.days.length || !f.from || !f.to || f.from === f.to);
+  const badPhone = Boolean(f.phone) && !phoneOk(f.phone);
+  const bad = badPhone || timed && (!f.days.length || !f.from || !f.to || f.from === f.to);
 
   const save = async (role, disabled) => {
     setBusy(true);
     try {
       await saveStaff({
-        uid: u.uid, role, disabled, phone: f.phone.trim(), courses, courseIds: f.courseIds,
+        uid: u.uid, role, disabled, phone: f.phone, courses, courseIds: f.courseIds,
         perms: Object.fromEntries((PERMS[role] || []).map((p) => [p, can(role, f.perms, p)])),
         hours: timed && role !== "student" ? { days: [...f.days].sort(), from: fromTime(f.from), to: fromTime(f.to), lock: f.lock } : null,
       });
@@ -54,7 +57,7 @@ function StaffForm({ u, courses, onDone, onCancel }) {
             {ROLES.map((r) => <option key={r} value={r}>{t(`admin.${r}`)}</option>)}
           </select>
         </Field>
-        <Field label={t("info.whatsapp")}><input className="input num" dir="ltr" inputMode="tel" maxLength={20} value={f.phone} onChange={(e) => set("phone", e.target.value)} /></Field>
+        <Field label={t("info.whatsapp")} error={badPhone && f.phone.length > 9 && t("info.badPhone")}><PhoneInput label={t("info.whatsapp")} value={f.phone} onChange={(v) => set("phone", v)} /></Field>
       </div>
       {f.role === "admin" ? <Notice tone="warn">{t("staff.adminAll")}</Notice> : (
         <div className="staff-cols">

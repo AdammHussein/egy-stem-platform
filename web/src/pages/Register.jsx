@@ -5,6 +5,7 @@ import { doc, serverTimestamp, setDoc } from "firebase/firestore";
 import { auth, db } from "../firebase/config";
 import { useI18n } from "../i18n/I18nProvider";
 import { setBuddy } from "../lib/buddy";
+import { emailOk, emailText } from "../../../shared/logic/contact.js";
 import AuthCard from "../components/AuthCard";
 import BuddyPicker from "../components/BuddyPicker";
 import { Button, Field, Notice } from "../components/ui";
@@ -21,6 +22,7 @@ function Register() {
     e.preventDefault();
     setError("");
     if (!form.name.trim() || !form.ageGroup || !form.buddy) return setError(t("common.required"));
+    if (!emailOk(form.email)) return setError(t("info.badEmail"));
     if (form.password.length < 8) return setError(t("err.auth/weak-password"));
     setBusy(true);
     try {
@@ -60,7 +62,7 @@ function Register() {
           <input className="input" autoComplete="name" maxLength={80} required value={form.name} onChange={set("name")} />
         </Field>
         <Field label={t("auth.email")}>
-          <input className="input" type="email" dir="ltr" autoComplete="email" required value={form.email} onChange={set("email")} />
+          <input className="input" type="email" dir="ltr" autoComplete="email" required value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: emailText(e.target.value) }))} />
         </Field>
         <Field label={t("auth.password")} hint={t("auth.passwordHint")}>
           <input className="input" type="password" dir="ltr" autoComplete="new-password" minLength={8} required value={form.password} onChange={set("password")} />

@@ -12,7 +12,9 @@ This is why every video carries the student's name. If a recording leaks, the wa
 
 ## What is in use today
 
-Lectures are YouTube links played in the **Windows player and the Android app**, with the watermark. The encrypted player below is built and tested but **not in use**: its key server needs Firebase's paid plan. Without it there is also **no 2-device limit**.
+Lectures are YouTube links played in the **Windows player and the Android app**, with the watermark. The encrypted player below is built and tested but **not in use**: its key server needs Firebase's paid plan.
+
+**Devices.** A student's account opens on two browsers and two apps (the Windows player and the Android app) at once. Each sign-in is told apart by `auth_time` in its ID token, which Firebase signs, and `firestore.rules` open courses only for the sign-ins listed in `signIns/{uid}`. An admin can end any of them. What this can't do: the account's owner can still share the password and take turns, and someone who changes the site's code can free one of their own places without asking. It never allows more than the limit at the same time.
 
 ## Encrypted web player (not in use yet)
 

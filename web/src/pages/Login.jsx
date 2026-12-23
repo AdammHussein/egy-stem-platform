@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { sendPasswordResetEmail, signInWithEmailAndPassword } from "firebase/auth";
 import { auth } from "../firebase/config";
+import { useAuth } from "../auth/AuthProvider";
 import { useI18n } from "../i18n/I18nProvider";
 import AuthCard from "../components/AuthCard";
 import { Button, Field, Notice } from "../components/ui";
@@ -9,6 +10,7 @@ import { Button, Field, Notice } from "../components/ui";
 /** intro: shown in the Windows player, which stays on its page after signing in and has no sign-up link. */
 export function LoginForm({ intro }) {
   const { t } = useI18n();
+  const { ended } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [email, setEmail] = useState("");
@@ -45,6 +47,7 @@ export function LoginForm({ intro }) {
     <AuthCard onSubmit={handleLogin}>
         <h1>{t("auth.loginTitle")}</h1>
         {intro && <p className="small muted">{intro}</p>}
+        {ended && !error && <Notice tone="warn">{t("device.youOut")}</Notice>}
         {error && <Notice tone="bad">{error}</Notice>}
         {info && <Notice tone="ok">{info}</Notice>}
         <Field label={t("auth.email")}>

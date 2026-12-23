@@ -7,9 +7,11 @@ import { useI18n } from "../i18n/I18nProvider";
 import { useLive } from "../lib/useFirestore";
 import { Button, Field, Nodes, Notice, PageSkeleton, useToast } from "../components/ui";
 import { TeamPerks } from "../components/NextSteps";
+import PhoneInput from "../components/PhoneInput";
 import Answers from "../components/Answers";
 import Zaki from "../components/Zaki";
 import { COMMITTEES, GRADES, LEVELS, answerErrors, committeeOf, detailErrors, isSchoolEmail, toApplication } from "../../../shared/logic/team.js";
+import { cleanPhone, emailText } from "../../../shared/logic/contact.js";
 
 /** Joining the EGY STEM team: a committee, your details, then that committee's own questions. */
 export default function JoinTeam() {
@@ -25,7 +27,7 @@ export default function JoinTeam() {
   const known = { name: info.data?.nameEn || info.data?.nameAr || profile.name, whatsapp: contact.data?.whatsapp, school: info.data?.school, ...saved };
   const grade = String(saved?.grade || info.data?.gradeLevel || "").match(/1[0-2]/)?.[0] || "";
   const start = {
-    name: known.name || "", whatsapp: known.whatsapp || "", school: known.school || "", grade,
+    name: known.name || "", whatsapp: cleanPhone(known.whatsapp), school: known.school || "", grade,
     email: [saved?.email, info.data?.email, user.email].find((e) => e && !isSchoolEmail(e)) || "",
     enrolled: saved?.enrolled || "", levels: saved?.levels || [], committee: saved?.committee || "",
     answers: saved?.committee ? { [saved.committee]: saved.answers } : {},
@@ -205,8 +207,8 @@ function JoinForm({ uid, start, onDone }) {
             <>
               <div className="form-grid">
                 <Field label={t("join.name")} error={err("name")}><input {...text("name")} maxLength={120} /></Field>
-                <Field label={t("join.email")} hint={t("join.emailHint")} error={err("email")}><input {...text("email")} type="email" dir="ltr" maxLength={120} /></Field>
-                <Field label={t("join.whatsapp")} error={err("whatsapp")}><input {...text("whatsapp")} type="tel" dir="ltr" maxLength={20} /></Field>
+                <Field label={t("join.email")} hint={t("join.emailHint")} error={err("email")}><input {...text("email")} onChange={(e) => set("email", emailText(e.target.value))} type="email" dir="ltr" maxLength={120} /></Field>
+                <Field label={t("join.whatsapp")} error={err("whatsapp")}><PhoneInput label={t("join.whatsapp")} value={f.whatsapp} invalid={errors.whatsapp} onChange={(v) => set("whatsapp", v)} /></Field>
                 <Field label={t("join.school")} error={err("school")}><input {...text("school")} maxLength={120} /></Field>
               </div>
               <Choice label={t("join.grade")} error={err("grade")} value={f.grade} onChange={(v) => set("grade", v)} options={GRADES.map((n) => [n, t("join.gradeN", { n })])} />

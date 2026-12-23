@@ -182,7 +182,10 @@ describe("enrollments are admin-controlled", () => {
     await assertFails(getDocs(query(collection(as.teacher2(), "enrollments"), where("courseId", "==", "arduino"))));
   });
   test("student may only request to join, for themselves", async () => {
-    await assertSucceeds(setDoc(doc(as.bob(), "enrollmentRequests/bob_arduino"), { uid: "bob", courseId: "arduino", createdAt: serverTimestamp() }));
+    const ask = () => setDoc(doc(as.bob(), "enrollmentRequests/bob_arduino"), { uid: "bob", courseId: "arduino", createdAt: serverTimestamp() });
+    await assertFails(ask()); // under 18, and no guardian's details yet
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), "studentInfo/bob"), { parentPhone: "+201001234569" }));
+    await assertSucceeds(ask());
     await assertFails(setDoc(doc(as.bob(), "enrollmentRequests/alice_arduino"), { uid: "alice", courseId: "arduino", createdAt: serverTimestamp() }));
     await assertFails(setDoc(doc(as.bob(), "enrollmentRequests/bob_arduino"), { uid: "bob", courseId: "arduino", createdAt: serverTimestamp(), active: true }));
   });
@@ -462,7 +465,7 @@ describe("student records, mentors, attendance marks and course scores", () => {
   const mentor = (uid = "mentor1") => env.authenticatedContext(uid).firestore();
   const info = (over = {}) => ({
     nameAr: "أليس محمد", nameEn: "Alice Mohamed", email: "a@example.com", governorate: "Giza", school: "STEM October",
-    gradeLevel: "Grade 7", parentName: "Mona", parentPhone: "01001234567", relation: "mother", updatedAt: serverTimestamp(), ...over,
+    gradeLevel: "Grade 7", parentName: "Mona", parentPhone: "+201001234569", relation: "mother", updatedAt: serverTimestamp(), ...over,
   });
   const assign = (by, over = {}) => ({ mentors: { arduino: "mentor1" }, mentorUids: ["mentor1"], courseId: "arduino", updatedAt: serverTimestamp(), updatedBy: by, ...over });
   const mark = (over = {}) => ({ uid: "alice", sessionId: "s1", courseId: "arduino", status: "present", updatedAt: serverTimestamp(), updatedBy: "teacher1", ...over });
@@ -479,8 +482,8 @@ describe("student records, mentors, attendance marks and course scores", () => {
     await put("attendance/s1_bob", { uid: "bob", sessionId: "s1", courseId: "arduino", minutes: 5 });
     await put("mentoring/alice", { mentors: { arduino: "mentor1" }, mentorUids: ["mentor1"], courseId: "arduino" });
     await put("studentInfo/alice", { nameAr: "أليس", parentPhone: "010" });
-    await put("contacts/alice", { whatsapp: "01001234567" });
-    await put("contacts/bob", { whatsapp: "01001234568" });
+    await put("contacts/alice", { whatsapp: "+201001234567" });
+    await put("contacts/bob", { whatsapp: "+201001234568" });
   });
 
   test("online or full course: grading staff and admins choose it, and change nothing else", async () => {
@@ -551,7 +554,7 @@ describe("student records, mentors, attendance marks and course scores", () => {
     for (const db of [as.bob(), as.teacher(), mentor()]) await assertFails(getDoc(doc(db, "studentInfo/alice")));
   });
   test("an admin corrects a student's details, within the same limits; other staff can't", async () => {
-    const phone = (db, uid, whatsapp = "01009998887") => setDoc(doc(db, `contacts/${uid}`), { whatsapp, updatedAt: serverTimestamp() });
+    const phone = (db, uid, whatsapp = "+201009998887") => setDoc(doc(db, `contacts/${uid}`), { whatsapp, updatedAt: serverTimestamp() });
     await assertSucceeds(setDoc(doc(as.admin(), "studentInfo/alice"), info({ school: "New school" })));
     await assertSucceeds(phone(as.admin(), "alice"));
     await assertFails(setDoc(doc(as.admin(), "studentInfo/alice"), info({ nameEn: "" })));
@@ -581,8 +584,63 @@ describe("student records, mentors, attendance marks and course scores", () => {
     await assertSucceeds(getDoc(doc(as.admin(), "loginEmails/alice")));
     for (const db of [as.bob(), as.teacher(), mentor(), as.anon()]) await assertFails(getDoc(doc(db, "loginEmails/alice")));
   });
+  test("under 18: a guardian is required, with a number of their own", async () => {
+    const save = (over) => setDoc(doc(as.alice(), "studentInfo/alice"), info(over));
+    const none = { parentName: "", parentPhone: "", relation: "" };
+    await assertFails(save(none));
+    await assertFails(save({ relation: "" }));
+    await assertFails(save({ parentPhone: "+201001234567" })); // alice's own WhatsApp
+    await assertFails(setDoc(doc(as.admin(), "studentInfo/alice"), info({ parentPhone: "+201001234567" })));
+    await assertSucceeds(setDoc(doc(as.admin(), "studentInfo/alice"), info(none))); // an admin may not know them yet
+    await assertSucceeds(save());
+    await assertFails(setDoc(doc(as.alice(), "contacts/alice"), { whatsapp: "+201001234569", updatedAt: serverTimestamp() })); // now the guardian's
+    await put("users/alice", { name: "Alice", locale: "en", ageGroup: "18+", createdAt: Timestamp.now() });
+    await assertSucceeds(save(none));
+  });
+  test("a phone number is digits with its country code", async () => {
+    const save = (whatsapp) => setDoc(doc(as.alice(), "contacts/alice"), { whatsapp, updatedAt: serverTimestamp() });
+    for (const ok of ["+201112345678", "+966501234567", "+12025550123"]) await assertSucceeds(save(ok));
+    for (const no of ["01001234567", "+20 100 123 4567", "+201301234567", "+20100123456", "+966abc", "+0123456789", 201001234567]) await assertFails(save(no));
+  });
+  test("a student is signed in on two browsers and two apps at most", async () => {
+    const from = (uid, at) => env.authenticatedContext(uid, { auth_time: at }).firestore();
+    const seen = Timestamp.fromMillis(Date.now() - DAY);
+    const old = (id) => ({ id, name: "Chrome", seen });
+    const now = (id, over) => ({ id, name: "Chrome", seen: serverTimestamp(), ...over });
+    const save = (db, data, uid = "alice") => setDoc(doc(db, `signIns/${uid}`), { web: {}, app: {}, out: [], ...data });
+    const opens = (db) => getDoc(doc(db, "tasks/t1"));
+
+    await assertSucceeds(opens(from("alice", 1))); // no list yet
+    await assertFails(save(from("alice", 1), { web: { 2: now("b") } })); // someone else's sign-in
+    await assertFails(save(from("alice", 1), { web: { 1: now("a") } }, "bob"));
+    await assertFails(save(from("alice", 1), { web: { 1: now("a", { seen }) } }));
+    await assertFails(save(from("alice", 1), { web: { 1: now("a", { x: 1 }) } }));
+    await assertFails(save(from("alice", 1), { web: { 1: now("a") }, out: ["5"] }));
+    await assertSucceeds(save(from("alice", 1), { web: { 1: now("a") } }));
+    await assertFails(opens(from("alice", 2)));
+
+    await put("signIns/alice", { web: { 1: old("a"), 2: old("b") }, app: {}, out: [] });
+    await assertSucceeds(opens(from("alice", 2)));
+    await assertFails(opens(from("alice", 3)));
+    await assertFails(save(from("alice", 3), { web: { 1: old("a"), 2: old("b"), 3: now("c") } })); // the third
+    await assertFails(save(from("alice", 3), { web: { 1: old("a"), 2: old("changed") } }));
+    await assertSucceeds(save(from("alice", 3), { web: { 1: old("a"), 2: old("b") }, app: { 3: now("c") } })); // the player beside them
+    await assertSucceeds(opens(from("alice", 3)));
+    await assertSucceeds(save(from("alice", 3), { web: { 1: old("a"), 2: old("b") } })); // logging out frees the place
+
+    for (const db of [as.bob(), as.teacher(), mentor(), as.anon()]) await assertFails(getDoc(doc(db, "signIns/alice")));
+    await assertSucceeds(getDoc(doc(as.admin(), "signIns/alice")));
+    await assertFails(save(as.admin(), { web: { 1: old("a"), 2: old("b"), 9: old("z") } }));
+    await assertFails(save(as.teacher(), { web: { 1: old("a") }, out: ["2"] }));
+    await assertSucceeds(save(as.admin(), { web: { 1: old("a") }, out: ["2"] }));
+    await assertFails(opens(from("alice", 2)));
+    await assertFails(save(from("alice", 2), { web: { 1: old("a"), 2: now("b") }, out: ["2"] })); // ended: it can't come back
+    await assertFails(save(from("alice", 4), { web: { 1: old("a"), 4: now("b") } })); // nor clear that list
+    await assertSucceeds(save(from("alice", 4), { web: { 1: old("a"), 4: now("b") }, out: ["2"] })); // logging in again is fine
+    await assertFails(deleteDoc(doc(from("alice", 4), "signIns/alice")));
+  });
   test("WhatsApp: the student, admins and that student's mentor", async () => {
-    await assertSucceeds(setDoc(doc(as.alice(), "contacts/alice"), { whatsapp: "+20 100 123 4567", updatedAt: serverTimestamp() }));
+    await assertSucceeds(setDoc(doc(as.alice(), "contacts/alice"), { whatsapp: "+201001234560", updatedAt: serverTimestamp() }));
     await assertFails(setDoc(doc(as.alice(), "contacts/alice"), { whatsapp: "javascript:x", updatedAt: serverTimestamp() }));
     await assertSucceeds(getDoc(doc(mentor(), "contacts/alice")));
     await assertSucceeds(getDoc(doc(as.admin(), "contacts/alice")));

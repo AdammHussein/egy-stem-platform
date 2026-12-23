@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { errorMessage, saveStudentDetails } from "../../firebase/api";
 import { useI18n } from "../../i18n/I18nProvider";
-import { INFO_KEYS, infoProblems } from "../../lib/studentInfo";
+import { INFO_KEYS, infoProblems, infoValues } from "../../lib/studentInfo";
 import InfoFields from "../../components/InfoFields";
 import { Button, Field, Notice, useToast } from "../../components/ui";
 
@@ -11,13 +11,14 @@ const AGES = [["8-12", "auth.age8"], ["13-17", "auth.age13"], ["18+", "auth.age1
 export default function EditStudent({ r, onDone, onCancel }) {
   const { t } = useI18n();
   const toast = useToast();
-  const [f, setF] = useState(() => ({ name: r.name || "", ageGroup: r.ageGroup || "", ...Object.fromEntries(INFO_KEYS.map((k) => [k, r[k] || ""])) }));
+  const [start] = useState(() => ({ name: r.name || "", ageGroup: r.ageGroup || "", ...infoValues(r) }));
+  const [f, setF] = useState(start);
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
   const save = async (e) => {
     e.preventDefault();
-    const untouched = !r.complete && INFO_KEYS.every((k) => f[k].trim() === (r[k] || "")); // only the account's name or age changes
+    const untouched = !r.complete && INFO_KEYS.every((k) => f[k].trim() === start[k]); // only the account's name or age changes
     const bad = untouched ? {} : infoProblems(f, { parent: false }, t);
     if (!f.name.trim()) bad.name = t("common.required");
     setErrors(bad);

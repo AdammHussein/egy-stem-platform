@@ -230,3 +230,5 @@ details.panel > summary { cursor: pointer; }
 .my-certs { margin-block-end: 24px; }
 /* On a phone the icons would cover the names. The same button is inside the details. */
 @media (max-width: 520px) { .sheet .edit-btn { display: none; } }
+/* A phone number reads left to right in both languages: country, then number. */
+.phone { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 8px; direction: ltr; }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { COMMITTEES, answerErrors, detailErrors, isSchoolEmail, questionsOf, toApplication } from "../../shared/logic/team.js";
 
-const details = { name: "Omar Ali", email: "omar@example.com", whatsapp: "01000000001", school: "STEM", grade: "11", enrolled: "no", levels: [] };
+const details = { name: "Omar Ali", email: "omar@example.com", whatsapp: "+201000000001", school: "STEM", grade: "11", enrolled: "no", levels: [] };
 
 test("the form is the one EGY STEM wrote: four committees, each with its own pages", () => {
   assert.deepEqual(COMMITTEES.map((c) => [c.id, questionsOf(c.id).length]), [["marketing", 4], ["technical", 6], ["media", 4], ["it", 4]]);

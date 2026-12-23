@@ -2,6 +2,8 @@
 // The page, the admin's lists and the Excel file are all built from here. After adding, renaming or removing a
 // question, change the same key in firestore.rules (applications): tests/rules checks that the two agree.
 //   kind: "text" (a long answer), "choice" (one of `options`; `other` adds a free answer), "link"
+import { emailOk, phoneOk } from "./contact.js";
+
 const YES_NO = ["yes", "no"];
 const ask = (key, en, ar, more) => ({ key, kind: "text", required: true, label: { en, ar }, ...more });
 
@@ -99,9 +101,9 @@ export const isSchoolEmail = (email) => /@(.+\.)?edu(\.[a-z]{2})?$|\.edu(\.[a-z]
 export function detailErrors(f) {
   const bad = {};
   for (const k of ["name", "email", "whatsapp", "school"]) if (f[k].trim().length < 2) bad[k] = "common.required";
-  if (!bad.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email.trim())) bad.email = "info.badEmail";
+  if (!bad.email && !emailOk(f.email)) bad.email = "info.badEmail";
   else if (!bad.email && isSchoolEmail(f.email)) bad.email = "join.schoolEmail";
-  if (!bad.whatsapp && !/^[+0-9 ]{8,20}$/.test(f.whatsapp.trim())) bad.whatsapp = "info.badPhone";
+  if (!bad.whatsapp && !phoneOk(f.whatsapp)) bad.whatsapp = "info.badPhone";
   if (!GRADES.includes(f.grade)) bad.grade = "join.pick";
   if (!YES_NO.includes(f.enrolled)) bad.enrolled = "join.pick";
   return bad;

@@ -5,7 +5,9 @@ import Footer from "./components/Footer";
 import Zaki from "./components/Zaki";
 import { PageSkeleton } from "./components/ui";
 import OffDuty from "./components/OffDuty";
+import DeviceLimit from "./components/DeviceLimit";
 import { RequireAuth, RequireRole } from "./auth/guards";
+import GuardianGate from "./auth/GuardianGate";
 import { useAuth } from "./auth/AuthProvider";
 import { useI18n } from "./i18n/I18nProvider";
 
@@ -47,8 +49,11 @@ function NotFound() {
 }
 
 function App() {
+  const { device } = useAuth();
+  const { pathname } = useLocation();
+  if (device.state === "full") return <DeviceLimit />;
   // The Windows player shows a lecture with no site around it.
-  if (/^\/player(\/|$)/.test(useLocation().pathname)) {
+  if (/^\/player(\/|$)/.test(pathname)) {
     return (
       <Suspense fallback={<PageSkeleton />}>
         <Routes>
@@ -84,6 +89,7 @@ function Start() {
 
 function Site() {
   const authed = (el) => <RequireAuth>{el}</RequireAuth>;
+  const student = (el) => authed(<GuardianGate>{el}</GuardianGate>);
   const staff = (el) => <RequireRole roles={["instructor", "admin"]}>{el}</RequireRole>;
   return (
     <>
@@ -97,15 +103,15 @@ function Site() {
             <Route path="/register" element={<Register />} />
             <Route path="/courses" element={<Courses />} />
             <Route path="/courses/:courseId" element={<CourseDetail />} />
-            <Route path="/learn" element={authed(<MyPage />)} />
-            <Route path="/profile" element={authed(<MyPage />)} />
-            <Route path="/watch/:sessionId" element={authed(<Watch />)} />
-            <Route path="/tasks/:taskId" element={authed(<TaskPage />)} />
-            <Route path="/grades" element={authed(<Grades />)} />
+            <Route path="/learn" element={student(<MyPage />)} />
+            <Route path="/profile" element={student(<MyPage />)} />
+            <Route path="/watch/:sessionId" element={student(<Watch />)} />
+            <Route path="/tasks/:taskId" element={student(<TaskPage />)} />
+            <Route path="/grades" element={student(<Grades />)} />
             <Route path="/inbox" element={authed(<Inbox />)} />
             <Route path="/consent" element={authed(<Consent />)} />
-            <Route path="/join-team" element={authed(<JoinTeam />)} />
-            <Route path="/feedback" element={authed(<Feedback />)} />
+            <Route path="/join-team" element={student(<JoinTeam />)} />
+            <Route path="/feedback" element={student(<Feedback />)} />
             <Route path="/my-info" element={authed(<MyInfo />)} />
             <Route path="/mentor" element={<RequireRole roles={["mentor"]}><Mentor /></RequireRole>} />
             <Route path="/teach" element={staff(<Teach />)} />

@@ -74,7 +74,7 @@ npm test
 | A student cannot modify `role`, grades or enrollments | `tests/rules` (users, grades and enrollments suites) |
 | A grade is invisible until published | `tests/rules` "grades: invisible until published" |
 | An AI score is never published without approval | `tests/rules` (suggestions) and `tests/worker` "no grade is written" |
-| A third device is rejected | `tests/integration` "device limit (2 per student)". Encrypted videos only, so not in use until the key server is deployed |
+| A third device is rejected | `tests/rules` "a student is signed in on two browsers and two apps at most" |
 | Removing the watermark pauses the video | `web` "watermark tamper protection" |
 | Video cost is under $200/year at 12,000 h | `npm run cost`: about **$8/year** (R2 storage only; egress is free) |
 
@@ -136,7 +136,7 @@ Step by step, in Arabic: **[docs/deploy.md](docs/deploy.md)**. In short: Firebas
 
 ## Not done yet
 
-- **Encrypted videos and the 2-device limit** need the key server in `functions/`, and Firebase runs that only on its paid plan.
+- **Encrypted videos** need the key server in `functions/`, and Firebase runs that only on its paid plan.
 - **Code signing** for the Windows installer (Windows shows a SmartScreen warning until it's signed).
 - **AI assistant character and animations**: to be designed together at the end.
 - Later phases: parent view, payment gateway, file upload for submissions.

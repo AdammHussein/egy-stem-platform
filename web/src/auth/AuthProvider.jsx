@@ -1,9 +1,10 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { onIdTokenChanged, signOut } from "firebase/auth";
 import { doc, onSnapshot } from "firebase/firestore";
-import { rememberLoginEmail } from "../firebase/api";
+import { leaveThisDevice, rememberLoginEmail } from "../firebase/api";
 import { auth, db } from "../firebase/config";
 import { useNow } from "../lib/useNow";
+import { markLeaving, thisDevice, useDevice } from "./useDevice";
 import { can, offDuty } from "../../../shared/logic/staff.js";
 
 const AuthContext = createContext(null);
@@ -15,12 +16,16 @@ const AuthContext = createContext(null);
  *           "offduty" = a mentor or instructor locked outside their work hours.
  * can(p)  - is this staff switch on for me (content, grades, attendance, messages)
  * profile - users/{uid} document
+ * device  - students only: is this sign-in one of their allowed devices (useDevice.js)
+ * ended   - an admin signed this device out; the login page says so
  */
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(undefined);
   const [claim, setClaim] = useState("student");
   const [roleDoc, setRoleDoc] = useState(undefined); // undefined = still loading, null = none
   const [profile, setProfile] = useState(null);
+  const [sid, setSid] = useState(null);
+  const [ended, setEnded] = useState(false);
 
   useEffect(
     () =>
@@ -34,6 +39,8 @@ export function AuthProvider({ children }) {
         }
         const token = await u.getIdTokenResult();
         setClaim(token.claims.role || "student");
+        setSid(String(token.claims.auth_time));
+        setEnded(false);
         setUser(u);
         rememberLoginEmail(u).catch(() => {}); // tried again next time
       }),
@@ -65,7 +72,9 @@ export function AuthProvider({ children }) {
 
   const now = useNow(30_000);
   const role = offDuty(roleDoc, now) ? "offduty" : roleDoc?.role || claim;
-  const loading = user === undefined || (!!user && roleDoc === undefined);
+  const isStudent = Boolean(user) && roleDoc !== undefined && role === "student";
+  const device = useDevice({ uid, sid, on: isStudent, onOut: () => { setEnded(true); signOut(auth); } });
+  const loading = user === undefined || (!!user && roleDoc === undefined) || (isStudent && device.state === "checking");
   const value = useMemo(
     () => ({
       user,
@@ -76,9 +85,18 @@ export function AuthProvider({ children }) {
       isStaff: role === "admin" || role === "instructor",
       can: (p) => can(role, roleDoc?.perms, p),
       hours: roleDoc?.hours || null,
-      logout: () => signOut(auth),
+      device: isStudent ? device : { state: "in" },
+      ended,
+      logout: async () => {
+        if (isStudent && sid) {
+          markLeaving(sid);
+          // Offline this never settles, and logging out shouldn't wait for it.
+          await Promise.race([leaveThisDevice(uid, thisDevice(sid)).catch(() => {}), new Promise((done) => setTimeout(done, 2000))]);
+        }
+        await signOut(auth);
+      },
     }),
-    [user, role, roleDoc, profile, loading]
+    [user, uid, sid, role, roleDoc, profile, loading, isStudent, device, ended]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

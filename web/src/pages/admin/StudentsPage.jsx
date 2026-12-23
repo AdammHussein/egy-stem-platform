@@ -13,7 +13,9 @@ import { downloadXlsx } from "../../lib/xlsx";
 import { Button, Empty, Field, Pill, Skeleton, useToast } from "../../components/ui";
 import { MentorPicker, useMentors } from "../teach/MentorPicker";
 import ModeSelect from "../../components/ModeSelect";
+import Devices from "./Devices";
 import EditStudent from "./EditStudent";
+import { samePhone } from "../../../../shared/logic/contact.js";
 import { MODES } from "../../../../shared/logic/score.js";
 
 /** Runs one action at a time, says how it went, then reloads the list. */
@@ -83,7 +85,7 @@ function Waiting({ records, title, reload }) {
               <li key={c.id} className="row-between">
                 <div className="stack" style={{ gap: 2 }}>
                   <span>{who(c.id)}</span>
-                  <span className="small"><span dir="auto">{c.parentName}</span> · {t(`consent.${c.relation}`)} · <Wa n={c.parentPhone} /></span>
+                  <span className="small"><span dir="auto">{c.parentName}</span> · {t(`consent.${c.relation}`)} · <Wa n={c.parentPhone} />{samePhone(c.parentPhone, records[c.id]?.whatsapp) && <> <Pill tone="warn">{t("staff.sameNumber")}</Pill></>}</span>
                 </div>
                 <div className="row">
                   <Button size="sm" loading={busy === `c${c.id}`} onClick={() => run(`c${c.id}`, () => reviewConsent({ uid: c.id, status: "verified" }))}>{t("admin.verify")}</Button>
@@ -182,6 +184,7 @@ function Details({ r, enrollments, courses, title, mentors, reload, onEdit }) {
           </Button>
         </div>
       </section>
+      <Devices uid={r.uid} />
     </div>
   );
 }

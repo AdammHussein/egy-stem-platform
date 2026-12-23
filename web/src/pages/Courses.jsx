@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { collection, doc, orderBy, query, serverTimestamp, setDoc, where } from "firebase/firestore";
 import { BookOpen } from "lucide-react";
 import { db } from "../firebase/config";
 import { useAuth } from "../auth/AuthProvider";
+import { useNeedsGuardian } from "../auth/GuardianGate";
 import { useI18n } from "../i18n/I18nProvider";
 import { useLive } from "../lib/useFirestore";
 import { react } from "../lib/zaki";
@@ -23,6 +24,8 @@ function Courses() {
   const { t, L } = useI18n();
   const { user } = useAuth();
   const toast = useToast();
+  const navigate = useNavigate();
+  const needsGuardian = useNeedsGuardian();
   const [params, setParams] = useSearchParams();
   const track = params.get("track") || "all";
   const [busyId, setBusyId] = useState(null);
@@ -42,6 +45,7 @@ function Courses() {
   const requested = (id) => requests.data?.some((r) => r.courseId === id);
 
   const requestJoin = async (courseId) => {
+    if (needsGuardian) return navigate("/my-info", { state: { need: true } });
     setBusyId(courseId);
     setError("");
     try {

@@ -1,11 +1,11 @@
 import {
-  addDoc, arrayRemove, arrayUnion, collection, deleteDoc, doc, getDoc, getDocs, limit, orderBy, query, runTransaction, serverTimestamp, setDoc, Timestamp,
-  updateDoc, where, writeBatch,
+  addDoc, arrayRemove, arrayUnion, collection, deleteDoc, doc, getDoc, getDocs, limit, orderBy, query, runTransaction, serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch, deleteField, FieldPath,
 } from "firebase/firestore";
 import { sendPasswordResetEmail } from "firebase/auth";
 import { auth, db } from "./config";
 import { INFO_KEYS } from "../lib/studentInfo";
 import { isEnrollmentActive } from "../lib/data";
+import { joinDevices } from "../../../shared/logic/devices.js";
 import { studentCode } from "../../../shared/logic/outreach.js";
 
 // Staff actions, written straight to Firestore. firestore.rules decide who may do each one, so a
@@ -172,6 +172,29 @@ export async function saveStudentDetails(r, f, withInfo) {
   addAudit(batch, "editStudent", { uid: r.uid, fields: Object.keys(f).filter((k) => f[k].trim() !== (r[k] || "")) });
   await batch.commit();
 }
+
+/** Student: put this sign-in on their list of devices. Two devices joining at once can't both take the last place. */
+export const joinThisDevice = (uid, me) => runTransaction(db, async (tx) => {
+  const ref = doc(db, "signIns", uid);
+  const data = (await tx.get(ref)).data();
+  const { next } = joinDevices(data, me);
+  if (!next) return;
+  next[me.sid] = { ...next[me.sid], seen: serverTimestamp() };
+  tx.set(ref, { web: data?.web || {}, app: data?.app || {}, out: data?.out || [], [me.kind]: next });
+});
+
+/** Student: logging out frees this device's place. */
+export const leaveThisDevice = (uid, { kind, sid }) => updateDoc(doc(db, "signIns", uid), new FieldPath(kind, sid), deleteField());
+
+/** Admin: end these sign-ins. Each device logs out by itself, and courses stop opening on it at once. */
+export const signOutDevices = (uid, sids) => runTransaction(db, async (tx) => {
+  const ref = doc(db, "signIns", uid);
+  const data = (await tx.get(ref)).data();
+  if (!data) return;
+  const keep = (group) => Object.fromEntries(Object.entries(group || {}).filter(([k]) => !sids.includes(k)));
+  tx.set(ref, { web: keep(data.web), app: keep(data.app), out: [...new Set([...(data.out || []), ...sids])].slice(-50) });
+  addAudit(tx, "signOutDevices", { uid, count: sids.length });
+});
 
 /** Admin: Firebase emails the student a link to choose a new password. Nobody ever sees the password itself. */
 export async function sendPasswordLink({ uid, email, locale }) {

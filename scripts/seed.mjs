@@ -135,18 +135,18 @@ for (const [n, minutes] of [[1, 85], [2, 20]]) {
 await db.doc(`mentoring/${student}`).set({ mentors: { "arduino-kids": mentor }, mentorUids: [mentor], courseId: "arduino-kids", updatedAt: Timestamp.now(), updatedBy: adminUid });
 await db.doc(`studentInfo/${student}`).set({
   nameAr: "مريم أحمد علي", nameEn: "Mariam Ahmed Ali", email: "mariam@example.com", governorate: "Giza", school: "Demo Language School", gradeLevel: "Grade 5",
-  parentName: "Demo Parent", parentPhone: "01000000000", relation: "mother", updatedAt: Timestamp.now(),
+  parentName: "Demo Parent", parentPhone: "+201000000000", relation: "mother", updatedAt: Timestamp.now(),
 });
-await db.doc(`contacts/${student}`).set({ whatsapp: "01000000001", updatedAt: Timestamp.now() });
+await db.doc(`contacts/${student}`).set({ whatsapp: "+201000000001", updatedAt: Timestamp.now() });
 await db.doc(`studentInfo/${student3}`).set({
   nameAr: "عمر خالد", nameEn: "Omar Khaled", email: "omar@example.com", governorate: "Giza", school: "October STEM School", gradeLevel: "Grade 10",
-  parentName: "خالد", parentPhone: "01000000004", relation: "father", updatedAt: Timestamp.now(),
+  parentName: "خالد", parentPhone: "+201000000004", relation: "father", updatedAt: Timestamp.now(),
 });
-await db.doc(`contacts/${student3}`).set({ whatsapp: "01000000003", updatedAt: Timestamp.now() });
+await db.doc(`contacts/${student3}`).set({ whatsapp: "+201000000003", updatedAt: Timestamp.now() });
 // The admin's page gives student IDs and copies the numbers by itself the first time it is opened.
 await db.doc(`enrollmentRequests/${student2}_robotics-l1`).set({ uid: student2, courseId: "robotics-l1", note: null, createdAt: Timestamp.now() });
-await db.doc(`roles/${mentor}`).set({ phone: "01000000008", hours: { days: [6, 7, 1, 2, 3], from: 960, to: 1200, lock: false } }, { merge: true });
-await db.doc(`roles/${teacher}`).set({ phone: "01000000009" }, { merge: true });
+await db.doc(`roles/${mentor}`).set({ phone: "+201000000008", hours: { days: [6, 7, 1, 2, 3], from: 960, to: 1200, lock: false } }, { merge: true });
+await db.doc(`roles/${teacher}`).set({ phone: "+201000000009" }, { merge: true });
 
 console.log("Seeded the emulators: 6 users, 2 courses x 8 sessions, 4 tasks, 2 enrollments.");
 console.log("Sign-ins are listed at the top of scripts/seed.mjs. Videos: run video/encode.mjs with --register.");

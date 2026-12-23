@@ -32,8 +32,8 @@ beforeEach(async () => {
     put("roles/teach", staff("instructor")), put("roles/teach2", staff("instructor")), put("roles/ment", staff("mentor")),
     put("enrollments/alice_arduino", { uid: "alice", courseId: "arduino", active: true, expiresAt: null }),
     put("mentoring/alice", { mentors: { arduino: "ment" }, mentorUids: ["ment"] }),
-    put("contacts/alice", { whatsapp: "01000000001" }), put("contacts/bob", { whatsapp: "01000000002" }),
-    put("phones/alice_arduino", { uid: "alice", courseId: "arduino", whatsapp: "01000000001" }),
+    put("contacts/alice", { whatsapp: "+201000000001" }), put("contacts/bob", { whatsapp: "+201000000002" }),
+    put("phones/alice_arduino", { uid: "alice", courseId: "arduino", whatsapp: "+201000000001" }),
     put("sessions/s1", { courseId: "arduino", title: "S1" }),
     put("tasks/t1", task),
     put("submissions/t1_alice", { uid: "alice", taskId: "t1", courseId: "arduino", text: "x", status: "submitted" }),
@@ -160,13 +160,13 @@ describe("student IDs and phone numbers", () => {
     const save = (u, copy) => {
       const db = as(u);
       const b = writeBatch(db);
-      b.set(doc(db, `contacts/${u}`), { whatsapp: "01111111111", updatedAt: ts() });
+      b.set(doc(db, `contacts/${u}`), { whatsapp: "+201111111111", updatedAt: ts() });
       b.set(doc(db, `phones/${u}_arduino`), { uid: u, courseId: "arduino", whatsapp: copy });
       return b.commit();
     };
-    await assertSucceeds(save("alice", "01111111111"));
+    await assertSucceeds(save("alice", "+201111111111"));
     await assertFails(save("alice", "01222222222"));
-    await assertFails(save("bob", "01111111111")); // not enrolled
+    await assertFails(save("bob", "+201111111111")); // not enrolled
   });
 });
 
@@ -197,7 +197,7 @@ describe("messages out", () => {
 describe("team applications and course feedback", () => {
   const filled = (id) => Object.fromEntries(questionsOf(id).map((q) => [q.key, q.kind === "choice" ? "yes" : q.kind === "link" ? "https://drive.google.com/x" : "An answer"]));
   const app = (committee = "it", over = {}) => ({
-    ...toApplication({ name: "Alice", email: "a@example.com", whatsapp: "01000000001", school: "School", grade: "10", enrolled: "yes", levels: ["1"], committee, answers: filled(committee) }), updatedAt: ts(), ...over,
+    ...toApplication({ name: "Alice", email: "a@example.com", whatsapp: "+201000000001", school: "School", grade: "10", enrolled: "yes", levels: ["1"], committee, answers: filled(committee) }), updatedAt: ts(), ...over,
   });
   const send = (data, uid = "alice") => setDoc(doc(as("alice"), `applications/${uid}`), data);
   test("each committee's form is accepted as the page sends it, with its own questions only", async () => {
