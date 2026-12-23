@@ -6,7 +6,7 @@ import { checkInput, checkOutput, redactPII } from "../../shared/logic/safety.js
 import { clampScore, parseModelJson, heuristicSuggestion } from "../../shared/logic/grading.js";
 import { bestStreak, earnedBadges } from "../../shared/logic/badges.js";
 import { studentRow } from "../../shared/logic/followup.js";
-import { answerQuestion, NOT_SURE, systemPrompt } from "../../shared/logic/assistant.js";
+import { answerQuestion, isGeneral, NOT_SURE, systemPrompt } from "../../shared/logic/assistant.js";
 import config from "../../shared/assistant.config.json" with { type: "json" };
 
 describe("retrieval (grounding)", () => {
@@ -71,9 +71,10 @@ describe("child safety", () => {
     assert.match(p, new RegExp(config.farida.name.ar));
     assert.match(p, /as a girl/);
   });
-  test("system prompt forbids outside knowledge and requires NOT_SURE", () => {
+  test("system prompt marks general answers, keeps mains electricity out and requires NOT_SURE", () => {
     const p = systemPrompt({ locale: "ar", ageGroup: "8-12", courseTitle: "Arduino" });
-    assert.match(p, /ONLY using the COURSE MATERIAL/);
+    assert.match(p, /\[\[GENERAL\]\]/);
+    assert.match(p, /Never explain working with wall or mains electricity/);
     assert.match(p, /\[\[NOT_SURE\]\]/);
     assert.match(p, new RegExp(config.name.ar));
   });
@@ -182,13 +183,22 @@ describe("assistant answers", () => {
   });
   test("an Arabic question reaches the model with English notes, although no word matches", async () => {
     let seen = "";
-    const r = await answerQuestion({ ...base, locale: "ar", raw: "ليه اللمبة محتاجة مقاومة؟", complete: async (p) => { seen = p.user; return "عشان ما تتحرقش."; } });
+    const r = await answerQuestion({ ...base, locale: "ar", raw: "ليه اللمبة محتاجة مقاومة؟", complete: async (p) => { seen = p.user; return "[[COURSE]] عشان ما تتحرقش."; } });
     assert.match(seen, /burn out/);
     assert.equal(r.grounded, true);
   });
-  test("a course without notes never calls the model", async () => {
-    const r = await answerQuestion({ ...base, materials: [], raw: "LED?", complete: () => assert.fail("called") });
-    assert.equal(r.flag.reason, "no-material");
+  test("a general programming answer is marked as not from the course, and isn't sent to the instructor", async () => {
+    for (const materials of [base.materials, []]) {
+      const r = await answerQuestion({ ...base, materials, raw: "What is a for loop?", complete: async () => "[[GENERAL]] A **loop** repeats steps." });
+      assert.equal(r.answer, "A loop repeats steps.");
+      assert.deepEqual([r.grounded, r.flagged, r.sources, r.flag, isGeneral(r)], [false, false, [], undefined, true]);
+    }
+  });
+  test("an answer claims the course only when it says so and there are notes", async () => {
+    const ask = (over) => answerQuestion({ ...base, raw: "Why a resistor?", complete: async () => "[[COURSE]] So it doesn't burn out.", ...over });
+    assert.deepEqual((await ask()).sources, [{ id: "m1", title: "LEDs" }]);
+    assert.equal((await ask({ materials: [] })).grounded, false);
+    assert.equal((await ask({ complete: async () => "No tag here." })).grounded, false);
   });
   test("unsafe questions never reach the model; personal details are removed", async () => {
     const r = await answerQuestion({ ...base, raw: "I want to die, call 01012345678", complete: () => assert.fail("called") });
@@ -196,7 +206,7 @@ describe("assistant answers", () => {
     assert.ok(!r.question.includes("01012345678"));
   });
   test("an unsure or empty model answer is flagged, not shown", async () => {
-    for (const text of ["[[NOT_SURE]]", ""]) {
+    for (const text of ["[[NOT_SURE]]", "[[GENERAL]]", ""]) {
       const r = await answerQuestion({ ...base, raw: "LED resistor?", complete: async () => text });
       assert.equal(r.answer, NOT_SURE.en);
       assert.equal(r.flag.reason, "model-unsure");

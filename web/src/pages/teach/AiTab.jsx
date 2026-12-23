@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { isGeneral } from "../../../../shared/logic/assistant.js";
 import { collection, doc, limit, orderBy, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
 import { Check, Flag, MessagesSquare, Sparkles, X } from "lucide-react";
 import { auth, db } from "../../firebase/config";
@@ -130,7 +131,7 @@ export default function AiTab({ courseId }) {
                   <strong style={{ color: "var(--text)" }}>{names[l.uid] || l.uid.slice(0, 6)}</strong>
                   <span>{fmtDate(l.createdAt)}</span>
                   {l.flagged && <Pill tone="warn">flag</Pill>}
-                  {l.grounded && <Pill tone="ok">grounded</Pill>}
+                  {l.grounded ? <Pill tone="ok">{t("ai.fromCourse")}</Pill> : isGeneral(l) && <Pill>{t("ai.general")}</Pill>}
                 </div>
                 <p className="small"><strong>Q:</strong> {l.question}</p>
                 <p className="small muted" style={{ whiteSpace: "pre-wrap" }}><strong>A:</strong> {l.answer}</p>

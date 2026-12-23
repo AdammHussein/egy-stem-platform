@@ -132,7 +132,7 @@ Step by step, in Arabic: **[docs/deploy.md](docs/deploy.md)**. In short: Firebas
 - Named in `shared/assistant.config.json`. It is currently "Zaki / ذكي"; the final name is still TBD.
 - **Notes mode** is the default: free, unlimited and with no extra service. It finds the matching part of the course material and shows it. It quotes, it doesn't explain.
 - **AI mode** needs the Worker in `worker/` on Cloudflare's Workers Free plan ($0). The free daily allowance is about 400 answers (an estimate from Cloudflare's published prices), shared by everyone. When it runs out the site goes back to notes mode until the next day, so there is no bill. Limits: 10 AI questions a day and 3 a minute per student.
-- Answers come only from Teach > Materials. When unsure it says so and flags the instructor. Students under 18 need approved parental consent first.
+- In AI mode, answers come from Teach > Materials first. General programming, electronics and robotics questions are answered too, and labelled as general knowledge. When unsure or off topic it says so and flags the instructor. Students under 18 need approved parental consent first.
 
 ## Not done yet
 

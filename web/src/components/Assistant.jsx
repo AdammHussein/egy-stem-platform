@@ -5,6 +5,7 @@ import { Flag, Send, X } from "lucide-react";
 import { db } from "../firebase/config";
 import { errorMessage } from "../firebase/api";
 import { askAssistant } from "../lib/assistant";
+import { isGeneral } from "../../../shared/logic/assistant.js";
 import { useAuth } from "../auth/AuthProvider";
 import { useI18n } from "../i18n/I18nProvider";
 import { setAsk } from "../lib/zaki";
@@ -41,7 +42,7 @@ export default function Assistant({ courseId }) {
     if (!history.data || msgs.length) return;
     const past = [...history.data].reverse().flatMap((l) => [
       { role: "me", text: l.question },
-      { role: "bot", text: l.answer, flagged: l.flagged, sources: l.sources },
+      { role: "bot", text: l.answer, flagged: l.flagged, sources: l.sources, general: isGeneral(l) },
     ]);
     setMsgs(past);
   }, [history.data, msgs.length]);
@@ -81,7 +82,7 @@ export default function Assistant({ courseId }) {
     setMood("thinking");
     try {
       const r = await askAssistant({ courseId, courseTitle: L(course.data?.title) || courseId, question, locale, ageGroup: profile?.ageGroup, buddy: profile?.buddy });
-      setMsgs((m) => [...m, { role: "bot", text: r.answer, flagged: r.flagged, sources: r.sources }]);
+      setMsgs((m) => [...m, { role: "bot", text: r.answer, flagged: r.flagged, sources: r.sources, general: isGeneral(r) }]);
       setMood(r.flagged ? "confused" : "happy");
     } catch (err) {
       setMsgs((m) => [...m, { role: "bot", text: errorMessage(err, t), error: true }]);
@@ -124,9 +125,10 @@ export default function Assistant({ courseId }) {
         {msgs.map((m, i) => (
           <div key={i} className={`msg ${m.role}`}>
             {m.text}
-            {m.role === "bot" && (m.flagged || m.sources?.length > 0) && (
+            {m.role === "bot" && (m.flagged || m.general || m.sources?.length > 0) && (
               <div className="meta">
                 {m.flagged && <Pill tone="warn" icon={false}><Flag aria-hidden="true" />{t("ai.flagged")}</Pill>}
+                {m.general && <Pill>{t("ai.general")}</Pill>}
                 {m.sources?.map((s) => <Pill key={s.id}>{t("ai.sources")}: {s.title}</Pill>)}
               </div>
             )}

@@ -57,7 +57,7 @@ before(async () => {
 beforeEach(() => {
   calls = [];
   counters = {};
-  model = says("Because the resistor limits the current.");
+  model = says("[[COURSE]] Because the resistor limits the current.");
 });
 after(() => admin.app().delete());
 
@@ -79,6 +79,13 @@ describe("ask", () => {
     assert.equal((await post("/ask", q, { auth: "junk" })).status, 401);
     assert.equal((await post("/ask", q, { origin: "https://evil.test" })).status, 403);
     assert.equal(calls.length, 0);
+  });
+  test("a general programming answer is logged as not from the course, without a flag", async () => {
+    model = says("[[GENERAL]] A loop repeats steps.");
+    const r = await post("/ask", { ...q, question: "What is a loop?" }, { uid: "wadult" });
+    assert.deepEqual([r.body.answer, r.body.grounded, r.body.flagged, r.body.sources], ["A loop repeats steps.", false, false, []]);
+    assert.equal((await logs("wadult"))[0].grounded, false);
+    assert.equal((await db.collection("aiFlags").where("uid", "==", "wadult").get()).size, 0);
   });
   test("an unsure model flags the question for the instructor", async () => {
     model = says("[[NOT_SURE]]");
