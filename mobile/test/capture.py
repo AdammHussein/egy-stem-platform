@@ -39,10 +39,8 @@ def recording(name):
     frames = [Image.frombytes("L", (w, h), raw[i:i + w * h]) for i in range(0, len(raw) - w * h + 1, w * h)]
     if not frames:
         raise SystemExit(f"FAIL: the {name} recording has no frames")
-    # Skip the first few: the encoder starts with a frame from before the recording settles.
-    settled = frames[5:] or frames
-    settled[-1].save(f"captures/{name}-frame.png")
-    return max(visible_share(f) for f in settled)
+    frames[-1].save(f"captures/{name}-frame.png")
+    return max(visible_share(f) for f in frames)
 
 
 def screen_text():
