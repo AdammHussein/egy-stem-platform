@@ -62,7 +62,7 @@ npm test
 | `test:rules` | 71 | Students can't write roles, grades, points or enrollments. Only admins activate and give roles. Grades are hidden until published. AI suggestions can't publish. Live links are for enrolled students only. |
 | `test:worker` | 7 | The AI Worker against the real rules: enrollment, parental consent, limits, no grade is ever written |
 | `test:integration` | 9 | Encrypted-video key server: 401/403/404/200 and the 2-device limit |
-| `test:web` | 25 | Removing, hiding or covering the watermark pauses the video. Live link parsing and class windows. |
+| `test:web` | 27 | Removing, hiding or covering the watermark pauses the video. Live link parsing and class windows. |
 | `test:desktop` | 6 | Recording-program detection, and which links the Player opens |
 
 ## Acceptance criteria (spec section 11)
@@ -105,6 +105,10 @@ In Teach > Sessions, give a session a start time, a length and a link:
 
 The link is stored in `liveLinks/{sessionId}`, which only enrolled students and the course's instructors can read; the public session holds only the time. While the class runs, each student's open page records attendance once a minute in `attendance/{sessionId}_{uid}`, and the instructor sees "N attended · avg M min" on the session. After the class, encrypt the recording with `video/encode.mjs` and attach it to the same session.
 
+## Android app
+
+`mobile/` is the whole website in a window Android won't let anyone capture (`FLAG_SECURE`), with no other libraries. The site recognises it by `EGYSTEMApp/` in the user agent and plays recordings there. `.github/workflows/mobile.yml` builds it, tests on Android 11 and 15 emulators that it can't be captured, and publishes it at `releases/download/android/EGY-STEM.apk`. The signing key is outside the repository; without it, students must uninstall before updating.
+
 ## Windows Player
 
 `desktop/` is the EGY STEM Player, and it is only a video player: play, seek, speed, sound and full screen. Clicking a lecture on the website opens it there through an `egystem://watch/{sessionId}` link, which loads the site's `/player/{sessionId}` page. Windows leaves the window out of screenshots, screen recordings and screen shares (`setContentProtection`, Windows 10 2004+ and 11), and the video pauses while a known recording program runs (OBS, Bandicam, Camtasia and others). Students log in once with their normal account.
@@ -134,4 +138,4 @@ Step by step, in Arabic: **[docs/deploy.md](docs/deploy.md)**. In short: Firebas
 - **Encrypted videos and the 2-device limit** need the key server in `functions/`, and Firebase runs that only on its paid plan.
 - **Code signing** for the Windows installer (Windows shows a SmartScreen warning until it's signed).
 - **AI assistant character and animations**: to be designed together at the end.
-- Later phases: parent view, payment gateway, file upload for submissions, Android app.
+- Later phases: parent view, payment gateway, file upload for submissions.

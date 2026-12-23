@@ -1,18 +1,18 @@
 import { useCallback, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
-import { CalendarClock, Download, Monitor, MonitorPlay, Radio } from "lucide-react";
+import { CalendarClock, Download, Monitor, MonitorPlay, Radio, Smartphone } from "lucide-react";
 import { auth, db, KEY_ENDPOINT, VIDEO_BASE } from "../firebase/config";
 import { useAuth } from "../auth/AuthProvider";
 import { useI18n } from "../i18n/I18nProvider";
 import { useLive } from "../lib/useFirestore";
-import { PLAYER_DOWNLOAD_URL, progressId } from "../lib/data";
+import { ANDROID_APP_URL, PLAYER_DOWNLOAD_URL, progressId } from "../lib/data";
 import { Empty, Notice, PageSkeleton, Pill } from "./ui";
 import SecureVideoPlayer from "./SecureVideoPlayer";
 import YouTubePlayer from "./YouTubePlayer";
 import { isYoutubeVideo, liveState, recordingReady } from "../lib/live";
 import { useNow } from "../lib/useNow";
-import { desktop, playerLink } from "../lib/desktop";
+import { desktop, device, playerLink, protectedApp } from "../lib/desktop";
 import { useCourseData } from "../lib/course";
 import { touchActivity } from "../lib/activity";
 
@@ -169,9 +169,30 @@ function LiveSection({ s, canSee, enrolled, watermark, labels }) {
   );
 }
 
-/** On the website: opens the session in the Windows player, or offers to install it. */
+/** On the website: opens the session in the Windows player or Android app, or offers to install it. */
 export function OpenInPlayer({ sessionId }) {
   const { t } = useI18n();
+  if (device === "ios") {
+    return (
+      <div className="panel stack">
+        <span className="row" style={{ gap: 12 }}><Smartphone aria-hidden="true" /> <strong>{t("app.iosTitle")}</strong></span>
+        <p style={{ maxWidth: "60ch" }}>{t("app.iosBody")}</p>
+      </div>
+    );
+  }
+  if (device === "android") {
+    return (
+      <div className="panel stack">
+        <span className="row" style={{ gap: 12 }}><Smartphone aria-hidden="true" /> <strong>{t("app.androidTitle")}</strong></span>
+        <p style={{ maxWidth: "60ch" }}>{t("app.androidBody")}</p>
+        <div className="row">
+          <a className="btn primary" href={playerLink(sessionId)}><MonitorPlay aria-hidden="true" />{t("app.androidOpen")}</a>
+          <a className="btn secondary" href={ANDROID_APP_URL}><Download aria-hidden="true" />{t("app.androidDownload")}</a>
+        </div>
+        <p className="small muted" style={{ maxWidth: "60ch" }}>{t("app.androidHint")}</p>
+      </div>
+    );
+  }
   return (
     <div className="panel stack">
       <span className="row" style={{ gap: 12 }}><Monitor aria-hidden="true" /> <strong>{t("app.onlyTitle")}</strong></span>
@@ -245,7 +266,7 @@ export default function SessionPlayer({ session: s }) {
   }
   if (video.loading) return <PageSkeleton />;
   if (!video.data) return <Empty>{t("course.noVideo")}</Empty>;
-  if (s.appOnly !== false && !desktop) return <OpenInPlayer sessionId={s.id} />;
+  if (s.appOnly !== false && !protectedApp) return <OpenInPlayer sessionId={s.id} />;
   if (progress.loading) return <PageSkeleton />;
   if (isYoutubeVideo(s.videoId)) {
     return <YoutubeRecording key={s.id} s={s} watermark={watermark} labels={labels} startAt={startAt} onTick={onTick} onPause={flushNow} />;

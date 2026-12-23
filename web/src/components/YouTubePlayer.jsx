@@ -148,7 +148,8 @@ export default function YouTubePlayer({ youtubeId, watermark, title, labels = {}
 
   const toggleFs = () => {
     if (document.fullscreenElement) document.exitFullscreen?.();
-    else wrapRef.current?.requestFullscreen?.();
+    else if (wrapRef.current?.requestFullscreen) wrapRef.current.requestFullscreen();
+    else setIsFs((x) => !x); // iPhones have no fullscreen for pages: fill the window instead
   };
 
   const message = blocked

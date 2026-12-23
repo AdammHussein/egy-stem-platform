@@ -12,7 +12,7 @@ This is why every video carries the student's name. If a recording leaks, the wa
 
 ## What is in use today
 
-Lectures are YouTube links played in the **Windows player**, with the watermark. The encrypted player below is built and tested but **not in use**: its key server needs Firebase's paid plan. Without it there is also **no 2-device limit**.
+Lectures are YouTube links played in the **Windows player and the Android app**, with the watermark. The encrypted player below is built and tested but **not in use**: its key server needs Firebase's paid plan. Without it there is also **no 2-device limit**.
 
 ## Encrypted web player (not in use yet)
 
@@ -38,12 +38,23 @@ Lectures are YouTube links played in the **Windows player**, with the watermark.
 
 **Known limits of the Desktop Player:**
 - **macOS 15 and later:** capture protection is unreliable, so there is no macOS build.
-- **No mobile version.** On a phone, a recording plays only if the instructor unticks "opens only in the Windows player".
 - **Virtual machines and HDMI capture cards** get around it.
 - Detecting recorders by process name catches common tools, not renamed or custom ones.
-- **"Windows app only" is a rule in the page, not a lock on YouTube.** Recordings show a download button on the website and play in the app. For encrypted videos the key checks still apply. For a YouTube video, an enrolled student with technical skills can still read its id or imitate the app, and then watch it on YouTube.
+- **"Apps only" is a rule in the page, not a lock on YouTube.** Recordings show a download button on the website and play in the app. For encrypted videos the key checks still apply. For a YouTube video, an enrolled student with technical skills can still read its id or imitate the app, and then watch it on YouTube.
 - **YouTube Unlisted links can leak.** The player covers YouTube's title, copy-link and "Watch on YouTube" buttons, which stops ordinary copying only. The watermark only exists inside the platform. Keep sensitive content to encrypted recordings, and remove the YouTube stream after the encrypted copy is up.
 - The installer isn't code-signed yet, so Windows shows a SmartScreen warning on first run.
+
+## Android app (`mobile/`)
+
+- The whole platform in one window with `FLAG_SECURE`: Android itself keeps it out of screenshots, screen recordings, screen sharing and the recent-apps preview, on every screen and in fullscreen. `mobile/test/capture.py` proves it on an emulator before each release.
+- Other apps can't record its sound (`allowAudioPlaybackCapture="false"`, Android 10 and later).
+- YouTube links never open outside it. Zoom and Meet links do, so those classes are not protected.
+
+**Known limits of the Android app:**
+- Another phone's camera, and **rooted phones**, get around it.
+- Live classes also play in a phone's normal browser, where nothing blocks recording.
+- **No iPhone app.** It needs a Mac, a paid Apple developer account, and iOS has no official way to block screenshots. Recordings therefore don't open on iPhone unless the instructor unticks the option.
+- The app isn't in Google Play, so Android asks the student to allow the installation. From 2027 Google plans to require a verified developer account for apps installed this way.
 
 ## Accounts and data
 

@@ -41,6 +41,15 @@ function Navbar() {
 
   const toggleLang = () => setLocale(locale === "ar" ? "en" : "ar");
 
+  const prefs = (
+    <>
+      <button type="button" className="lang-btn" onClick={toggleLang} lang={locale === "ar" ? "en" : "ar"}>
+        {t("nav.language")}
+      </button>
+      <ThemeToggle />
+    </>
+  );
+
   return (
     <>
       <nav className="navbar" aria-label="Main">
@@ -58,10 +67,7 @@ function Navbar() {
           </ul>
 
           <div className="nav-actions">
-            <button type="button" className="lang-btn" onClick={toggleLang} lang={locale === "ar" ? "en" : "ar"}>
-              {t("nav.language")}
-            </button>
-            <ThemeToggle />
+            <div className="nav-prefs">{prefs}</div>
             {user && (
               <Link to="/inbox" className="icon-btn" aria-label={t("nav.inbox")}>
                 <Bell aria-hidden="true" />
@@ -112,6 +118,7 @@ function Navbar() {
             <NavLink to="/register"><GraduationCap aria-hidden="true" />{t("nav.register")}</NavLink>
           </>
         )}
+        <div className="menu-prefs">{prefs}</div>
       </div>
     </>
   );

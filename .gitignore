@@ -31,3 +31,10 @@ emulator-data/
 # Generated copies of shared config
 worker/dist/
 .wrangler/
+
+# Android app
+mobile/.gradle/
+mobile/**/build/
+mobile/local.properties
+*.keystore
+*.jks

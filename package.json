@@ -14,6 +14,7 @@
     "test:worker": "firebase emulators:exec --only auth,firestore --project demo-egy-stem \"node --test tests/worker/*.test.js\"",
     "test:web": "npm --prefix web test",
     "test:desktop": "node --test desktop/test/*.test.js",
+    "test:mobile": "node -e \"fs.rmSync('mobile/build/t',{recursive:true,force:true});fs.mkdirSync('mobile/build/t',{recursive:true})\" && javac -d mobile/build/t mobile/app/src/main/java/com/egystem/app/Links.java mobile/test/LinksTest.java && java -cp mobile/build/t com.egystem.app.LinksTest",
     "test": "npm run test:unit && npm run test:rules && npm run test:integration && npm run test:worker && npm run test:web && npm run test:desktop",
     "cost": "node scripts/cost-estimate.mjs"
   },

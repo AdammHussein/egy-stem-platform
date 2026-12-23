@@ -64,6 +64,8 @@ export function getDeviceId() {
 
 // Windows app installer, attached to the latest GitHub release.
 export const PLAYER_DOWNLOAD_URL = "https://github.com/AdammHussein/egy-stem-platform/releases/latest/download/EGY-STEM-Player-Setup.exe";
+// Android app, kept up to date by .github/workflows/mobile.yml.
+export const ANDROID_APP_URL = "https://github.com/AdammHussein/egy-stem-platform/releases/download/android/EGY-STEM.apk";
 export const WHATSAPP_URL = "https://wa.me/201554883300";
 export const SITE_URL = import.meta.env.BASE_URL;
 export const LOGO_URL = `${import.meta.env.BASE_URL}logo.png`;

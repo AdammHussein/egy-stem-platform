@@ -11,8 +11,15 @@ function ThemeToggle() {
     localStorage.setItem("theme", theme);
   }, [theme]);
 
+  // The top bar and the phone menu each hold a switch: keep them showing the same thing.
+  useEffect(() => {
+    const sync = (e) => setTheme(e.detail);
+    window.addEventListener("egy:theme", sync);
+    return () => window.removeEventListener("egy:theme", sync);
+  }, []);
+
   const handleToggle = () => {
-    setTheme(theme === "light" ? "dark" : "light");
+    window.dispatchEvent(new CustomEvent("egy:theme", { detail: theme === "light" ? "dark" : "light" }));
   };
 
   return (

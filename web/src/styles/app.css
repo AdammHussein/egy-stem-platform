@@ -111,7 +111,7 @@
 .progress > span { display: block; height: 100%; background: var(--teal); border-radius: inherit; transition: width 0.4s var(--ease); }
 
 /* ---------- tabs ---------- */
-.tabs { display: flex; gap: 4px; overflow-x: auto; overflow-y: hidden; border-block-end: 1px solid var(--border); margin-block-end: 24px; scrollbar-width: thin; }
+.tabs { position: relative; display: flex; gap: 4px; overflow-x: auto; overflow-y: hidden; border-block-end: 1px solid var(--border); margin-block-end: 24px; scrollbar-width: thin; }
 .tabs button, .tabs a {
   flex: none; display: inline-flex; align-items: center; gap: 8px;
   padding: 12px 14px; background: none; border: 0; border-block-end: 2px solid transparent;
@@ -123,7 +123,7 @@
 .tabs .count { font-size: 0.75rem; background: var(--orange-soft); color: var(--orange); padding: 1px 7px; border-radius: 999px; }
 
 /* ---------- tables ---------- */
-.table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.table-wrap { position: relative; overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
 table.table { width: 100%; border-collapse: collapse; font-size: 0.9375rem; }
 .table th, .table td { padding: 12px 14px; text-align: start; border-block-end: 1px solid var(--border); vertical-align: middle; }
 .table th { font-size: 0.8125rem; font-weight: 600; color: var(--text-2); background: var(--surface-2); white-space: nowrap; }
@@ -165,6 +165,15 @@ table.table { width: 100%; border-collapse: collapse; font-size: 0.9375rem; }
   .mobile-menu a, .mobile-menu button.linklike { display: flex; align-items: center; gap: 10px; padding: 14px 10px; border-radius: var(--radius-sm); font-weight: 500; background: none; border: 0; cursor: pointer; text-align: start; }
   .mobile-menu a.active { color: var(--primary); background: var(--primary-soft); }
   .mobile-menu svg { width: 20px; height: 20px; }
+}
+
+/* Phones: language and theme move into the menu, so the bar always has room for the menu button. */
+.nav-prefs, .menu-prefs { display: flex; align-items: center; gap: 8px; }
+.menu-prefs { display: none; }
+@media (max-width: 520px) {
+  .nav-prefs { display: none; }
+  .menu-prefs { display: flex; gap: 16px; padding: 14px 10px 4px; }
+  .logo img { height: 36px; }
 }
 
 /* ---------- footer ---------- */
