@@ -164,10 +164,20 @@ describe("assistant answers", () => {
     assert.match(r.answer, /burn out/);
     assert.deepEqual(r.sources, [{ id: "m1", title: "LEDs" }]);
   });
-  test("a topic outside the course is flagged, and the model is never called", async () => {
-    const r = await answerQuestion({ ...base, raw: "Who won the football match?", complete: () => assert.fail("called") });
+  test("notes mode flags a topic outside the course", async () => {
+    const r = await answerQuestion({ ...base, raw: "Who won the football match?" });
     assert.equal(r.answer, NOT_SURE.en);
     assert.deepEqual(r.flag, { reason: "no-material", urgent: false });
+  });
+  test("an Arabic question reaches the model with English notes, although no word matches", async () => {
+    let seen = "";
+    const r = await answerQuestion({ ...base, locale: "ar", raw: "ليه اللمبة محتاجة مقاومة؟", complete: async (p) => { seen = p.user; return "عشان ما تتحرقش."; } });
+    assert.match(seen, /burn out/);
+    assert.equal(r.grounded, true);
+  });
+  test("a course without notes never calls the model", async () => {
+    const r = await answerQuestion({ ...base, materials: [], raw: "LED?", complete: () => assert.fail("called") });
+    assert.equal(r.flag.reason, "no-material");
   });
   test("unsafe questions never reach the model; personal details are removed", async () => {
     const r = await answerQuestion({ ...base, raw: "I want to die, call 01012345678", complete: () => assert.fail("called") });

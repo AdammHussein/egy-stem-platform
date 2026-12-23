@@ -9,12 +9,21 @@ final class Links {
     private static final Pattern WATCH = Pattern.compile("^egystem://watch/([A-Za-z0-9_-]{1,80})/?$");
     private static final Pattern YOUTUBE = Pattern.compile("(^|.*\\.)(youtube\\.com|youtube-nocookie\\.com|youtu\\.be)$");
 
+    private static final Pattern CHROME = Pattern.compile("Chrome/(\\d{1,5})\\.");
+    private static final int OLDEST_CHROME = 100; // 2022; Android 7 and later can all get a newer one
+
     private Links() {}
 
     /** The page to open: the lecture named in an egystem:// link, otherwise the home page. */
     static String startUrl(String appUrl, String link) {
         Matcher m = WATCH.matcher(link == null ? "" : link);
         return m.matches() ? appUrl + "watch/" + m.group(1) : appUrl;
+    }
+
+    /** The phone's built-in browser is too old for the website (it would stay blank). Play updates it. */
+    static boolean isOutdated(String userAgent) {
+        Matcher m = CHROME.matcher(userAgent == null ? "" : userAgent);
+        return m.find() && Integer.parseInt(m.group(1)) < OLDEST_CHROME;
     }
 
     /** Only the platform itself runs inside the app. */

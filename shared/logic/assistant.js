@@ -48,7 +48,9 @@ export async function answerQuestion({ raw, locale, ageGroup, courseTitle, mater
     return out(safety.reply, { flagged: true, flag: { reason: `safety:${safety.categories.join(",")}`, urgent: safety.urgent } });
   }
 
-  const { hits } = retrieve(question, materials, { k: 3 });
+  // The model reads Arabic questions against English notes, where few words match, and says itself when the
+  // notes don't answer. Notes mode only has the matching words, so it needs a real match.
+  const { hits } = retrieve(question, materials, complete ? { k: 4, minScore: 0 } : { k: 3 });
   if (!hits.length) return unsure("no-material");
   const sources = [...new Map(hits.map((h) => [h.materialId, { id: h.materialId, title: h.title }])).values()];
 

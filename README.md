@@ -107,7 +107,7 @@ The link is stored in `liveLinks/{sessionId}`, which only enrolled students and 
 
 ## Android app
 
-`mobile/` is the whole website in a window Android won't let anyone capture (`FLAG_SECURE`), with no other libraries. The site recognises it by `EGYSTEMApp/` in the user agent and plays recordings there. `.github/workflows/mobile.yml` builds it, tests on Android 11 and 15 emulators that it can't be captured, and publishes it at `releases/download/android/EGY-STEM.apk`. The signing key is outside the repository; without it, students must uninstall before updating.
+`mobile/` is the whole website in a window Android won't let anyone capture (`FLAG_SECURE`), with no other libraries. The site recognises it by `EGYSTEMApp/` in the user agent and plays recordings there. `.github/workflows/mobile.yml` builds it, tests on Android 11, 14 and 15 emulators that it can't be captured, and publishes it at `releases/download/android/EGY-STEM.apk`. The signing key is outside the repository; without it, students must uninstall before updating.
 
 ## Windows Player
 

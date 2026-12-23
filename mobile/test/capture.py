@@ -61,16 +61,18 @@ print(f"home screen: screenshot {home_shot:.0%} visible, recording {home_rec:.0%
 assert home_shot > 0.2 and home_rec > 0.2, "FAIL: this device can't capture anything, so the test proves nothing"
 
 adb("shell", "am", "start", "-W", "-n", f"{PKG}/.MainActivity")
-wait_for(r"Discover tech|Browse courses")
-print("the website opened inside the app")
+# Android 11's emulator has a 2020 WebView that the website can't run on: the app must say so, not stay blank.
+old = int(adb("shell", "getprop", "ro.build.version.sdk")) < 33
+wait_for(r"Update Android System WebView" if old else r"Discover tech|Browse courses")
+print("the app asks to update the old WebView" if old else "the website opened inside the app")
 app_shot, app_rec = screenshot("app"), recording("app")
 print(f"app: screenshot {app_shot:.0%} visible, recording {app_rec:.0%} visible")
 assert app_shot < 0.01 and app_rec < 0.01, "FAIL: the app can be captured"
 
 adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-c", "android.intent.category.BROWSABLE", "-d", "egystem://watch/test-1")
-wait_for(r"Password|Log in")
+wait_for(r"Update Android System WebView" if old else r"Password")
 assert PKG in adb("shell", "dumpsys", "activity", "activities").decode("utf-8", "replace")
-print("a lecture link opens in the app and asks to log in")
+print("a lecture link opens in the app")
 assert screenshot("link") < 0.01, "FAIL: the app can be captured after opening a link"
 adb("shell", "input", "keyevent", "KEYCODE_HOME")
 adb("shell", "input", "keyevent", "KEYCODE_APP_SWITCH")

@@ -52,7 +52,8 @@ public class MainActivity extends Activity {
         setContentView(root);
         keepClearOfSystemBars();
 
-        if (state == null || web.restoreState(state) == null) web.loadUrl(Links.startUrl(BuildConfig.APP_URL, getIntent().getDataString()));
+        if (Links.isOutdated(web.getSettings().getUserAgentString())) showUpdateNeeded();
+        else if (state == null || web.restoreState(state) == null) web.loadUrl(Links.startUrl(BuildConfig.APP_URL, getIntent().getDataString()));
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -83,11 +84,29 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void showUpdateNeeded() {
+        String pkg = "com.google.android.webview";
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && WebView.getCurrentWebViewPackage() != null) pkg = WebView.getCurrentWebViewPackage().packageName;
+        showMessage(web, "Update Android System WebView from Google Play, then open the app again.", "حدّث Android System WebView من Google Play، وبعدها افتح التطبيق تاني.",
+            "Update · حدّث", "https://play.google.com/store/apps/details?id=" + pkg);
+    }
+
+    /** A full-page message with one button, in both languages. */
+    private static void showMessage(WebView view, String en, String ar, String button, String url) {
+        view.loadDataWithBaseURL(BuildConfig.APP_URL,
+            "<meta name='viewport' content='width=device-width'><body style='margin:0;min-height:100vh;display:grid;place-content:center;gap:20px;"
+                + "text-align:center;background:#1D3557;color:#fff;font:18px sans-serif;padding:24px;box-sizing:border-box'>"
+                + "<p>" + en + "</p><p dir='rtl'>" + ar + "</p>"
+                + "<a style='background:#4DB2F7;color:#0b1b2e;padding:14px 24px;border-radius:10px;text-decoration:none;font-weight:bold' href='"
+                + TextUtils.htmlEncode(url) + "'>" + button + "</a>",
+            "text/html", "utf-8", null);
+    }
+
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         String link = intent.getDataString();
-        if (link == null) return; // opened again from the launcher: stay on the same page
+        if (link == null || Links.isOutdated(web.getSettings().getUserAgentString())) return; // opened again from the launcher: stay on the same page
         closeFullscreen();
         web.loadUrl(Links.startUrl(BuildConfig.APP_URL, link));
     }
@@ -163,13 +182,7 @@ public class MainActivity extends Activity {
         @Override
         public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
             if (!request.isForMainFrame()) return;
-            String retry = TextUtils.htmlEncode(request.getUrl().toString());
-            view.loadDataWithBaseURL(BuildConfig.APP_URL,
-                "<meta name='viewport' content='width=device-width'><body style='margin:0;min-height:100vh;display:grid;place-content:center;gap:20px;"
-                    + "text-align:center;background:#1D3557;color:#fff;font:18px sans-serif;padding:24px;box-sizing:border-box'>"
-                    + "<p>No internet connection<br><span dir='rtl'>مفيش اتصال بالإنترنت</span></p>"
-                    + "<a style='background:#4DB2F7;color:#0b1b2e;padding:14px 24px;border-radius:10px;text-decoration:none;font-weight:bold' href='" + retry + "'>Try again · جرّب تاني</a>",
-                "text/html", "utf-8", null);
+            showMessage(view, "No internet connection", "مفيش اتصال بالإنترنت", "Try again · جرّب تاني", request.getUrl().toString());
         }
 
         @Override
