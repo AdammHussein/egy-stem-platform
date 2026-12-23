@@ -52,6 +52,30 @@ const ar = { lang: "ar", help: "لو فيه أي سؤال،", helpLink: "إحن�
 const certificate = (alt) => row(`<img src="cid:certificate" alt="${alt}" width="536" style="display:block;width:100%;height:auto;border:0;border-radius:10px">`);
 const score = (label) => row(`<table width="100%" cellpadding="0" cellspacing="0" border="0"><tr>${lamp(label, '<span dir="ltr">{{Score}} / {{Max}}</span>', true)}</tr></table>`);
 
+const note = (html) => row(`<p style="margin:0;font-size:14px;line-height:1.7;color:${SOFT}">${html}</p>`);
+
+/**
+ * The "change your password" email. Firebase sends it, so an admin pastes it once into the Firebase console.
+ * Firebase keeps one message for everybody, so it is in both languages. It fills in %EMAIL% and %LINK% itself.
+ */
+export const RESET_PAGE = `${SITE}/reset-password`;
+export const RESET_EMAIL = {
+  sender: "EGY STEM",
+  subject: "تغيير كلمة المرور | Change your EGY STEM password",
+  body: email({
+    ...ar, picture: "reset", alt: "EGY STEM",
+    rows: [
+      title("تغيير كلمة المرور"),
+      para('وصلنا طلب لتغيير كلمة المرور للحساب <strong dir="ltr">%EMAIL%</strong>. الزرار ده بيفتح صفحة على موقعنا لاختيار كلمة مرور جديدة.'),
+      button("اختيار كلمة مرور جديدة", "%LINK%"),
+      note("الزرار بيشتغل مرة واحدة ولوقت قصير. ولو الطلب ده مش منك، ممكن تجاهل الإيميل وكلمة المرور هتفضل زي ما هي."),
+      row(`<table dir="ltr" lang="en" width="100%" cellpadding="0" cellspacing="0" border="0" style="text-align:left"><tr><td bgcolor="#e9eff8" style="background-color:#e9eff8;border-radius:14px;padding:24px">${
+        heading("Change your password") + inBox('We received a request to change the password for <strong>%EMAIL%</strong>. The button opens a page on our site where you choose a new one.') + push("Choose a new password", "%LINK%")
+      }<p style="margin:16px 0 0;font-size:14px;line-height:1.7;color:${SOFT}">The button works once, for a short time. If you didn't ask for this, ignore this email and your password stays the same.</p></td></tr></table>`),
+    ],
+  }).replace("© {{Year}} EGY STEM", "EGY STEM"),
+};
+
 export const EMAILS = [
   {
     id: "welcome", channel: "email", name: "إيميل: ترحيب (إنجليزي)",

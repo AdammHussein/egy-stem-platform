@@ -19,6 +19,7 @@ import Courses from "./pages/Courses";
 // Student pages load on demand; staff pages are never downloaded by students.
 const BuddySync = lazy(() => import("./components/BuddySync"));
 const ZakiCompanion = lazy(() => import("./components/ZakiCompanion"));
+const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const Learn = lazy(() => import("./pages/Learn"));
 const JoinTeam = lazy(() => import("./pages/JoinTeam"));
 const Feedback = lazy(() => import("./pages/Feedback"));
@@ -103,6 +104,7 @@ function Site() {
             <Route path="/" element={<Start />} />
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
+            <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/courses" element={<Courses />} />
             <Route path="/courses/:courseId" element={<CourseDetail />} />
             <Route path="/learn" element={student(<MyPage />)} />

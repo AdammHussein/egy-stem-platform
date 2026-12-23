@@ -12,7 +12,7 @@ import { loadStudentRecords } from "../../lib/records";
 import { useLive } from "../../lib/useFirestore";
 import { useNames } from "../../lib/useNames";
 import { toMillis } from "../../lib/data";
-import { SITE } from "../../lib/emailTemplates";
+import { RESET_EMAIL, RESET_PAGE, SITE } from "../../lib/emailTemplates";
 import { STARTERS, withStarters } from "../../lib/starterTemplates";
 import { Button, Empty, Field, Notice, Pill, Skeleton, Tabs, useToast } from "../../components/ui";
 import { certificateGap } from "../../../../shared/logic/certificates.js";
@@ -382,6 +382,29 @@ function LogTab() {
   );
 }
 
+/** Firebase itself sends the "change your password" email, so its look is pasted into the Firebase console once. */
+function PasswordEmail() {
+  const { t } = useI18n();
+  const toast = useToast();
+  const copy = (text) => navigator.clipboard.writeText(text).then(() => toast(t("out.copied")), () => toast(t("err.generic")));
+  const copyButton = (text, label) => <div><Button type="button" size="sm" variant="secondary" onClick={() => copy(text)}><Copy aria-hidden="true" />{t(label)}</Button></div>;
+  return (
+    <section className="stack" aria-labelledby="pw-mail">
+      <h2 id="pw-mail">{t("pwmail.title")}</h2>
+      <p>{t("pwmail.why")}</p>
+      <ol className="steps">
+        <li>{t("pwmail.step1")}<div><a className="btn secondary sm" href={`https://console.firebase.google.com/project/${import.meta.env.VITE_FIREBASE_PROJECT_ID}/authentication/emails`} target="_blank" rel="noreferrer">{t("pwmail.open")}</a></div></li>
+        <li>{t("pwmail.step2")}</li>
+        <li>{t("pwmail.step3")}{copyButton(RESET_EMAIL.subject, "pwmail.copySubject")}</li>
+        <li>{t("pwmail.step4")}{copyButton(RESET_EMAIL.body, "pwmail.copyBody")}</li>
+        <li>{t("pwmail.step5")}{copyButton(RESET_PAGE, "pwmail.copyLink")}</li>
+        <li>{t("pwmail.step6")}</li>
+      </ol>
+      <iframe className="mail-preview" title={t("pwmail.title")} sandbox="" srcDoc={`<!doctype html><meta charset="utf-8"><body style="margin:0">${RESET_EMAIL.body.replaceAll("%EMAIL%", "student@example.com").replaceAll("%LINK%", "#").replaceAll(SITE, window.location.origin + import.meta.env.BASE_URL.replace(/\/$/, ""))}`} />
+    </section>
+  );
+}
+
 function GmailTab({ saved }) {
   const { t } = useI18n();
   const toast = useToast();
@@ -415,6 +438,7 @@ function GmailTab({ saved }) {
         <div><Button type="submit" loading={busy}>{t("out.saveCheck")}</Button></div>
       </form>
       {state && <Notice tone={state.tone}>{state.text}</Notice>}
+      <PasswordEmail />
     </div>
   );
 }

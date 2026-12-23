@@ -1,19 +1,20 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { sendPasswordResetEmail, signInWithEmailAndPassword } from "firebase/auth";
+import { signInWithEmailAndPassword } from "firebase/auth";
 import { auth } from "../firebase/config";
 import { useAuth } from "../auth/AuthProvider";
 import { useI18n } from "../i18n/I18nProvider";
+import { requestPasswordLink } from "../lib/passwordLink";
 import AuthCard from "../components/AuthCard";
 import { Button, Field, Notice } from "../components/ui";
 
 /** intro: shown in the Windows player, which stays on its page after signing in and has no sign-up link. */
 export function LoginForm({ intro }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { ended } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(location.state?.email || ""); // filled in after choosing a new password
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -34,13 +35,15 @@ export function LoginForm({ intro }) {
   };
 
   const handleReset = async () => {
+    setInfo("");
     if (!email) return setError(t("auth.email") + ": " + t("common.required"));
+    setError("");
     try {
-      await sendPasswordResetEmail(auth, email.trim());
-    } catch {
-      /* don't reveal whether the email exists */
+      await requestPasswordLink(email, locale);
+      setInfo(t("auth.resetSent"));
+    } catch (err) {
+      setError(t(`err.${err.code}`));
     }
-    setInfo(t("auth.resetSent"));
   };
 
   return (

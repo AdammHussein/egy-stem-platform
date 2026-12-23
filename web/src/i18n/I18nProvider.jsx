@@ -16,6 +16,16 @@ function initialLocale() {
   }
 }
 
+/** Has this visitor chosen a language on this device? */
+// eslint-disable-next-line react-refresh/only-export-components
+export function hasChosenLocale() {
+  try {
+    return Boolean(localStorage.getItem(LANG_KEY));
+  } catch {
+    return false;
+  }
+}
+
 export function I18nProvider({ children }) {
   const [locale, setLocaleState] = useState(initialLocale);
 
