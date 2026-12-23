@@ -29,16 +29,35 @@ def screenshot(name):
 
 
 def recording(name):
+    """The most that any frame of a 4-second recording shows. No readable frame is an error, not a pass."""
+    adb("shell", "rm", "-f", "/sdcard/r.mp4")
     adb("shell", "screenrecord", "--time-limit", "4", "/sdcard/r.mp4", check=False)
-    adb("pull", "/sdcard/r.mp4", f"captures/{name}.mp4", check=False)
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-sseof", "-1", "-i", f"captures/{name}.mp4", "-frames:v", "1", f"captures/{name}-frame.png"], check=False)
-    path = f"captures/{name}-frame.png"
-    return visible_share(Image.open(path)) if os.path.exists(path) else 0.0
+    time.sleep(1)
+    adb("pull", "/sdcard/r.mp4", f"captures/{name}.mp4")
+    w, h = 100, 200
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", f"captures/{name}.mp4", "-vf", f"scale={w}:{h}", "-f", "rawvideo", "-pix_fmt", "gray", "-"], capture_output=True, check=True).stdout
+    frames = [Image.frombytes("L", (w, h), raw[i:i + w * h]) for i in range(0, len(raw) - w * h + 1, w * h)]
+    if not frames:
+        raise SystemExit(f"FAIL: the {name} recording has no frames")
+    # Skip the first few: the encoder starts with a frame from before the recording settles.
+    settled = frames[5:] or frames
+    settled[-1].save(f"captures/{name}-frame.png")
+    return max(visible_share(f) for f in settled)
 
 
 def screen_text():
+    adb("shell", "rm", "-f", "/sdcard/ui.xml")  # a failed dump must not leave the previous screen behind
     adb("shell", "uiautomator", "dump", "/sdcard/ui.xml", check=False)
     return adb("exec-out", "cat", "/sdcard/ui.xml", check=False).decode("utf-8", "replace")
+
+
+def explain():
+    """What the phone was doing, for a failed run."""
+    focus = adb("shell", "dumpsys", "window", check=False).decode("utf-8", "replace")
+    print("\n".join(l.strip() for l in focus.splitlines() if "mCurrentFocus" in l or "mFocusedApp" in l))
+    print(adb("logcat", "-b", "crash", "-d", check=False).decode("utf-8", "replace")[-5000:])
+    log = adb("logcat", "-d", check=False).decode("utf-8", "replace").splitlines()
+    print("\n".join([l for l in log if re.search(r"egystem|chromium|ANR in|lowmemorykiller", l)][-60:]))
 
 
 def wait_for(pattern, seconds=90):
@@ -49,6 +68,7 @@ def wait_for(pattern, seconds=90):
         if re.search(pattern, text):
             return
         time.sleep(3)
+    explain()
     raise SystemExit(f"FAIL: {pattern!r} never appeared. Screen: {re.findall(r'text=.([^>]{1,60}?).  ?resource', text)[:30]}")
 
 
