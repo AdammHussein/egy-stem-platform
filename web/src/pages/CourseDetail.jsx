@@ -42,9 +42,7 @@ function CourseDetail() {
   const subByTask = Object.fromEntries((subs.data || []).map((s) => [s.taskId, s]));
   const gradeByTask = Object.fromEntries((grades.data || []).map((g) => [g.taskId, g]));
   // Opens the installed player at once; the watch page behind it offers the download if it isn't installed.
-  const openPlayer = (s) => {
-    if (s.appOnly !== false) openInPlayer(s.id);
-  };
+  const openPlayer = (s) => openInPlayer(s.id);
   const nextSession = sess.find((s) => recordingReady(s, now) && !progByVideo[s.videoId]?.completed);
 
   return (

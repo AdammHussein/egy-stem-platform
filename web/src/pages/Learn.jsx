@@ -11,6 +11,7 @@ import { useI18n } from "../i18n/I18nProvider";
 import { useLive } from "../lib/useFirestore";
 import { isEnrollmentActive, sessionState, toMillis } from "../lib/data";
 import { useNow } from "../lib/useNow";
+import InstallHint from "../components/InstallHint";
 import { Button, Empty, Field, Notice, Nodes, PageSkeleton, Pill, useToast } from "../components/ui";
 import { CourseCover } from "./Courses";
 
@@ -169,6 +170,8 @@ function Learn() {
         </div>
         {role === "student" && info.data && <Link className="btn ghost sm" to="/my-info">{t("info.title")}</Link>}
       </div>
+
+      <InstallHint />
 
       {role === "student" && !info.loading && !info.data && (
         <div style={{ marginBlockEnd: 24 }}>

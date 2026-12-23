@@ -53,7 +53,7 @@ Lectures are YouTube links played in the **Windows player and the Android app**,
 **Known limits of the Android app:**
 - Another phone's camera, and **rooted phones**, get around it.
 - Live classes also play in a phone's normal browser, where nothing blocks recording.
-- **No iPhone app.** It needs a Mac, a paid Apple developer account, and iOS has no official way to block screenshots. Recordings therefore don't open on iPhone unless the instructor unticks the option.
+- **iPhone.** The website installs from Safari (Add to Home Screen) and has everything except recordings: iOS gives a website no way to block or detect screenshots and screen recording, so recordings never open there. Live classes do play, and can be recorded there.
 - The app isn't in Google Play, so Android asks the student to allow the installation. From 2027 Google plans to require a verified developer account for apps installed this way.
 
 ## Accounts and data

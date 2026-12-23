@@ -26,7 +26,6 @@ function SessionFormInner({ courseId, initial, videos, nextOrder, onClose, t, to
     liveAt: initial?.liveAt ? toLocalInput(initial.liveAt) : "",
     liveDurationMin: initial?.liveDurationMin || 120,
     liveUrl: linkUrl,
-    appOnly: initial?.appOnly !== false,
   });
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
@@ -44,7 +43,6 @@ function SessionFormInner({ courseId, initial, videos, nextOrder, onClose, t, to
       description: f.description.slice(0, 3000),
       order: Number(f.order) || 0,
       videoId: f.videoId || null,
-      appOnly: f.appOnly,
       durationMin: Number(f.durationMin) || 0,
       liveAt: f.liveAt ? Timestamp.fromDate(fromLocalInput(f.liveAt)) : null,
       liveDurationMin: Math.min(600, Math.max(15, Math.round(Number(f.liveDurationMin) || 120))),
@@ -105,10 +103,6 @@ function SessionFormInner({ courseId, initial, videos, nextOrder, onClose, t, to
             <input className="input" type="url" dir="ltr" placeholder="https://youtu.be/…" value={f.liveUrl} onChange={set("liveUrl")} aria-invalid={badLink || needsTime} />
           </Field>
         </fieldset>
-        <label className="full row small" style={{ gap: 8 }}>
-          <input type="checkbox" checked={f.appOnly} onChange={(e) => setF((x) => ({ ...x, appOnly: e.target.checked }))} />
-          {t("teach.appOnly")}
-        </label>
         <Field label={t("teach.description")} className="full">
           <textarea className="textarea" value={f.description} onChange={set("description")} maxLength={3000} />
         </Field>

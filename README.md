@@ -96,7 +96,7 @@ Then pick the video for its session in Teach > Sessions. `video/keys/` stays on 
 
 ## YouTube videos and live classes
 
-A YouTube link without a start time is an ordinary recording: the session gets a `videos/yt-{sessionId}` record (no link in it) so progress and follow-up work. Recordings play only in the Windows player unless the instructor unticks that option (`sessions.appOnly`).
+A YouTube link without a start time is an ordinary recording: the session gets a `videos/yt-{sessionId}` record (no link in it) so progress and follow-up work. Recordings play only in the Windows player and the Android app; there is no option to open them elsewhere.
 
 In Teach > Sessions, give a session a start time, a length and a link:
 

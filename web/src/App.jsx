@@ -64,6 +64,13 @@ function MyPage() {
   return role === "mentor" ? <Navigate to="/mentor" replace /> : <Learn />;
 }
 
+/** The installed app starts at /?app: straight to the student's own page when logged in. */
+function Start() {
+  const { user } = useAuth();
+  const fromIcon = new URLSearchParams(useLocation().search).has("app");
+  return fromIcon && user ? <Navigate to="/learn" replace /> : <Home />;
+}
+
 function Site() {
   const authed = (el) => <RequireAuth>{el}</RequireAuth>;
   const staff = (el) => <RequireRole roles={["instructor", "admin"]}>{el}</RequireRole>;
@@ -74,7 +81,7 @@ function Site() {
       <main id="main">
         <Suspense fallback={<PageSkeleton />}>
           <Routes>
-            <Route path="/" element={<Home />} />
+            <Route path="/" element={<Start />} />
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
             <Route path="/courses" element={<Courses />} />

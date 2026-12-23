@@ -269,7 +269,8 @@ export default function SessionPlayer({ session: s }) {
   }
   if (video.loading) return <PageSkeleton />;
   if (!video.data) return <Empty>{t("course.noVideo")}</Empty>;
-  if (s.appOnly !== false && !protectedApp) return <OpenInPlayer sessionId={s.id} />;
+  // Always: a recording never plays where the system can't block screenshots and screen recording.
+  if (!protectedApp) return <OpenInPlayer sessionId={s.id} />;
   if (progress.loading) return <PageSkeleton />;
   if (isYoutubeVideo(s.videoId)) {
     return <YoutubeRecording key={s.id} s={s} watermark={watermark} labels={labels} startAt={startAt} onTick={onTick} onPause={flushNow} />;
