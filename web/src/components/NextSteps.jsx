@@ -25,7 +25,7 @@ export default function NextSteps({ uid, team }) {
         <section className="board stack">
           <h2>{t("join.title")}</h2>
           <TeamPerks />
-          {mine.data ? <span className="row"><Pill tone="ok">{t("join.got")}</Pill><Link className="btn on-board sm" to="/join-team">{t("join.review")}</Link></span> : <Link className="btn signal" to="/join-team">{t("join.apply")}</Link>}
+          {mine.data?.committee ? <span className="row"><Pill tone="ok">{t("join.got")}</Pill><Link className="btn on-board sm" to="/join-team">{t("join.review")}</Link></span> : <Link className="btn signal" to="/join-team">{t("join.apply")}</Link>}
         </section>
       )}
     </div>

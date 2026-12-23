@@ -34,7 +34,7 @@ export default function ZakiCompanion() {
   // The home page has its own big Zaki; staff pages and forms stay clear.
   if (!user || role !== "student" || /^\/($|login|register|my-info|consent)/.test(pathname)) return null;
   // Lessons, tasks and forms are for concentrating: he stays in his corner.
-  return <Companion key={user.uid} uid={user.uid} calm={/^\/(watch|tasks|consent)/.test(pathname)} />;
+  return <Companion key={user.uid} uid={user.uid} calm={/^\/(watch|tasks|consent|join-team|feedback)/.test(pathname)} />;
 }
 
 /** Everything that happens to the student on the site, as reactions. */

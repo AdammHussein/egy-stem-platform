@@ -189,3 +189,23 @@ details.panel > summary { cursor: pointer; }
 .next-steps h2 { font-size: 1.25rem; }
 .sheet td.long { min-width: 260px; max-width: 420px; white-space: pre-wrap; }
 @media (max-width: 860px) { .ask-grid { grid-template-columns: 1fr; } .ask-side { padding: 24px 20px; } .ask-bot { width: 110px; } .ask-form { padding: 20px; } }
+.ask-form .nodes { max-width: none; }
+.step-title { font-size: 1.25rem; }
+.step-title:focus { outline: none; }
+.committees { display: grid; gap: 12px; }
+.committees label { position: relative; cursor: pointer; }
+.committees input { position: absolute; opacity: 0; }
+.committees label > span { display: grid; gap: 6px; padding: 16px 20px; border: 2px solid var(--border); border-radius: 14px; background: var(--surface); transition: border-color 0.15s, background-color 0.15s; }
+.committees label:hover > span { border-color: var(--border-strong); }
+.committees input:checked + span { border-color: var(--primary); background: var(--primary-soft); }
+.committees input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: 2px; }
+.committees small { color: var(--text-2); font-size: 0.875rem; line-height: 1.6; }
+.rate .err { color: var(--danger); font-size: 0.8125rem; }
+.pick button { min-height: 44px; padding: 0 18px; }
+.answers { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 18px 24px; }
+.answers > div { grid-column: 1 / -1; }
+.answers > .fact { grid-column: auto; }
+.answers dt { margin-block-end: 4px; font-size: 0.8125rem; color: var(--text-2); }
+.answers dd { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
+.answers dd { text-align: left; }
+[dir="rtl"] .answers dd { text-align: right; }

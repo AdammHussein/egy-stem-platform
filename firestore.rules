@@ -225,15 +225,39 @@ service cloud.firestore {
 
     // applications/{uid}: a student asks to join the EGY STEM team. One each, theirs to correct; admins read them.
     match /applications/{userId} {
+      function answer(key, min) {
+        return str(request.resource.data.answers.get(key, null), min, 2000);
+      }
       allow read: if signedIn() && (me() == userId || isAdmin());
+      // The committees and their questions are in shared/logic/team.js.
       allow create, update: if signedIn() && me() == userId
-        && request.resource.data.keys().hasOnly(['name', 'email', 'whatsapp', 'school', 'grade', 'about', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['name', 'email', 'whatsapp', 'school', 'grade', 'enrolled', 'levels', 'committee', 'answers', 'updatedAt'])
         && str(request.resource.data.name, 2, 120)
         && str(request.resource.data.email, 5, 120) && request.resource.data.email.matches('^[^@ ]+@[^@ ]+[.][^@ ]+$')
         && str(request.resource.data.whatsapp, 8, 20) && request.resource.data.whatsapp.matches('^[+0-9 ]+$')
         && str(request.resource.data.school, 2, 120)
-        && str(request.resource.data.grade, 1, 60)
-        && str(request.resource.data.about, 0, 2000)
+        && request.resource.data.grade in ['10', '11', '12']
+        && request.resource.data.enrolled in ['yes', 'no']
+        && request.resource.data.levels is list && request.resource.data.levels.size() <= 2 && request.resource.data.levels.hasOnly(['1', '2'])
+        && request.resource.data.answers is map
+        && (
+          (request.resource.data.committee == 'marketing'
+            && request.resource.data.answers.keys().hasOnly(['why', 'experience', 'skill', 'commit'])
+            && answer('why', 1) && answer('experience', 1) && answer('skill', 0) && answer('commit', 1))
+          ||
+          (request.resource.data.committee == 'technical'
+            && request.resource.data.answers.keys().hasOnly(['skills', 'projects', 'beginners', 'pressure', 'teamwork', 'hr'])
+            && answer('skills', 1) && answer('projects', 1) && answer('beginners', 1) && answer('pressure', 1) && answer('teamwork', 1) && answer('hr', 1))
+          ||
+          (request.resource.data.committee == 'media'
+            && request.resource.data.answers.keys().hasOnly(['experience', 'tools', 'events', 'sample'])
+            && answer('experience', 1) && answer('tools', 1) && request.resource.data.answers.events in ['yes', 'no']
+            && (request.resource.data.answers.sample == '' || httpsUrl(request.resource.data.answers.sample)))
+          ||
+          (request.resource.data.committee == 'it'
+            && request.resource.data.answers.keys().hasOnly(['skills', 'experience', 'languages', 'pressure'])
+            && answer('skills', 1) && answer('experience', 1) && answer('languages', 1) && answer('pressure', 1))
+        )
         && request.resource.data.updatedAt == request.time;
       allow delete: if isAdmin();
     }

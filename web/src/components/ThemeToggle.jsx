@@ -23,42 +23,30 @@ function ThemeToggle() {
   };
 
   return (
-    <label className="theme-switch" style={{ position: "relative" }}>
+    <label className="theme-switch">
       <input
         type="checkbox"
-        className="theme-switch__checkbox"
         aria-label="Dark mode / الوضع الليلي"
         checked={theme === "dark"}
         onChange={handleToggle}
       />
-
-      <div className="theme-switch__container">
-        <div className="theme-switch__circle-container">
-          <div className="theme-switch__sun-moon-container">
-            <div className="theme-switch__moon">
-              <span className="theme-switch__spot"></span>
-              <span className="theme-switch__spot"></span>
-              <span className="theme-switch__spot"></span>
-            </div>
-          </div>
-        </div>
-
-        <div className="theme-switch__clouds"></div>
-
-        <svg
-          aria-hidden="true"
-          className="theme-switch__stars-container"
-          xmlns="http://www.w3.org/2000/svg"
-          viewBox="0 0 512 512"
-          height="100%"
-          width="100%"
-        >
-          <path
-            fill="currentColor"
-            d="M512 255.1c0 141.4-114.6 256-256 256S0 396.5 0 255.1 114.6-.9 256-.9s256 114.6 256 256z"
-          />
-        </svg>
-      </div>
+      <svg className="board-art" viewBox="0 0 68 34" aria-hidden="true">
+        <rect className="track" x="0.5" y="0.5" width="67" height="33" rx="16.5" />
+        <path className="trace" d="M15 17H53M27 17l4-7h6M41 17l-4 7h-6" />
+        <circle className="pad" cx="38" cy="10" r="1.8" />
+        <circle className="pad" cx="30" cy="24" r="1.8" />
+        <circle className="led off" cx="16" cy="17" r="5" />
+        <circle className="halo" cx="52" cy="17" r="9" />
+        <circle className="led" cx="52" cy="17" r="5" />
+        <g className="bot">
+          <rect className="shell" x="3.5" y="13" width="27" height="8" rx="3" />
+          <rect className="shell" x="6" y="6" width="22" height="22" rx="8" />
+          <rect className="visor" x="8.5" y="11" width="17" height="12" rx="5" />
+          <ellipse className="eye" cx="13.5" cy="17" rx="1.7" ry="2.4" />
+          <ellipse className="eye" cx="20.5" cy="17" rx="1.7" ry="2.4" />
+          <path className="lid" d="M11.7 16.6q1.8 2 3.6 0M18.7 16.6q1.8 2 3.6 0" />
+        </g>
+      </svg>
     </label>
   );
 }

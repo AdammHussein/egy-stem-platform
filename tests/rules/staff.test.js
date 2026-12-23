@@ -4,6 +4,7 @@ import { after, before, beforeEach, describe, test } from "node:test";
 import { assertFails, assertSucceeds, initializeTestEnvironment } from "@firebase/rules-unit-testing";
 import { Timestamp, addDoc, collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, setLogLevel, updateDoc, where, writeBatch } from "firebase/firestore";
 import { cairoClock, withinHours } from "../../shared/logic/staff.js";
+import { COMMITTEES, questionsOf, toApplication } from "../../shared/logic/team.js";
 
 setLogLevel("silent");
 let env;
@@ -194,14 +195,29 @@ describe("messages out", () => {
 });
 
 describe("team applications and course feedback", () => {
-  const app = (over = {}) => ({ name: "Alice", email: "a@example.com", whatsapp: "01000000001", school: "School", grade: "Grade 10", about: "", updatedAt: ts(), ...over });
+  const filled = (id) => Object.fromEntries(questionsOf(id).map((q) => [q.key, q.kind === "choice" ? "yes" : q.kind === "link" ? "https://drive.google.com/x" : "An answer"]));
+  const app = (committee = "it", over = {}) => ({
+    ...toApplication({ name: "Alice", email: "a@example.com", whatsapp: "01000000001", school: "School", grade: "10", enrolled: "yes", levels: ["1"], committee, answers: filled(committee) }), updatedAt: ts(), ...over,
+  });
+  const send = (data, uid = "alice") => setDoc(doc(as("alice"), `applications/${uid}`), data);
+  test("each committee's form is accepted as the page sends it, with its own questions only", async () => {
+    for (const { id } of COMMITTEES) {
+      await assertSucceeds(send(app(id)));
+      for (const q of questionsOf(id)) {
+        const without = { ...filled(id), [q.key]: "" };
+        await (q.required ? assertFails : assertSucceeds)(send(app(id, { answers: without })));
+      }
+      await assertFails(send(app(id, { answers: { ...filled(id), extra: "x" } })));
+    }
+    await assertFails(send(app("it", { committee: "marketing" })));
+    await assertFails(send(app("media", { answers: { ...filled("media"), sample: "javascript:alert(1)" } })));
+    await assertSucceeds(send(app("technical", { answers: { ...filled("technical"), hr: "Maybe later" } })));
+  });
   test("a student writes only their own application, and only they and admins read it", async () => {
     await assertSucceeds(getDoc(doc(as("alice"), "applications/alice")));
-    await assertSucceeds(setDoc(doc(as("alice"), "applications/alice"), app()));
-    await assertSucceeds(setDoc(doc(as("alice"), "applications/alice"), app({ about: "I like robots" })));
-    await assertFails(setDoc(doc(as("alice"), "applications/bob"), app()));
-    await assertFails(setDoc(doc(as("alice"), "applications/alice"), app({ email: "nope" })));
-    await assertFails(setDoc(doc(as("alice"), "applications/alice"), app({ role: "admin" })));
+    await assertSucceeds(send(app()));
+    await assertFails(send(app(), "bob"));
+    for (const bad of [{ email: "nope" }, { role: "admin" }, { grade: "9" }, { levels: ["3"] }, { committee: "hr" }]) await assertFails(send(app("it", bad)));
     for (const u of ["bob", "teach", "ment"]) await assertFails(getDoc(doc(as(u), "applications/alice")));
     await assertSucceeds(getDocs(collection(admin(), "applications")));
     await assertFails(deleteDoc(doc(as("bob"), "applications/alice")));

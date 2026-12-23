@@ -155,10 +155,9 @@ export async function saveMyInfo(uid, f) {
   await batch.commit();
 }
 
-const TEAM_KEYS = ["name", "email", "whatsapp", "school", "grade", "about"];
 /** Student: ask to join the team, or correct what they sent. */
-export const saveApplication = (uid, f) =>
-  setDoc(doc(db, "applications", uid), { ...Object.fromEntries(TEAM_KEYS.map((k) => [k, f[k].trim()])), updatedAt: serverTimestamp() });
+export const saveApplication = (uid, application) =>
+  setDoc(doc(db, "applications", uid), { ...application, updatedAt: serverTimestamp() });
 
 /** Student: their opinion of a course. */
 export const saveFeedback = ({ uid, courseId, rating, mode, text }) =>
