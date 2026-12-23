@@ -162,3 +162,22 @@
   .sv-controls { flex-wrap: wrap; justify-content: space-between; row-gap: 0; padding-block-end: 2px; }
   .sv-seek { order: -1; flex: 1 0 100%; height: 28px; }
 }
+
+/* The robot asks to be charged, over the live picture. */
+.charge {
+  position: absolute; z-index: 6; inset-block-end: 64px; inset-inline-start: 16px; display: flex; align-items: center; gap: 12px;
+  max-width: min(400px, calc(100% - 32px)); padding: 12px 18px 12px 12px; border-radius: 16px; background: #0e2036; color: #fff; border: 1px solid #2f5d86;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45); animation: charge-in 0.3s cubic-bezier(0.23, 1, 0.32, 1);
+}
+.charge .zaki { width: 84px; height: 98px; flex: none; }
+.charge strong { font-size: 0.9375rem; line-height: 1.5; }
+.charge .btn { justify-self: start; }
+.charge-cell { position: relative; width: 44px; height: 18px; padding: 3px; border: 2px solid currentColor; border-radius: 5px; }
+.charge-cell::after { content: ""; position: absolute; inset-block: 4px; inset-inline-end: -5px; width: 3px; background: currentColor; }
+.charge-cell i { display: block; width: 20%; height: 100%; border-radius: 1px; background: #ff7a6b; transform-origin: 0 50%; transition: background 0.3s; animation: charge-low 1s ease-in-out infinite alternate; }
+.charge-cell[data-full="true"] i { width: 100%; background: #4fd6a5; animation: charge-fill 0.7s cubic-bezier(0.23, 1, 0.32, 1); }
+@keyframes charge-in { from { opacity: 0; transform: translateY(12px); } }
+@keyframes charge-low { to { opacity: 0.3; } }
+@keyframes charge-fill { from { transform: scaleX(0.2); } }
+@media (max-width: 520px) { .charge { inset-block-end: 56px; inset-inline-start: 8px; padding: 8px 12px 8px 8px; } .charge .zaki { width: 60px; height: 70px; } }
+@media (prefers-reduced-motion: reduce) { .charge, .charge-cell i { animation: none !important; } }

@@ -13,6 +13,7 @@ export default function AttendanceTab({ courseId, course }) {
   const rows = bookRows(book, course);
   if (rows.length === 0) return <Empty icon={Users}>{t("teach.noStudents")}</Empty>;
 
+  const clock = (at) => fmtDate(at, { hour: "numeric", minute: "2-digit" });
   const mark = async (uid, sessionId, status) => {
     try {
       await saveAttendanceMark({ uid, sessionId, courseId, status });
@@ -49,9 +50,15 @@ export default function AttendanceTab({ courseId, course }) {
                   <td key={c.session.id}>
                     <select className="select att" data-status={c.status} aria-label={`${r.name}: ${c.session.title}`} value={c.mark || ""} onChange={(e) => mark(r.uid, c.session.id, e.target.value)}>
                       <option value="">{t(`att.${c.auto}`)}</option>
-                      {["present", "partial", "absent"].map((x) => <option key={x} value={x}>{t(`att.${x}`)} ({t("att.byHand")})</option>)}
+                      {["present", "partial", "recording", "absent"].map((x) => <option key={x} value={x}>{t(`att.${x}`)} ({t("att.byHand")})</option>)}
                     </select>
-                    {c.minutes !== null && <div className="tiny muted num">{t("common.minutes", { n: c.minutes })}</div>}
+                    {c.minutes !== null && (
+                      <div className="tiny muted num" title={c.seen?.asked ? t("att.charged", { n: c.seen.answered, of: c.seen.asked }) : undefined}>
+                        {t("att.liveMin", { n: c.minutes, of: c.durationMin })}
+                        {c.seen?.firstSeen && <div dir="ltr">{clock(c.seen.firstSeen)} – {clock(c.seen.lastSeen)}</div>}
+                      </div>
+                    )}
+                    {c.watched && <div className="tiny muted num">{t("att.recMin", { n: c.watched.minutes, pct: c.watched.pct })}</div>}
                   </td>
                 ))}
               </tr>

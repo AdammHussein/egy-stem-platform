@@ -6,6 +6,7 @@ import { useI18n } from "../../i18n/I18nProvider";
 import { useLive } from "../../lib/useFirestore";
 import { toMillis } from "../../lib/data";
 import { Button, Empty, Field, Pill, useToast } from "../../components/ui";
+import { SubmittedFiles } from "../../components/TaskFiles";
 import { useStudents } from "./useStudents";
 import { saveGrade } from "./grading";
 import { suggestGrade } from "../../lib/assistant";
@@ -61,6 +62,7 @@ function GradeForm({ task, uid, submission, grade, suggestion }) {
             </a>
           )}
           {submission.text && <p dir="auto" className="small" style={{ whiteSpace: "pre-wrap", background: "var(--surface-2)", padding: 12, borderRadius: 8 }}>{submission.text}</p>}
+          <SubmittedFiles submission={submission} />
           {resubmitted && <Pill tone="warn">{t("teach.resubmittedAfter")}</Pill>}
         </div>
       ) : (

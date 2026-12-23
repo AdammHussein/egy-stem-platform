@@ -263,6 +263,94 @@ export async function saveLeaderboardChoice({ uid, nickname, optIn }) {
   await Promise.all(mine.docs.map((d) => deleteDoc(d.ref)));
 }
 
+/** One line under a lecture. A reply from staff also tells the student who asked. */
+export async function addComment({ session, name, text, staff, live, replyTo = null }) {
+  const batch = writeBatch(db);
+  batch.set(doc(collection(db, "comments")), {
+    sessionId: session.id, courseId: session.courseId, uid: me(), name: staff ? String(name || "") : String(name || "").split(" ")[0], staff, text, live,
+    ...(replyTo ? { replyTo: replyTo.id } : {}), createdAt: serverTimestamp(),
+  });
+  if (staff && replyTo && !replyTo.staff) {
+    batch.set(doc(collection(db, "notifications")), {
+      uid: replyTo.uid, type: "reply", courseId: session.courseId, sessionId: session.id,
+      title: { en: `Your instructor replied in "${session.title}"`, ar: `مدرّسك رد عليك في «${session.title}»` },
+      createdAt: serverTimestamp(), readAt: null,
+    });
+  }
+  await batch.commit();
+}
+export const deleteComment = (id) => deleteDoc(doc(db, "comments", id));
+export const setCommentsOff = (sessionId, off) => updateDoc(doc(db, "sessions", sessionId), { commentsOff: off });
+export const markCommentsSeen = () => setDoc(doc(db, "staffSeen", me()), { commentsAt: serverTimestamp() });
+
+/** Course staff: a quiz in three records, so its questions stay closed until a student starts and its answers never open. */
+export async function saveQuiz({ id, courseId, title, slot, durationMin, openAt, dueAt, published, items }) {
+  const ref = id ? doc(db, "quizzes", id) : doc(collection(db, "quizzes"));
+  const at = (ms) => (ms ? Timestamp.fromMillis(ms) : null);
+  const batch = writeBatch(db);
+  batch.set(ref, { courseId, title: title.trim(), slot, count: items.length, durationMin, openAt: at(openAt), dueAt: at(dueAt), published, updatedAt: serverTimestamp() });
+  batch.set(doc(db, "quizQuestions", ref.id), { courseId, items: items.map(({ q, options }) => ({ q: q.trim(), options: options.map((o) => o.trim()) })) });
+  batch.set(doc(db, "quizKeys", ref.id), { courseId, answers: items.map((x) => x.answer ?? -1) });
+  await batch.commit();
+  return ref.id;
+}
+export async function deleteQuiz(id) {
+  const batch = writeBatch(db);
+  for (const name of ["quizQuestions", "quizKeys", "quizzes"]) batch.delete(doc(db, name, id));
+  await batch.commit();
+}
+
+/** Course staff: puts quiz marks in their place in the score sheet. points: { uid: n }. Students see them once their scores are published. */
+export async function saveQuizScores(courseId, slot, points) {
+  const old = await getDocs(query(collection(db, "courseScores"), where("courseId", "==", courseId)));
+  const by = Object.fromEntries(old.docs.map((d) => [d.data().uid, d.data()]));
+  const all = Object.entries(points);
+  for (let i = 0; i < all.length; i += 10) {
+    await Promise.all(all.slice(i, i + 10).map(([uid, n]) => {
+      const base = by[uid] || { uid, courseId, inWorkshop: false, workshop: null, workshopDays: [], tasks: [], project: null, projectBonus: null, published: false };
+      const quizzes = Array.from({ length: Math.max(slot, base.quizzes?.length || 0) }, (_, k) => (k === slot - 1 ? n : base.quizzes?.[k] ?? null));
+      return setDoc(doc(db, "courseScores", `${courseId}_${uid}`), { ...base, quizzes, ...stamp() });
+    }));
+  }
+}
+
+const OWN_RECORDS = ["studentInfo", "contacts", "loginEmails", "signIns", "studentIds", "mentoring", "consents", "activity", "applications", "staffSeen"];
+const OWN_LISTS = [
+  "enrollments", "enrollmentRequests", "phones", "attendance", "attendanceMarks", "progress", "submissions", "grades", "courseScores", "quizAttempts", "comments",
+  "certificates", "feedback", "leaderboard", "notifications", "sendLog", "aiLogs", "aiFlags", "aiSuggestions",
+];
+
+/**
+ * Admin: erases a student for good. Marking the account removed comes first: it shuts them out and is what lets
+ * the rest be deleted. users/{uid} goes last, so a delete that was cut off can be run again from the list.
+ * Only its owner or the Firebase console can erase the sign-in itself; AuthProvider does it when it's next used.
+ */
+export async function deleteAccount(uid) {
+  const first = writeBatch(db);
+  first.set(doc(db, "removed", uid), { at: serverTimestamp(), by: me() });
+  addAudit(first, "deleteAccount", { uid });
+  await first.commit();
+
+  const found = await Promise.all([
+    ...OWN_LISTS.map((name) => getDocs(query(collection(db, name), where("uid", "==", uid)))),
+    ...["toUid", "fromUid"].map((k) => getDocs(query(collection(db, "messages"), where(k, "==", uid)))),
+  ]);
+  const refs = OWN_RECORDS.map((name) => doc(db, name, uid));
+  for (const d of found.flatMap((s) => s.docs)) {
+    refs.push(d.ref);
+    // Files are kept in parts beside their record. The record says how many, so nothing is downloaded to delete it.
+    const x = d.data();
+    if (d.ref.parent.id === "submissions") for (const f of x.files || []) for (let i = 0; i < f.parts; i++) refs.push(doc(db, "submissionFiles", `${d.id}_${f.slot}_${i}`));
+    if (d.ref.parent.id === "certificates") for (const slot of ["pdf", "jpeg"]) for (let i = 0; i < (x[slot]?.parts || 0); i++) refs.push(doc(db, "certificateFiles", `${d.id}_${slot}${i}`));
+  }
+  refs.push(doc(db, "roles", uid), doc(db, "users", uid));
+  for (let i = 0; i < refs.length; i += 200) {
+    const batch = writeBatch(db);
+    refs.slice(i, i + 200).forEach((r) => batch.delete(r));
+    await batch.commit();
+  }
+}
+
 /** Human-readable message for a failed action. */
 export function errorMessage(err, t) {
   const map = {

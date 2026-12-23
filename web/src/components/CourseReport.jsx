@@ -2,7 +2,7 @@
 import { useI18n } from "../i18n/I18nProvider";
 import { Pill, Progress } from "./ui";
 
-export const STATUS_TONES = { present: "ok", watched: "ok", partial: "info", recording: "info", absent: "bad", pending: "" };
+export const STATUS_TONES = { present: "ok", partial: "info", recording: "info", absent: "bad", pending: "" };
 
 /** One student's score by part, and their attendance session by session. */
 export default function CourseReport({ book, showGrades = true, showAttendance = true }) {

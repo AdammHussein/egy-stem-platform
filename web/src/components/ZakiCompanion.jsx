@@ -4,11 +4,11 @@ import { collection, getDocs, query, where } from "firebase/firestore";
 import { db } from "../firebase/config";
 import { useAuth } from "../auth/AuthProvider";
 import { useI18n } from "../i18n/I18nProvider";
-import { isEnrollmentActive } from "../lib/data";
+import { isEnrollmentActive, toMillis } from "../lib/data";
 import { useLive } from "../lib/useFirestore";
 import { useNow } from "../lib/useNow";
 import { checkBadges } from "../lib/useMyBadges";
-import { REACTIONS, getAsk, gradeReaction, noteProgress, onAsk, onReact, react, setControls } from "../lib/zaki";
+import { REACTIONS, getAsk, gradeReaction, nextDeadline, noteProgress, onAsk, onReact, react, setControls } from "../lib/zaki";
 import { FOODS, ZakiLife } from "../lib/zakiLife";
 import { blip } from "../lib/blip";
 import { setBuddy, useBuddy } from "../lib/buddy";
@@ -23,7 +23,7 @@ const ZakiGame = lazy(() => import("./ZakiGame"));
 
 const SLEEP_AFTER_MS = 90_000;
 const EARNS_POINTS = new Set(["submitted", "submittedLate", "sessionDone"]);
-const ACT_MOOD = { dance: "celebrate", coffee: "happy", wait: "happy", build: "thinking", jump: "celebrate", tan: "happy", game: "happy" };
+const ACT_MOOD = { held: "shocked", fallen: "shocked", dance: "celebrate", coffee: "happy", wait: "happy", build: "thinking", jump: "celebrate", tan: "happy", game: "happy" };
 const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 let greeted = false; // once per visit
 
@@ -37,14 +37,50 @@ export default function ZakiCompanion() {
   return <Companion key={user.uid} uid={user.uid} calm={/^\/(watch|tasks|consent|join-team|feedback)/.test(pathname)} />;
 }
 
+/** A task or quiz that closes within a day and isn't handed in: he's shocked, once a day for each. */
+async function checkDeadlines(uid) {
+  const read = (name, ...filters) => getDocs(query(collection(db, name), ...filters)).then((s) => s.docs.map((d) => ({ id: d.id, ...d.data() })));
+  const mine = where("uid", "==", uid);
+  const courses = (await read("enrollments", mine)).filter((e) => isEnrollmentActive(e)).map((e) => e.courseId);
+  const [submissions, tries, ...lists] = await Promise.all([
+    read("submissions", mine), read("quizAttempts", mine),
+    ...courses.flatMap((c) => [read("tasks", where("courseId", "==", c)), read("quizzes", where("courseId", "==", c), where("published", "==", true))]),
+  ]);
+  const done = new Set([...submissions.map((s) => s.taskId), ...tries.map((a) => a.quizId)]);
+  const items = lists.flat().map((x) => ({ id: x.id, title: x.title, dueAt: toMillis(x.dueAt), done: done.has(x.id) }));
+  const key = `zaki-due:${uid}`;
+  let told = {};
+  try {
+    told = JSON.parse(localStorage.getItem(key)) || {};
+  } catch {
+    /* private mode or damaged: he may say it again */
+  }
+  const day = new Date().toDateString();
+  const next = nextDeadline(items, told, Date.now(), day);
+  if (!next) return;
+  react("deadline", { task: next.title, hours: Math.max(1, Math.round((next.dueAt - Date.now()) / 3_600_000)) });
+  try {
+    localStorage.setItem(key, JSON.stringify({ ...Object.fromEntries(Object.entries(told).filter(([, d]) => d === day)), [next.id]: day }));
+  } catch {
+    /* private mode */
+  }
+}
+
 /** Everything that happens to the student on the site, as reactions. */
-function useSiteEvents(uid) {
+function useSiteEvents(uid, calm) {
   const { profile } = useAuth();
+  const free = !calm && Boolean(profile?.buddy); // not in a lesson, and a helper is chosen
   useEffect(() => {
     if (greeted || !profile) return;
     greeted = true;
     react("hello", { name: profile.name?.split(" ")[0] || "" });
   }, [profile]);
+
+  useEffect(() => {
+    if (!free) return undefined;
+    const timer = setTimeout(() => checkDeadlines(uid).catch(() => {}), 6000); // after he has said hello
+    return () => clearTimeout(timer);
+  }, [uid, free]);
 
   // New published grades arrive live, wherever the student is.
   const grades = useLive(query(collection(db, "grades"), where("uid", "==", uid), where("published", "==", true)), `zaki-grades-${uid}`);
@@ -92,14 +128,14 @@ function createBody(scene) {
   let trip = null;
   const w = () => el?.offsetWidth || 84;
   const rtl = () => document.documentElement.dir === "rtl";
-  const edges = () => [8, Math.max(8, window.innerWidth - w() - 8)];
+  const edges = () => [8, Math.max(8, document.documentElement.clientWidth - w() - 8)];
   const home = () => edges()[rtl() ? 0 : 1];
   const put = (nx, y = 0) => {
     const [min, max] = edges();
     x = Math.max(min, Math.min(max, nx));
     if (!el) return;
     el.style.transform = `translate(${x}px, ${y}px)`;
-    el.dataset.side = x + w() / 2 < window.innerWidth / 2 ? "l" : "r";
+    el.dataset.side = x + w() / 2 < document.documentElement.clientWidth / 2 ? "l" : "r";
   };
   const stop = () => {
     if (!trip) return;
@@ -148,8 +184,9 @@ function createBody(scene) {
     fall(y, done) {
       put(x);
       if (still() || y > -8) return done(false);
-      const anim = el.animate([{ transform: `translate(${x}px, ${y}px)`, easing: "ease-in" }, { transform: `translate(${x}px, 0)`, offset: 0.75, easing: "ease-out" }, { transform: `translate(${x}px, -12px)`, offset: 0.87, easing: "ease-in" }, { transform: `translate(${x}px, 0)` }], { duration: 260 + Math.sqrt(-y) * 22 });
-      anim.onfinish = () => done(y < -60);
+      el.animate([{ transform: `translate(${x}px, ${y}px)`, easing: "ease-in" }, { transform: `translate(${x}px, 0)`, offset: 0.75, easing: "ease-out" }, { transform: `translate(${x}px, -12px)`, offset: 0.87, easing: "ease-in" }, { transform: `translate(${x}px, 0)` }], { duration: 260 + Math.sqrt(-y) * 22 });
+      // He lands before the small bounces end, so the squash starts as he touches the ground.
+      setTimeout(() => done(y < -60), (260 + Math.sqrt(-y) * 22) * 0.72);
       return undefined;
     },
   };
@@ -205,7 +242,7 @@ function Companion({ uid, calm }) {
   const paused = !!ask?.open; // he's in the chat header
   const { prefs, reaction, say, act } = state;
   const scene = calm || !prefs.show ? "off" : state.scene;
-  useSiteEvents(uid);
+  useSiteEvents(uid, calm);
 
   useEffect(() => {
     life.start();
@@ -369,7 +406,7 @@ function Companion({ uid, calm }) {
           onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onClick={click}
           aria-label={calm && ask ? t("ai.ask") : t("zaki.name")}
         >
-          <Zaki mood={mood} outfit={state.outfit} held={held} />
+          <Zaki mood={mood} outfit={state.outfit} held={held} dizzy={act === "fallen"} />
         </button>
         {ask && act !== "game" && (
           <div className="zk-tools">

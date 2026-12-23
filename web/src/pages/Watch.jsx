@@ -1,21 +1,22 @@
 import { Link, useParams } from "react-router-dom";
 import { doc } from "firebase/firestore";
-import { ArrowLeft, ArrowRight, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { db } from "../firebase/config";
 import { useI18n } from "../i18n/I18nProvider";
 import { useLive } from "../lib/useFirestore";
-import { Empty, Notice, PageSkeleton } from "../components/ui";
+import { Empty, PageSkeleton } from "../components/ui";
 import SessionPlayer from "../components/SessionPlayer";
 import Assistant from "../components/Assistant";
+import Comments from "../components/Comments";
 import { useCourseData } from "../lib/course";
 
 function Watch() {
   const { sessionId } = useParams();
-  const { t, assistantName } = useI18n();
+  const { t } = useI18n();
   const session = useLive(doc(db, "sessions", sessionId), `session-${sessionId}`);
   const s = session.data;
   const courseId = s?.courseId || null;
-  const { sessions, enrolled } = useCourseData(courseId);
+  const { sessions, enrolled, canSee } = useCourseData(courseId);
 
   if (session.loading) return <PageSkeleton />;
   if (!s) return <div className="container page"><Empty>{t("common.notFound")}</Empty></div>;
@@ -47,11 +48,8 @@ function Watch() {
           {s.description && <p dir="auto" className="muted" style={{ whiteSpace: "pre-wrap", maxWidth: "70ch" }}>{s.description}</p>}
         </div>
         <aside className="stack">
-          <Notice>
-            <span className="row" style={{ gap: 6 }}><ShieldCheck aria-hidden="true" width={18} /> <strong>EGY STEM</strong></span>
-            <p className="small" style={{ marginBlockStart: 6 }}>{t("watch.notice")}</p>
-          </Notice>
-          {enrolled && <p className="tiny muted">{t("ai.intro").replace("{assistant}", assistantName)}</p>}
+          {canSee && <div className="panel"><Comments key={s.id} session={s} /></div>}
+          <p className="tiny muted">{t("watch.notice")}</p>
         </aside>
       </div>
       {enrolled && <Assistant courseId={courseId} />}

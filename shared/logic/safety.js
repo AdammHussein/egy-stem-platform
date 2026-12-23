@@ -49,6 +49,20 @@ export function classify(text) {
     .map(([k]) => k);
 }
 
+/**
+ * A comment as classmates may see it: { text, problem, hid }. problem: "rude" | "unsafe" when it can't be sent.
+ * Phone numbers and emails are taken out (hid). Staff write freely.
+ */
+export function cleanComment(raw, staff = false) {
+  const text = String(raw || "").trim().slice(0, 500);
+  if (staff) return { text, problem: "", hid: false };
+  const n = normalize(text).replace(/\s+/g, " ").trim();
+  if (RUDE.some((w) => matches(n, w))) return { text, problem: "rude", hid: false };
+  if (classify(text).length) return { text, problem: "unsafe", hid: false };
+  const { text: safe, found } = redactPII(text);
+  return { text: safe.slice(0, 500), problem: "", hid: found.length > 0 };
+}
+
 export const SAFE_REPLIES = {
   selfHarm: {
     en: "I'm really glad you told me. This is important, so please talk to a parent or an adult you trust right now. In Egypt you can also call the Child Helpline at 16000 (free). Your teacher has been told so they can check on you. 💙",

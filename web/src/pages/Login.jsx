@@ -47,7 +47,7 @@ export function LoginForm({ intro }) {
     <AuthCard onSubmit={handleLogin}>
         <h1>{t("auth.loginTitle")}</h1>
         {intro && <p className="small muted">{intro}</p>}
-        {ended && !error && <Notice tone="warn">{t("device.youOut")}</Notice>}
+        {ended && !error && <Notice tone="warn">{t(ended === "removed" ? "del.youGone" : "device.youOut")}</Notice>}
         {error && <Notice tone="bad">{error}</Notice>}
         {info && <Notice tone="ok">{info}</Notice>}
         <Field label={t("auth.email")}>

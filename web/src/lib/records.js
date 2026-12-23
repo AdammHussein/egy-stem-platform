@@ -67,7 +67,7 @@ export function scoreSheets({ rows, records, scoring: s, sessions, t, rtl }) {
       name: t("att.title"), rtl,
       rows: [
         [...names, ...sessions.map((x, i) => `${i + 1}. ${x.title}`)],
-        ...rows.map((r) => [...who(r), ...r.cells.map((c) => t(`att.${c.status}`) + (c.minutes !== null ? ` (${t("common.minutes", { n: c.minutes })})` : ""))]),
+        ...rows.map((r) => [...who(r), ...r.cells.map((c) => t(`att.${c.status}`) + (c.minutes !== null ? ` (${t("att.liveMin", { n: c.minutes, of: c.durationMin })})` : "") + (c.watched ? ` (${t("att.recMin", { n: c.watched.minutes, pct: c.watched.pct })})` : ""))]),
       ],
     },
   ];

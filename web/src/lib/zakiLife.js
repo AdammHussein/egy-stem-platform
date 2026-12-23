@@ -1,7 +1,7 @@
 // Zaki's behaviour, with no React in it: what he does next, what he says, what he wears.
 // It only wakes up on timers a few times a minute; the browser's own animations do all the moving.
 import { REACTIONS } from "./zaki";
-import { JOKES, LINES, MOOD_LINES, QUESTIONS, SAY, SCENE_LINES, SCENE_QUESTIONS } from "./zakiLines";
+import { FELL, JOKES, LIFTED, LINES, MOOD_LINES, QUESTIONS, SAY, SCENE_LINES, SCENE_QUESTIONS, SET_DOWN } from "./zakiLines";
 
 export const OUTFITS = {
   zaki: ["stem", "none", "hoodie", "suit", "gym", "pajamas", "galabeya", "jersey", "coat", "raincoat", "beach"],
@@ -359,12 +359,23 @@ export class ZakiLife {
   }
   grab() {
     this.wake();
-    if (this.state.act !== "focus") this.endAct();
-    this.say(SAY.putDown, { mood: "confused", ms: 20_000 });
+    if (this.state.act !== "focus") {
+      this.endAct();
+      this.set({ act: "held" });
+    }
+    const chat = () => {
+      const line = this.pick("lifted", LIFTED);
+      this.say(line, { mood: "shocked", ms: 2600, then: chat }); // keeps talking for as long as he's in the air
+    };
+    chat();
   }
+  /** fell: he dropped from a height, and hits the ground. */
   drop(fell) {
     this.hush();
-    if (fell) this.say(SAY.landed, { mood: "happy", ms: 1800 });
+    const focus = this.state.act === "focus";
+    if (fell && !focus) this.during("fallen", 1700);
+    else if (!focus) this.endAct();
+    this.say(this.pick(fell ? "fell" : "setDown", fell ? FELL : SET_DOWN), { mood: fell ? "shocked" : "happy", ms: fell ? 3200 : 1800 });
   }
   /** The pointer has rested near the bottom of the page: he may come and look. */
   curious(x) {

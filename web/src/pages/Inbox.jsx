@@ -1,4 +1,5 @@
 import { collection, doc, limit, orderBy, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
+import { Link } from "react-router-dom";
 import { Bell, Mail } from "lucide-react";
 import { db } from "../firebase/config";
 import { useAuth } from "../auth/AuthProvider";
@@ -45,6 +46,7 @@ function Inbox() {
                 {!it.readAt && <Pill tone="info">•</Pill>}
               </div>
               {it.body && <p dir="auto" className="small" style={{ whiteSpace: "pre-wrap", marginBlockStart: 4 }}>{it.body}</p>}
+              {it.type === "reply" && it.sessionId && <p><Link className="link small" to={`/watch/${it.sessionId}`}>{t("comments.openLecture")}</Link></p>}
               <span className="tiny muted">{fmtDate(it.createdAt)}</span>
             </li>
           ))}

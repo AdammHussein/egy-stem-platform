@@ -24,6 +24,39 @@ export const LINES = [
   { en: "I like building things with you", ar: "بحب أبني حاجات معاك", f: "بحب أبني حاجات معاكي" },
 ];
 
+/** While the student holds them in the air, one after another. */
+export const LIFTED = [
+  { en: "Whoa! I'm flying", ar: "إيه ده! أنا بطير", f: "إيه ده! أنا بطير" },
+  { en: "I can see the whole page from here", ar: "أنا شايف الصفحة كلها من هنا", f: "أنا شايفة الصفحة كلها من هنا" },
+  { en: "Gently, please. My screws are new", ar: "بالراحة لو سمحت، المسامير لسه جديدة", f: "بالراحة لو سمحتي، المسامير لسه جديدة" },
+  { en: "Is this what a drone feels like?", ar: "هو ده إحساس الدرون؟" },
+  { en: "My feet are looking for the floor", ar: "رجلي بتدوّر على الأرض" },
+  { en: "Altitude: high. Courage: medium", ar: "الارتفاع: عالي. الشجاعة: نص نص" },
+  { en: "I forgot to install wings", ar: "نسيت أركّب جناحات" },
+  { en: "Hold on tight, please", ar: "امسكني كويس لو سمحت", f: "امسكيني كويس لو سمحتي" },
+  { en: "Hello, clouds", ar: "أهلاً يا سحاب" },
+  { en: "Tell the robots on the ground I said hi", ar: "سلّملي على الروبوتات اللي تحت", f: "سلّميلي على الروبوتات اللي تحت" },
+  { en: "Is there a landing button somewhere?", ar: "هو في زرار هبوط هنا؟" },
+  { en: "Best elevator ever", ar: "أحلى أسانسير ركبته", f: "أحلى أسانسير ركبته" },
+];
+/** After a real fall. Never blames the student. */
+export const FELL = [
+  { en: "Ouch! No parts missing. I'm fine", ar: "آي! كل القطع في مكانها. أنا تمام" },
+  { en: "Gravity works. Test passed", ar: "الجاذبية شغالة. الاختبار نجح" },
+  { en: "Restarting… and I'm back", ar: "بعيد التشغيل… ورجعت" },
+  { en: "Four stars. The landing needs work", ar: "أربع نجوم. الهبوط محتاج تظبيط" },
+  { en: "Everything is spinning, like my motors", ar: "الدنيا بتلف زي المواتير بتاعتي" },
+  { en: "Good thing I wear rubber feet", ar: "الحمد لله إن رجلي كاوتش" },
+  { en: "One more time? Maybe with a parachute", ar: "مرة كمان؟ بس بباراشوت" },
+  { en: "Shock sensor: working perfectly", ar: "حساس الصدمات شغال ممتاز" },
+];
+/** After being put down gently. */
+export const SET_DOWN = [
+  { en: "Smooth landing. Thank you", ar: "هبوط ناجح. شكراً" },
+  { en: "I like this spot", ar: "المكان ده حلو" },
+  { en: "Thanks for the ride", ar: "شكراً على اللفة" },
+];
+
 export const JOKES = [
   [{ en: "Why did the robot go on holiday?", ar: "الروبوت سافر ليه؟" }, { en: "To recharge his batteries", ar: "عشان يشحن بطاريته" }],
   [{ en: "What do you call a robot who takes the long way?", ar: "تسمّي إيه الروبوت اللي بياخد السكة الطويلة؟" }, { en: "R2 detour", ar: "روبوت محتاج GPS" }],
@@ -71,8 +104,6 @@ export const SCENE_LINES = {
 };
 
 export const SAY = {
-  putDown: { en: "Wow, I'm flying. Gently, please", ar: "الله، أنا بطير. بالراحة لو سمحت", f: "الله، أنا بطير. بالراحة لو سمحتي" },
-  landed: { en: "Smooth landing. Thank you", ar: "هبوط ناجح. شكراً" },
   woken: { en: "Hello again. I had a lovely dream", ar: "أهلاً تاني. كنت بحلم حلم حلو" },
   hi: { en: "Hi there", ar: "أهلاً بيك", f: "أهلاً بيكي" },
   looking: { en: "That looks interesting. May I see?", ar: "شكلها حاجة حلوة. ممكن أشوف معاك؟", f: "شكلها حاجة حلوة. ممكن أشوف معاكي؟" },

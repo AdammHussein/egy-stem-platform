@@ -19,11 +19,12 @@ export function studentBook({ course, enrollment, tasks, sessions, attendance, m
       liveAt: toMillis(session.liveAt) || null,
       durationMin: Number(session.liveDurationMin) || 120,
       minutes: seen[session.id] ? seen[session.id].minutes || 0 : null,
-      watched: Boolean(session.videoId) && videos[session.videoId]?.completed === true,
       now,
     };
+    const p = session.videoId ? videos[session.videoId] : null;
+    const watched = p?.duration > 0 ? { pct: Math.min(100, Math.round((p.watchedSeconds / p.duration) * 100)), minutes: Math.round(p.watchedSeconds / 60) } : null;
     const mark = marked[session.id]?.status || null;
-    return { session, mark, minutes: facts.minutes, status: attendanceStatus({ ...facts, mark }), auto: attendanceStatus(facts) };
+    return { session, mark, minutes: facts.minutes, durationMin: facts.durationMin, seen: seen[session.id] || null, watched, status: attendanceStatus({ ...facts, mark }), auto: attendanceStatus(facts) };
   });
   const mode = modeOf(enrollment, manual);
   const slots = taskSlots(tasks, scoring.tasks.length);

@@ -1,6 +1,6 @@
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { collection, doc, query, where } from "firebase/firestore";
-import { ArrowLeft, ArrowRight, Bot, ClipboardCheck, ClipboardList, FileText, ListChecks, Megaphone, PlayCircle, Star, Users } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bot, ClipboardCheck, ClipboardList, FileQuestion, FileText, ListChecks, Megaphone, PlayCircle, Star, Users } from "lucide-react";
 import { db } from "../../firebase/config";
 import { useAuth } from "../../auth/AuthProvider";
 import { useI18n } from "../../i18n/I18nProvider";
@@ -10,6 +10,7 @@ import AttendanceTab from "./AttendanceTab";
 import ScoresTab from "./ScoresTab";
 import StudentsTab from "./StudentsTab";
 import SessionsTab from "./SessionsTab";
+import QuizzesTab from "./QuizzesTab";
 import TasksTab from "./TasksTab";
 import GradingTab from "./GradingTab";
 import AiTab from "./AiTab";
@@ -22,6 +23,7 @@ const TABS = {
   scores: ScoresTab,
   sessions: SessionsTab,
   tasks: TasksTab,
+  quizzes: QuizzesTab,
   grading: GradingTab,
   ai: AiTab,
   materials: MaterialsTab,
@@ -29,7 +31,7 @@ const TABS = {
 };
 
 // The switch each tab needs (roles/{uid}.perms). Firestore rules check the same ones.
-const NEEDS = { attendance: "attendance", scores: "grades", grading: "grades", ai: "grades", sessions: "content", tasks: "content", materials: "content", messages: "messages" };
+const NEEDS = { attendance: "attendance", scores: "grades", grading: "grades", ai: "grades", sessions: "content", tasks: "content", quizzes: "content", materials: "content", messages: "messages" };
 
 function TeachCourse() {
   const { can, isAdmin } = useAuth();
@@ -55,6 +57,7 @@ function TeachCourse() {
     { id: "scores", label: t("score.title"), icon: Star },
     { id: "sessions", label: t("teach.sessions"), icon: PlayCircle },
     { id: "tasks", label: t("teach.tasks"), icon: ClipboardList },
+    { id: "quizzes", label: t("quiz.tab"), icon: FileQuestion },
     { id: "grading", label: t("teach.grading"), icon: ClipboardCheck },
     { id: "ai", label: t("teach.ai"), icon: Bot, count: pending.data?.length || 0 },
     { id: "materials", label: t("teach.materials"), icon: FileText },

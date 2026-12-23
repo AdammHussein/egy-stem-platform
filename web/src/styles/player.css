@@ -25,3 +25,19 @@
   top: 12px;
   inset-inline-start: 12px;
 }
+
+/* Comments open beside the picture, or under it on a phone. */
+.player-page > .player-session { max-width: 560px; }
+.player-page:has(.sv-wrap) > .player-session { max-width: none; --side: 0px; --below: 0px; }
+.player-session[data-comments="true"] { --side: min(360px, 40vw) !important; }
+.player-page .player-session .sv-wrap { width: calc(100vw - var(--side)); height: calc(100dvh - var(--below)); margin: 0; }
+.player-page .player-session .sv-wrap[data-fullscreen="true"], .player-page .player-session .sv-wrap:fullscreen { width: 100vw; height: 100dvh; }
+.player-comments-btn { position: fixed; z-index: 8; top: 12px; right: calc(12px + var(--side, 0px)); display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 10px; background: rgba(0, 0, 0, 0.55); color: #fff; cursor: pointer; }
+.player-comments-btn:hover { background: rgba(0, 0, 0, 0.8); }
+.player-comments-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.player-comments { position: fixed; z-index: 7; inset-block: 0; right: 0; width: min(360px, 40vw); padding: 16px; overflow-y: auto; background: var(--surface); }
+.player-session .live-minutes { position: fixed; z-index: 5; top: 44px; inset-inline-start: 12px; padding: 4px 10px; border-radius: 6px; background: rgba(0, 0, 0, 0.55); color: #fff; }
+@media (max-width: 700px) {
+  .player-session[data-comments="true"] { --side: 0px !important; --below: 55dvh !important; }
+  .player-comments { inset-block: auto 0; width: 100%; height: 55dvh; }
+}

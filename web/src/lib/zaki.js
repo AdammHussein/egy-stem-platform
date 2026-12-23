@@ -13,6 +13,8 @@ export const REACTIONS = {
   gradeHigh: { mood: "celebrate", rank: 3, ms: 6500 },
   gradeMid: { mood: "happy", rank: 3, ms: 6500 },
   gradeLow: { mood: "sad", rank: 3, ms: 7000 },
+  quizDone: { mood: "celebrate", rank: 3, ms: 5000 },
+  deadline: { mood: "shocked", rank: 2, ms: 8000 },
   badge: { mood: "celebrate", rank: 4, ms: 6500 },
 };
 
@@ -52,6 +54,14 @@ export function onControls(fn) {
 export function gradeReaction({ score, maxScore }) {
   const share = maxScore > 0 ? score / maxScore : 0;
   return share >= 0.85 ? "gradeHigh" : share >= 0.6 ? "gradeMid" : "gradeLow";
+}
+
+/**
+ * The nearest thing still to hand in within a day, or null. items: [{ id, title, dueAt, done }]; dueAt in millis.
+ * `told`: { id: "2026-12-24" }, the day each was mentioned, so the student hears about it once a day.
+ */
+export function nextDeadline(items, told, now, day) {
+  return items.filter((x) => !x.done && x.dueAt > now && x.dueAt - now <= 24 * 3_600_000 && told[x.id] !== day).sort((a, b) => a.dueAt - b.dueAt)[0] || null;
 }
 
 const badgeKey = (b) => (b.courseId ? `${b.id}:${b.courseId}` : b.id);

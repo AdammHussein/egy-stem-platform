@@ -56,20 +56,23 @@ export function taskSlots(tasks, count) {
   return slots;
 }
 
+/** Minutes after the planned end while attendance still counts by itself (8 to 10 counts until 10:30). firestore.rules use the same number. */
+export const ATTEND_AFTER_MIN = 30;
+
 /**
- * present | partial | absent, from the minutes the class page was open or the instructor's own mark.
- * recording = missed the class but watched the whole recording. watched = a session that was never live.
- * pending = not over yet, or nothing to go on.
+ * present | partial | absent, from the minutes of the live class only: half the class or more is present.
+ * Watching the recording never counts by itself; staff see how much was watched and choose "recording" by hand.
+ * pending = attendance is still open, or the session was never live and nobody has marked it.
  */
-export function attendanceStatus({ liveAt, durationMin = 120, minutes = null, mark = null, watched = false, now = Date.now() }) {
-  if (!liveAt && !mark) return watched ? "watched" : "pending";
-  const ended = Boolean(liveAt) && now > liveAt + durationMin * 60_000;
-  const auto = minutes !== null && minutes >= durationMin / 2 ? "present" : !ended ? "pending" : minutes ? "partial" : "absent";
-  const status = mark || auto;
-  return status === "absent" && watched ? "recording" : status;
+export function attendanceStatus({ liveAt, durationMin = 120, minutes = null, mark = null, now = Date.now() }) {
+  if (mark) return mark;
+  if (!liveAt) return "pending";
+  if (minutes !== null && minutes >= durationMin / 2) return "present";
+  if (now <= liveAt + (durationMin + ATTEND_AFTER_MIN) * 60_000) return "pending";
+  return minutes ? "partial" : "absent";
 }
 
-const SHARE = { present: () => 1, watched: () => 1, partial: (s) => s.recordingPct / 100, recording: (s) => s.recordingPct / 100 };
+const SHARE = { present: () => 1, partial: (s) => s.recordingPct / 100, recording: (s) => s.recordingPct / 100 };
 export const sessionPoints = (status, s) => round((SHARE[status]?.(s) || 0) * s.sessionPoints);
 
 /** With more sessions than the course counts, the student's best ones count. */

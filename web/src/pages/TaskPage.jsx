@@ -9,6 +9,8 @@ import { useLive } from "../lib/useFirestore";
 import { submissionId, taskStatus, toMillis } from "../lib/data";
 import { Button, Empty, Field, Notice, PageSkeleton, Pill, useToast } from "../components/ui";
 import Assistant from "../components/Assistant";
+import { FilePicker, SubmittedFiles } from "../components/TaskFiles";
+import { dropOldFiles, saveSubmissionFiles } from "../lib/submissionFiles";
 import { touchActivity } from "../lib/activity";
 import { react } from "../lib/zaki";
 import { STATUS_TONE } from "../lib/course";
@@ -29,6 +31,7 @@ function TaskPage() {
   );
   const [link, setLink] = useState("");
   const [text, setText] = useState("");
+  const [files, setFiles] = useState([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const current = sub.data?.[0];
@@ -38,6 +41,7 @@ function TaskPage() {
     if (current) {
       setLink(current.link || "");
       setText(current.text || "");
+      setFiles(current.files || []);
     }
   }, [current]);
 
@@ -58,17 +62,24 @@ function TaskPage() {
       setError(message);
       react("fix");
     };
-    if (!l && !tx) return fix(t("task.needOne"));
+    if (!l && !tx && !files.length) return fix(t("task.needOne"));
     if (l && !/^https:\/\/\S+$/.test(l)) return fix(t("task.badLink"));
     setBusy(true);
-    const ref = doc(db, "submissions", submissionId(taskId, user.uid));
-    const write = (late) =>
-      current
-        ? updateDoc(ref, { link: l || null, text: tx || null, late, submittedAt: serverTimestamp() })
-        : setDoc(ref, {
-            uid: user.uid, taskId, courseId: tk.courseId, link: l || null, text: tx || null,
-            status: "submitted", late, submittedAt: serverTimestamp(),
-          });
+    const id = submissionId(taskId, user.uid);
+    const ref = doc(db, "submissions", id);
+    let saved;
+    try {
+      saved = await saveSubmissionFiles({ uid: user.uid, taskId, courseId: tk.courseId }, files);
+    } catch (err) {
+      setBusy(false);
+      return fix(t(err.message === "unreadable" ? "files.unreadable" : "err.generic"));
+    }
+    const work = { link: l || null, text: tx || null, files: saved };
+    const write = async (late) => {
+      if (current) await updateDoc(ref, { ...work, late, submittedAt: serverTimestamp() });
+      else await setDoc(ref, { uid: user.uid, taskId, courseId: tk.courseId, ...work, status: "submitted", late, submittedAt: serverTimestamp() });
+      dropOldFiles(id, current?.files || [], saved).catch(() => {});
+    };
     const late = Date.now() > toMillis(tk.dueAt);
     try {
       await write(late);
@@ -150,6 +161,7 @@ function TaskPage() {
           <Field label={t("task.text")}>
             <textarea className="textarea" value={text} onChange={(e) => setText(e.target.value)} disabled={locked} maxLength={5000} />
           </Field>
+          {locked ? <SubmittedFiles submission={current} /> : <FilePicker value={files} onChange={setFiles} />}
           {!locked && (
             <div>
               <Button type="submit" loading={busy}>{current ? t("task.resubmit") : t("task.submit")}</Button>

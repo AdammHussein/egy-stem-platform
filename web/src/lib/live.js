@@ -1,4 +1,5 @@
 // Live classes: link parsing and the class time window. Pure functions (tested in live.test.js).
+import { ATTEND_AFTER_MIN } from "../../../shared/logic/score.js";
 
 const YT_HOSTS = new Set(["youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be", "www.youtube-nocookie.com", "youtube-nocookie.com"]);
 const YT_ID = /^[A-Za-z0-9_-]{11}$/;
@@ -34,7 +35,10 @@ export function parseLiveUrl(raw) {
 }
 
 export const OPEN_BEFORE_MIN = 15; // the live page opens 15 minutes early
-export const OPEN_AFTER_MIN = 30;  // and stays open 30 minutes past the planned end
+export const OPEN_AFTER_MIN = ATTEND_AFTER_MIN; // and stays open 30 minutes past the planned end
+
+/** Attendance counts from the start time, not from when the page opens. */
+export const attendanceOpen = (session, now = Date.now()) => liveState(session, now) === "open" && now >= (session.liveAt?.toMillis?.() ?? session.liveAt);
 
 /** "none" | "upcoming" | "open" | "ended" for a session at time `now` (ms). */
 export function liveState(session, now = Date.now()) {

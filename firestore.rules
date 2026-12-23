@@ -96,6 +96,9 @@ service cloud.firestore {
       return isMentor() && exists(docPath('mentoring', uid)) && me() in mentoringOf(uid).mentorUids;
     }
 
+    // An admin erases someone's records only after marking the account removed, so nothing goes by accident.
+    function erases(uid) { return isAdmin() && uid is string && exists(docPath('removed', uid)); }
+
     function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
     function str(v, min, max) { return v is string && v.size() >= min && v.size() <= max; }
     function optStr(data, key, max) { return !(key in data) || data[key] == null || str(data[key], 0, max); }
@@ -128,7 +131,7 @@ service cloud.firestore {
         && optStr(request.resource.data, 'phone', 20)
         && request.resource.data.updatedAt == request.time
         && request.resource.data.updatedBy == me();
-      allow delete: if false;
+      allow delete: if erases(userId);
     }
 
     // ---------- users ----------
@@ -144,6 +147,7 @@ service cloud.firestore {
     match /users/{userId} {
       allow read: if signedIn() && (me() == userId || isStaff() || mentorsStudent(userId));
       allow create: if signedIn() && me() == userId
+        && !exists(docPath('removed', userId))
         && request.resource.data.keys().hasOnly(['name', 'locale', 'ageGroup', 'createdAt', 'leaderboardOptIn', 'nickname', 'buddy'])
         && validProfile(request.resource.data)
         && request.resource.data.ageGroup in ['8-12', '13-17', '18+']
@@ -151,7 +155,7 @@ service cloud.firestore {
       allow update: if signedIn() && validProfile(request.resource.data)
         && ((me() == userId && changed().hasOnly(['name', 'locale', 'leaderboardOptIn', 'nickname', 'buddy']))
           || (isAdmin() && changed().hasOnly(['name', 'ageGroup']) && request.resource.data.ageGroup in ['8-12', '13-17', '18+']));
-      allow delete: if false;
+      allow delete: if erases(userId);
     }
 
     // ---------- student records ----------
@@ -183,7 +187,7 @@ service cloud.firestore {
         && existsAfter(docPath('contacts', userId))
         && getAfter(docPath('contacts', userId)).data.whatsapp != request.resource.data.parentPhone
         && request.resource.data.updatedAt == request.time;
-      allow delete: if false;
+      allow delete: if erases(userId);
     }
     // The student's own WhatsApp number, kept apart because their mentor may see it too.
     match /contacts/{userId} {
@@ -193,17 +197,17 @@ service cloud.firestore {
         && phone(request.resource.data.whatsapp)
         && (!existsAfter(docPath('studentInfo', userId)) || getAfter(docPath('studentInfo', userId)).data.parentPhone != request.resource.data.whatsapp)
         && request.resource.data.updatedAt == request.time;
-      allow delete: if false;
+      allow delete: if erases(userId);
     }
 
     // loginEmails/{uid}: the address someone signs in with, so an admin can send the password link to the right place.
     // It must be the one in their own sign-in, so nobody can point an admin at another address.
     match /loginEmails/{userId} {
       allow read: if isAdmin();
-      allow create, update: if signedIn() && me() == userId
+      allow create, update: if signedIn() && me() == userId && !exists(docPath('removed', userId))
         && request.resource.data.keys().hasOnly(['email'])
         && request.resource.data.email == request.auth.token.email;
-      allow delete: if false;
+      allow delete: if erases(userId);
     }
 
     match /signIns/{userId} {
@@ -222,7 +226,7 @@ service cloud.firestore {
         return d.addedKeys().size() == 0 && d.changedKeys().size() == 0;
       }
       allow read: if signedIn() && (me() == userId || isAdmin());
-      allow create: if signedIn() && me() == userId
+      allow create: if signedIn() && me() == userId && !exists(docPath('removed', userId))
         && request.resource.data.keys().hasOnly(['web', 'app', 'out']) && request.resource.data.out == []
         && mine('web', {}) && mine('app', {});
       allow update: if signedIn() && request.resource.data.keys().hasOnly(['web', 'app', 'out']) && (
@@ -230,7 +234,7 @@ service cloud.firestore {
           && mine('web', resource.data.web) && mine('app', resource.data.app))
         // Admins end sign-ins, and never add one.
         || (isAdmin() && dropsOnly('web') && dropsOnly('app') && request.resource.data.out is list && request.resource.data.out.size() <= 50));
-      allow delete: if false;
+      allow delete: if erases(userId);
     }
 
     // phones/{uid}_{courseId}: a copy of that number for the instructors of one course, so they can remind
@@ -252,7 +256,8 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['code', 'createdAt'])
         && request.resource.data.code.matches('^EG[0-9]{2}-[0-9]{4,6}$')
         && request.resource.data.createdAt == request.time;
-      allow update, delete: if false;
+      allow update: if false;
+      allow delete: if erases(userId);
     }
     match /counters/{id} {
       allow read: if isAdmin();
@@ -279,7 +284,7 @@ service cloud.firestore {
       }
       allow read: if isStaff() || (isMentor() && me() in resource.data.mentorUids);
       allow create, update: if teaches(request.resource.data.courseId) && validMentoring(request.resource.data);
-      allow delete: if false;
+      allow delete: if erases(studentId);
     }
 
     // applications/{uid}: a student asks to join the EGY STEM team. One each, theirs to correct; admins read them.
@@ -334,7 +339,7 @@ service cloud.firestore {
         && request.resource.data.mode in ['online', 'full']
         && str(request.resource.data.text, 1, 3000)
         && request.resource.data.updatedAt == request.time;
-      allow delete: if false;
+      allow delete: if erases(resource.data.uid);
     }
 
     // Parental consent (students under 18). Student/parent submits; only an admin verifies.
@@ -353,7 +358,7 @@ service cloud.firestore {
         && request.resource.data.status in ['verified', 'rejected']
         && request.resource.data.reviewedBy == me()
         && request.resource.data.reviewedAt == request.time;
-      allow delete: if false;
+      allow delete: if erases(userId);
     }
 
     // ---------- catalog ----------
@@ -406,16 +411,19 @@ service cloud.firestore {
       allow delete: if edits(resource.data.courseId, 'content');
     }
 
-    // attendance/{sessionId}_{uid}: written by the student's live page once a minute, only during the
-    // class window (15 min before start to 60 min after the planned end). Minutes can't outrun the clock.
+    // attendance/{sessionId}_{uid}: written by the student's live page once a minute, only from the start of
+    // the class to 30 min after its planned end. Minutes can't outrun the clock. asked and answered count the
+    // "charge the battery" checks; an unanswered one stops the minutes.
     function liveSession(sessionId) { return get(docPath('sessions', sessionId)).data; }
     function liveWindowOpen(s) {
       return s.get('liveAt', null) is timestamp
-        && request.time > s.liveAt - duration.value(15, 'm')
-        && request.time < s.liveAt + duration.value(int(s.get('liveDurationMin', 120)) + 60, 'm');
+        && request.time >= s.liveAt
+        && request.time <= s.liveAt + duration.value(int(s.get('liveDurationMin', 120)) + 30, 'm');
     }
     function validAttendance(d) {
-      return d.keys().hasOnly(['uid', 'sessionId', 'courseId', 'firstSeen', 'lastSeen', 'minutes'])
+      return d.keys().hasOnly(['uid', 'sessionId', 'courseId', 'firstSeen', 'lastSeen', 'minutes', 'asked', 'answered'])
+        && d.get('asked', 0) is int && d.get('asked', 0) >= 0 && d.get('asked', 0) <= 200
+        && d.get('answered', 0) is int && d.get('answered', 0) >= 0 && d.get('answered', 0) <= d.get('asked', 0)
         && d.uid == me()
         && d.courseId == liveSession(d.sessionId).courseId
         && liveWindowOpen(liveSession(d.sessionId))
@@ -436,13 +444,15 @@ service cloud.firestore {
         && request.resource.data.minutes <= 1;
       allow update: if signedIn()
         && resource.data.uid == me()
-        && changed().hasOnly(['lastSeen', 'minutes'])
+        && changed().hasOnly(['lastSeen', 'minutes', 'asked', 'answered'])
         && validAttendance(request.resource.data)
         && enrolled(request.resource.data.courseId)
         && request.resource.data.minutes >= resource.data.minutes
         && (request.resource.data.minutes - resource.data.minutes) * 60
-             <= (request.time - resource.data.lastSeen).seconds() + 60;
-      allow delete: if false;
+             <= (request.time - resource.data.lastSeen).seconds() + 60
+        // Many quick writes can't add up to more than the time since they came in.
+        && request.resource.data.minutes * 60 <= (request.time - resource.data.firstSeen).seconds() + 60;
+      allow delete: if erases(resource.data.uid);
     }
 
     // attendanceMarks/{sessionId}_{uid}: course staff correct the automatic record (a Zoom class, a lost
@@ -455,10 +465,10 @@ service cloud.firestore {
         && markId == request.resource.data.sessionId + '_' + request.resource.data.uid
         && liveSession(request.resource.data.sessionId).courseId == request.resource.data.courseId
         && exists(docPath('enrollments', request.resource.data.uid + '_' + request.resource.data.courseId))
-        && request.resource.data.status in ['present', 'partial', 'absent']
+        && request.resource.data.status in ['present', 'partial', 'absent', 'recording']
         && request.resource.data.updatedAt == request.time
         && request.resource.data.updatedBy == me();
-      allow delete: if edits(resource.data.courseId, 'attendance');
+      allow delete: if edits(resource.data.courseId, 'attendance') || erases(resource.data.uid);
     }
 
     // courseScores/{courseId}_{uid}: task, workshop, quiz and project scores typed in by course staff.
@@ -484,7 +494,7 @@ service cloud.firestore {
       allow read: if signedIn() && (teaches(resource.data.courseId)
         || (resource.data.published == true && (resource.data.uid == me() || (mentors(resource.data.uid, resource.data.courseId) && can('grades')))));
       allow create, update: if edits(request.resource.data.courseId, 'grades') && validScores(request.resource.data);
-      allow delete: if false;
+      allow delete: if erases(resource.data.uid);
     }
 
     // Video metadata only. Keys are in videoKeys/courseKeys which no client can read.
@@ -549,7 +559,7 @@ service cloud.firestore {
       allow update: if validEnrollment(enrollmentId, request.resource.data)
         && ((isAdmin() && !changed().hasAny(['createdAt']))
           || (edits(resource.data.courseId, 'grades') && changed().hasOnly(['mode', 'updatedAt', 'updatedBy'])));
-      allow delete: if false;
+      allow delete: if erases(resource.data.uid);
     }
 
     // A student may *ask* to join; this grants nothing. An admin activates it by writing the enrollment.
@@ -593,10 +603,17 @@ service cloud.firestore {
     // ---------- submissions: {taskId}_{uid} ----------
     // Only the student's work lives here. Scores live in /grades so drafts are never visible early.
     function task(taskId) { return get(docPath('tasks', taskId)).data; }
+    function okFile(l, i) {
+      return l.size() <= i || (l[i].keys().hasOnly(['slot', 'name', 'type', 'size', 'parts'])
+        && l[i].slot in [0, 1, 2] && str(l[i].name, 1, 120) && l[i].type in ['pdf', 'image']
+        && l[i].size is int && l[i].size > 0 && l[i].parts is int && l[i].parts >= 1 && l[i].parts <= 4);
+    }
     function validSubmissionContent(d) {
+      let files = d.get('files', []);
       return (('link' in d) && d.link != null ? httpsUrl(d.link) : true)
         && optStr(d, 'text', 5000)
-        && ((('link' in d) && d.link != null) || (('text' in d) && d.text is string && d.text.size() > 0));
+        && files is list && files.size() <= 3 && okFile(files, 0) && okFile(files, 1) && okFile(files, 2)
+        && ((('link' in d) && d.link != null) || (('text' in d) && d.text is string && d.text.size() > 0) || files.size() > 0);
     }
     match /submissions/{submissionId} {
       allow read: if signedIn() && (resource.data.uid == me() || teaches(resource.data.courseId)
@@ -604,7 +621,7 @@ service cloud.firestore {
 
       allow create: if signedIn()
         && submissionId == request.resource.data.taskId + '_' + me()
-        && request.resource.data.keys().hasOnly(['uid', 'taskId', 'courseId', 'link', 'text', 'status', 'late', 'submittedAt'])
+        && request.resource.data.keys().hasOnly(['uid', 'taskId', 'courseId', 'link', 'text', 'files', 'status', 'late', 'submittedAt'])
         && request.resource.data.uid == me()
         && request.resource.data.courseId == task(request.resource.data.taskId).courseId
         && enrolled(request.resource.data.courseId)
@@ -622,12 +639,95 @@ service cloud.firestore {
         && resource.data.uid == me()
         && resource.data.status == 'submitted'
         && enrolled(resource.data.courseId)
-        && changed().hasOnly(['link', 'text', 'late', 'submittedAt'])
+        && changed().hasOnly(['link', 'text', 'files', 'late', 'submittedAt'])
         && request.resource.data.submittedAt == request.time
         && request.resource.data.late == (request.time > task(resource.data.taskId).dueAt)
         && validSubmissionContent(request.resource.data);
 
-      allow delete: if false;
+      allow delete: if erases(resource.data.uid);
+    }
+
+    // submissionFiles/{taskId}_{uid}_{slot 0-2}_{part 0-3}: pictures and PDFs handed in, in parts under 1 MB.
+    // Changeable only as long as the submission itself is.
+    match /submissionFiles/{partId} {
+      function stillOpen(taskId) {
+        let p = docPath('submissions', taskId + '_' + me());
+        return !exists(p) || get(p).data.status == 'submitted';
+      }
+      allow read: if signedIn() && (resource.data.uid == me() || teaches(resource.data.courseId)
+        || (mentors(resource.data.uid, resource.data.courseId) && can('messages')));
+      allow create, update: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'taskId', 'courseId', 'data'])
+        && request.resource.data.uid == me()
+        && partId.matches('^' + request.resource.data.taskId + '_' + me() + '_[0-2]_[0-3]$')
+        && request.resource.data.courseId == task(request.resource.data.taskId).courseId
+        && enrolled(request.resource.data.courseId)
+        && request.resource.data.data is bytes && request.resource.data.data.size() <= 900000
+        && stillOpen(request.resource.data.taskId);
+      allow delete: if isAdmin() || (signedIn() && resource.data.uid == me() && stillOpen(resource.data.taskId));
+    }
+
+    // ---------- quizzes ----------
+    // The questions open only for a student who has started, and the right answers never do: staff's page
+    // does the marking. One attempt each, inside the quiz's own time.
+    function quizOf(quizId) { return get(docPath('quizzes', quizId)).data; }
+    match /quizzes/{quizId} {
+      function validQuiz(d) {
+        return d.keys().hasOnly(['courseId', 'title', 'slot', 'count', 'durationMin', 'openAt', 'dueAt', 'published', 'updatedAt'])
+          && str(d.title, 1, 140) && d.published is bool
+          && d.slot is int && d.slot >= 0 && d.slot <= 10
+          && d.count is int && d.count >= 1 && d.count <= 100
+          && (d.durationMin == null || (d.durationMin is int && d.durationMin >= 1 && d.durationMin <= 300))
+          && (d.openAt == null || d.openAt is timestamp) && (d.dueAt == null || d.dueAt is timestamp)
+          && d.updatedAt == request.time;
+      }
+      allow read: if signedIn() && (teaches(resource.data.courseId) || (resource.data.published == true && enrolled(resource.data.courseId)));
+      allow create: if edits(request.resource.data.courseId, 'content') && validQuiz(request.resource.data);
+      allow update: if edits(resource.data.courseId, 'content') && request.resource.data.courseId == resource.data.courseId && validQuiz(request.resource.data);
+      allow delete: if edits(resource.data.courseId, 'content');
+    }
+    match /quizQuestions/{quizId} {
+      allow read: if signedIn() && (teaches(resource.data.courseId)
+        || (enrolled(resource.data.courseId) && exists(docPath('quizAttempts', quizId + '_' + me()))));
+      allow create, update: if edits(request.resource.data.courseId, 'content')
+        && request.resource.data.keys().hasOnly(['courseId', 'items'])
+        && request.resource.data.items is list && request.resource.data.items.size() <= 100
+        && getAfter(docPath('quizzes', quizId)).data.courseId == request.resource.data.courseId;
+      allow delete: if edits(resource.data.courseId, 'content');
+    }
+    match /quizKeys/{quizId} {
+      allow read: if teaches(resource.data.courseId);
+      allow create, update: if edits(request.resource.data.courseId, 'content')
+        && request.resource.data.keys().hasOnly(['courseId', 'answers']) && request.resource.data.answers is list
+        && getAfter(docPath('quizzes', quizId)).data.courseId == request.resource.data.courseId;
+      allow delete: if edits(resource.data.courseId, 'content');
+    }
+    match /quizAttempts/{attemptId} {
+      function inTime(z, startedAt) {
+        return (z.dueAt == null || request.time <= z.dueAt + duration.value(1, 'm'))
+          && (z.durationMin == null || request.time <= startedAt + duration.value(z.durationMin + 1, 'm'));
+      }
+      allow get: if signedIn() && attemptId.matches('^.+_' + me() + '$') && (resource == null || resource.data.uid == me());
+      allow read: if signedIn() && resource != null && (resource.data.uid == me() || teaches(resource.data.courseId));
+      allow create: if signedIn()
+        && attemptId == request.resource.data.quizId + '_' + me()
+        && request.resource.data.keys().hasOnly(['uid', 'quizId', 'courseId', 'answers', 'startedAt', 'submittedAt'])
+        && request.resource.data.uid == me()
+        && request.resource.data.answers == {} && request.resource.data.submittedAt == null
+        && request.resource.data.startedAt == request.time
+        && quizOf(request.resource.data.quizId).published == true
+        && request.resource.data.courseId == quizOf(request.resource.data.quizId).courseId
+        && (quizOf(request.resource.data.quizId).openAt == null || request.time >= quizOf(request.resource.data.quizId).openAt)
+        && inTime(quizOf(request.resource.data.quizId), request.time)
+        && enrolled(request.resource.data.courseId);
+      allow update: if signedIn() && resource.data.uid == me() && resource.data.submittedAt == null
+        && changed().hasOnly(['answers', 'submittedAt'])
+        && request.resource.data.answers is map && request.resource.data.answers.size() <= 100
+        && (request.resource.data.submittedAt == null || request.resource.data.submittedAt == request.time)
+        && inTime(quizOf(resource.data.quizId), resource.data.startedAt)
+        && enrolled(resource.data.courseId);
+      // Letting a student take it again.
+      allow delete: if edits(resource.data.courseId, 'grades') || erases(resource.data.uid);
     }
 
     // ---------- grades: {taskId}_{uid} ----------
@@ -657,7 +757,7 @@ service cloud.firestore {
         && request.resource.data.uid == resource.data.uid
         && request.resource.data.taskId == resource.data.taskId
         && validGrade(gradeId, request.resource.data);
-      allow delete: if edits(resource.data.courseId, 'grades');
+      allow delete: if edits(resource.data.courseId, 'grades') || erases(resource.data.uid);
     }
 
     // ---------- progress: {uid}_{videoId} ----------
@@ -691,7 +791,7 @@ service cloud.firestore {
         && request.resource.data.watchedSeconds - resource.data.watchedSeconds
              <= (request.time - resource.data.updatedAt).seconds() * 2.5 + 15
         && (resource.data.completed == false || request.resource.data.completed == true);
-      allow delete: if false;
+      allow delete: if erases(resource.data.uid);
     }
 
     // ---------- activity & points ----------
@@ -719,7 +819,7 @@ service cloud.firestore {
                 && isToday(request.resource.data.days[request.resource.data.days.size() - 1])
                 && !(request.resource.data.days[request.resource.data.days.size() - 1] in resource.data.days)
                 && request.resource.data.days == resource.data.days.concat([request.resource.data.days[request.resource.data.days.size() - 1]])));
-      allow delete: if false;
+      allow delete: if erases(userId);
     }
 
     // Opt-in only, one board per course: leaderboard/{courseId}_{uid}. Course staff write the points
@@ -738,6 +838,37 @@ service cloud.firestore {
     }
 
     // ---------- communication ----------
+    // comments/{id}: what the class writes under one lecture, live or recorded. Only a first name is stored,
+    // because classmates see it. Course staff can delete one, or close a lecture's comments.
+    match /comments/{commentId} {
+      allow read: if signedIn() && (teaches(resource.data.courseId) || enrolled(resource.data.courseId));
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['sessionId', 'courseId', 'uid', 'name', 'staff', 'text', 'live', 'replyTo', 'createdAt'])
+        && request.resource.data.uid == me()
+        // Students show a first name only. Staff show the whole of theirs, such as "Mr. Karim".
+        && (request.resource.data.staff == true
+          ? request.resource.data.name == get(docPath('users', me())).data.name
+          : request.resource.data.name == get(docPath('users', me())).data.name.split(' ')[0])
+        && str(request.resource.data.text, 1, 500)
+        && request.resource.data.live is bool
+        && optStr(request.resource.data, 'replyTo', 40)
+        && request.resource.data.createdAt == request.time
+        && liveSession(request.resource.data.sessionId).courseId == request.resource.data.courseId
+        && (request.resource.data.staff == true
+          ? teaches(request.resource.data.courseId)
+          : (request.resource.data.staff == false && enrolled(request.resource.data.courseId)
+             && liveSession(request.resource.data.sessionId).get('commentsOff', false) == false));
+      allow update: if false;
+      allow delete: if signedIn() && (teaches(resource.data.courseId) || resource.data.uid == me());
+    }
+    // When a staff member last looked at the comments, for the dot on their menu.
+    match /staffSeen/{userId} {
+      allow read: if signedIn() && me() == userId;
+      allow create, update: if isStaff() && me() == userId
+        && request.resource.data.keys().hasOnly(['commentsAt']) && request.resource.data.commentsAt == request.time;
+      allow delete: if isAdmin();
+    }
+
     match /announcements/{announcementId} {
       allow read: if signedIn() && (
         resource.data.courseId == null || teaches(resource.data.courseId) || enrolled(resource.data.courseId));
@@ -765,7 +896,7 @@ service cloud.firestore {
         && exists(docPath('enrollments', request.resource.data.toUid + '_' + request.resource.data.courseId));
       allow update: if signedIn() && resource.data.toUid == me()
         && changed().hasOnly(['readAt']) && request.resource.data.readAt == request.time;
-      allow delete: if false;
+      allow delete: if (erases(resource.data.toUid) || erases(resource.data.fromUid));
     }
 
     // Email and WhatsApp templates, and the address of the Gmail sender script. The script checks that the
@@ -797,24 +928,25 @@ service cloud.firestore {
           ? (request.resource.data.channel in ['email', 'whatsapp'] && request.resource.data.status in ['sent', 'failed', 'opened'])
           : (request.resource.data.channel == 'whatsapp' && request.resource.data.status == 'opened' && can('messages')
              && (teaches(request.resource.data.courseId) || mentors(request.resource.data.uid, request.resource.data.courseId))));
-      allow update, delete: if false;
+      allow update: if false;
+      allow delete: if erases(resource.data.uid);
     }
 
     // Notices to one student: "you're in" and "your grade is ready", written by the staff member who did it.
     match /notifications/{notificationId} {
-      allow read: if signedIn() && resource.data.uid == me();
+      allow read: if signedIn() && (resource.data.uid == me() || isAdmin());
       allow update: if signedIn() && resource.data.uid == me()
         && changed().hasOnly(['readAt']) && request.resource.data.readAt == request.time;
       allow create: if teaches(request.resource.data.courseId)
-        && request.resource.data.keys().hasOnly(['uid', 'type', 'courseId', 'taskId', 'title', 'createdAt', 'readAt'])
+        && request.resource.data.keys().hasOnly(['uid', 'type', 'courseId', 'taskId', 'sessionId', 'title', 'createdAt', 'readAt'])
         && request.resource.data.uid is string
-        && request.resource.data.type in ['enrolled', 'grade']
+        && request.resource.data.type in ['enrolled', 'grade', 'reply']
         && request.resource.data.title is map
         && str(request.resource.data.title.en, 1, 300) && str(request.resource.data.title.ar, 1, 300)
         && request.resource.data.createdAt == request.time
         && request.resource.data.readAt == null
         && existsAfter(docPath('enrollments', request.resource.data.uid + '_' + request.resource.data.courseId));
-      allow delete: if false;
+      allow delete: if erases(resource.data.uid);
     }
 
     // ---------- AI ----------
@@ -830,7 +962,7 @@ service cloud.firestore {
         && str(request.resource.data.feedback, 0, 3000)
         && str(request.resource.data.provider, 1, 40)
         && request.resource.data.createdAt == request.time;
-      allow delete: if false;
+      allow delete: if erases(resource.data.uid);
       allow update: if edits(resource.data.courseId, 'grades')
         && resource.data.status == 'pending'
         && changed().hasOnly(['status', 'reviewedBy', 'reviewedAt'])
@@ -877,7 +1009,7 @@ service cloud.firestore {
         && request.resource.data.urgent is bool
         && request.resource.data.status == 'open'
         && request.resource.data.createdAt == request.time;
-      allow delete: if false;
+      allow delete: if erases(resource.data.uid);
     }
 
     // certificates/{courseId}_{uid}: the team's own certificate for a student. imageUrl shows in the email; the files are in certificateFiles.
@@ -915,6 +1047,15 @@ service cloud.firestore {
     match /config/{docId} {
       allow read: if true;
       allow write: if isAdmin();
+    }
+
+    // removed/{uid}: an account an admin deleted. Its owner can't come back in: the site erases the sign-in
+    // itself the next time it is used (AuthProvider), because only its owner or the Firebase console can.
+    match /removed/{userId} {
+      allow read: if signedIn() && (me() == userId || isAdmin());
+      allow create, update: if isAdmin() && userId != me()
+        && request.resource.data.keys().hasOnly(['at', 'by']) && request.resource.data.at == request.time && request.resource.data.by == me();
+      allow delete: if false;
     }
 
     // Everything else: denied.

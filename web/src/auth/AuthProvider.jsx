@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
-import { onIdTokenChanged, signOut } from "firebase/auth";
+import { deleteUser, onIdTokenChanged, signOut } from "firebase/auth";
 import { doc, onSnapshot } from "firebase/firestore";
 import { leaveThisDevice, rememberLoginEmail } from "../firebase/api";
 import { auth, db } from "../firebase/config";
@@ -17,7 +17,7 @@ const AuthContext = createContext(null);
  * can(p)  - is this staff switch on for me (content, grades, attendance, messages)
  * profile - users/{uid} document
  * device  - students only: is this sign-in one of their allowed devices (useDevice.js)
- * ended   - an admin signed this device out; the login page says so
+ * ended   - "out": an admin signed this device out. "removed": an admin deleted the account. The login page says so
  */
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(undefined);
@@ -25,7 +25,7 @@ export function AuthProvider({ children }) {
   const [roleDoc, setRoleDoc] = useState(undefined); // undefined = still loading, null = none
   const [profile, setProfile] = useState(null);
   const [sid, setSid] = useState(null);
-  const [ended, setEnded] = useState(false);
+  const [ended, setEnded] = useState("");
 
   useEffect(
     () =>
@@ -40,7 +40,7 @@ export function AuthProvider({ children }) {
         const token = await u.getIdTokenResult();
         setClaim(token.claims.role || "student");
         setSid(String(token.claims.auth_time));
-        setEnded(false);
+        setEnded("");
         setUser(u);
         rememberLoginEmail(u).catch(() => {}); // tried again next time
       }),
@@ -63,7 +63,19 @@ export function AuthProvider({ children }) {
       (snap) => setProfile(snap.exists() ? { id: snap.id, ...snap.data() } : null),
       () => setProfile(null)
     );
+    // An admin deleted this account. The sign-in is all that is left, and only its owner may erase that:
+    // Firebase allows it right after signing in, otherwise it happens the next time they try.
+    const stopRemoved = onSnapshot(
+      doc(db, "removed", uid),
+      async (snap) => {
+        if (!snap.exists() || snap.metadata.fromCache || auth.currentUser?.uid !== uid) return;
+        await deleteUser(auth.currentUser).catch(() => signOut(auth));
+        setEnded("removed");
+      },
+      () => {}
+    );
     return () => {
+      stopRemoved();
       stopRole();
       stopProfile();
       setRoleDoc(undefined);
@@ -73,7 +85,7 @@ export function AuthProvider({ children }) {
   const now = useNow(30_000);
   const role = offDuty(roleDoc, now) ? "offduty" : roleDoc?.role || claim;
   const isStudent = Boolean(user) && roleDoc !== undefined && role === "student";
-  const device = useDevice({ uid, sid, on: isStudent, onOut: () => { setEnded(true); signOut(auth); } });
+  const device = useDevice({ uid, sid, on: isStudent, onOut: () => { setEnded("out"); signOut(auth); } });
   const loading = user === undefined || (!!user && roleDoc === undefined) || (isStudent && device.state === "checking");
   const value = useMemo(
     () => ({

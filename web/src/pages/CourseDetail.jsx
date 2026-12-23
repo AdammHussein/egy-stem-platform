@@ -5,7 +5,8 @@ import { db } from "../firebase/config";
 import { useAuth } from "../auth/AuthProvider";
 import { useI18n } from "../i18n/I18nProvider";
 import { useLive } from "../lib/useFirestore";
-import { sessionState, taskStatus } from "../lib/data";
+import { sessionState, taskStatus, toMillis } from "../lib/data";
+import { quizState } from "../../../shared/logic/quizImport.js";
 import { STATUS_TONE, useCourseData } from "../lib/course";
 import { Empty, Notice, Nodes, PageSkeleton, Pill } from "../components/ui";
 import Assistant from "../components/Assistant";
@@ -25,6 +26,9 @@ function CourseDetail() {
     canSee ? `ann-${courseId}` : null
   );
 
+  const quizzes = useLive(canSee ? query(collection(db, "quizzes"), where("courseId", "==", courseId), where("published", "==", true)) : null, canSee ? `quizzes-${courseId}` : null);
+  const tries = useLive(enrolled ? query(collection(db, "quizAttempts"), where("uid", "==", user.uid), where("courseId", "==", courseId)) : null, enrolled ? `tries-${user.uid}-${courseId}` : null);
+
   if (course.loading) return <PageSkeleton />;
   if (!course.data) {
     return (
@@ -43,6 +47,9 @@ function CourseDetail() {
   const gradeByTask = Object.fromEntries((grades.data || []).map((g) => [g.taskId, g]));
   // Opens the installed player at once; the watch page behind it offers the download if it isn't installed.
   const openPlayer = (s) => openInPlayer(s.id);
+  const tried = Object.fromEntries((tries.data || []).map((a) => [a.quizId, a]));
+  const quizList = [...(quizzes.data || [])].sort((a, b) => (a.slot || 99) - (b.slot || 99));
+  const quizStatus = (q) => (tried[q.id]?.submittedAt ? "done" : tried[q.id] ? "doing" : quizState({ openAt: toMillis(q.openAt), dueAt: toMillis(q.dueAt) }, now));
   const nextSession = sess.find((s) => recordingReady(s, now) && !progByVideo[s.videoId]?.completed);
 
   return (
@@ -148,6 +155,22 @@ function CourseDetail() {
                     );
                   })
                 )}
+              </div>
+            </section>
+          )}
+          {canSee && quizList.length > 0 && (
+            <section aria-labelledby="quizzes-h">
+              <h2 id="quizzes-h" style={{ marginBlockEnd: 12 }}>{t("quiz.tab")}</h2>
+              <div className="panel flush">
+                {quizList.map((q) => (
+                  <Link key={q.id} to={`/quiz/${q.id}`} className="task-row">
+                    <div>
+                      <h3 style={{ fontSize: "1rem" }}>{q.title}</h3>
+                      <span className="tiny muted num">{t("quiz.count", { n: q.count })}{q.durationMin ? ` · ${t("common.minutes", { n: q.durationMin })}` : ""}{q.dueAt ? ` · ${t("quiz.until", { date: fmtDate(q.dueAt) })}` : ""}</span>
+                    </div>
+                    <Pill tone={{ done: "ok", doing: "warn", open: "info" }[quizStatus(q)] || ""}>{t(`quiz.is.${quizStatus(q)}`)}</Pill>
+                  </Link>
+                ))}
               </div>
             </section>
           )}

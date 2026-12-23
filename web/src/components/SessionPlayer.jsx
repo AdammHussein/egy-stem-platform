@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
 import { CalendarClock, Download, Monitor, MonitorPlay, Radio, Smartphone } from "lucide-react";
@@ -10,7 +10,9 @@ import { ANDROID_APP_URL, PLAYER_DOWNLOAD_URL, progressId } from "../lib/data";
 import { Empty, Notice, PageSkeleton, Pill } from "./ui";
 import SecureVideoPlayer from "./SecureVideoPlayer";
 import YouTubePlayer from "./YouTubePlayer";
-import { isYoutubeVideo, liveState, recordingReady } from "../lib/live";
+import ChargeCard from "./ChargeCard";
+import { attendanceOpen, isYoutubeVideo, liveState, recordingReady } from "../lib/live";
+import { useCharge } from "../lib/useCharge";
 import { useNow } from "../lib/useNow";
 import { desktop, device, playerLink, protectedApp } from "../lib/desktop";
 import { useCourseData } from "../lib/course";
@@ -88,11 +90,14 @@ function useProgressWriter({ uid, video, session, existing }) {
 }
 
 /**
- * Writes attendance/{sessionId}_{uid} once a minute while the live class page is open.
- * Rules allow writes only inside the class window, and minutes can't grow faster than the clock.
+ * Writes attendance/{sessionId}_{uid} once a minute while the live class is on this screen, and returns the minutes.
+ * Rules allow writes only from the start time to 30 minutes after the end, and minutes can't grow faster than the clock.
+ * counts: how often the robot asked to be charged, and was (useCharge).
  */
-function useAttendance({ uid, session, active }) {
+function useAttendance({ uid, session, active, counts }) {
   const minutes = useRef(null);
+  const before = useRef({ asked: 0, answered: 0 }); // from earlier visits to the same class
+  const [shown, setShown] = useState(null);
 
   useEffect(() => {
     if (!active || !uid || !session?.id) return undefined;
@@ -106,7 +111,8 @@ function useAttendance({ uid, session, active }) {
         if (minutes.current === null) {
           const snap = await getDoc(ref);
           minutes.current = snap.exists() ? snap.data().minutes || 0 : -1;
-          if (minutes.current >= 0) return; // already counted: the next beat adds a minute
+          before.current = { asked: snap.data()?.asked || 0, answered: snap.data()?.answered || 0 };
+          if (minutes.current >= 0) return setShown(minutes.current); // already counted: the next beat adds a minute
         }
         if (minutes.current < 0) {
           await setDoc(ref, {
@@ -116,14 +122,16 @@ function useAttendance({ uid, session, active }) {
           minutes.current = 0;
           touchActivity(uid);
         } else {
-          await updateDoc(ref, { lastSeen: serverTimestamp(), minutes: minutes.current + 1 });
+          const { asked, answered } = counts.current;
+          await updateDoc(ref, { lastSeen: serverTimestamp(), minutes: minutes.current + 1, asked: before.current.asked + asked, answered: before.current.answered + answered });
           minutes.current += 1;
         }
+        setShown(minutes.current);
       } catch {
         // Outside the window or offline: try again next minute.
       }
     };
-    beat();
+    if (minutes.current === null || minutes.current < 0) beat(); // after a pause, the next minute has to pass first
     const id = setInterval(beat, 60_000);
     return () => {
       stopped = true;
@@ -131,6 +139,7 @@ function useAttendance({ uid, session, active }) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, uid, session?.id]);
+  return shown;
 }
 
 function LiveSection({ s, canSee, enrolled, watermark, labels }) {
@@ -142,7 +151,11 @@ function LiveSection({ s, canSee, enrolled, watermark, labels }) {
   // A YouTube class plays only in the protected apps. Zoom and Meet open outside the platform anyway.
   const locked = !protectedApp && (link.data ? link.data.provider === "youtube" : isYoutubeVideo(s.videoId));
   // Attendance waits for the link, and never counts a page that only says "open the app".
-  useAttendance({ uid: user?.uid, session: s, active: enrolled && state === "open" && !!link.data && !locked });
+  const counting = enrolled && attendanceOpen(s, now) && !!link.data && !locked;
+  // Only where the class is on this screen: a student in Zoom would never see the robot ask.
+  const charge = useCharge(counting && link.data?.provider === "youtube");
+  const minutes = useAttendance({ uid: user?.uid, session: s, active: counting && !charge.paused, counts: charge.counts });
+  const need = Math.ceil((Number(s.liveDurationMin) || 120) / 2);
 
   if (state === "upcoming") {
     return (
@@ -166,14 +179,19 @@ function LiveSection({ s, canSee, enrolled, watermark, labels }) {
     return (
       <div className="stack" style={{ gap: 8 }}>
         <span className="row"><Pill tone="bad" icon={false}><Radio aria-hidden="true" width={14} /> {t("live.now")}</Pill></span>
-        {locked ? <OpenInPlayer sessionId={s.id} /> : <YouTubePlayer live youtubeId={l.youtubeId} watermark={watermark} title={s.title} labels={labels} />}
+        {locked ? <OpenInPlayer sessionId={s.id} /> : (
+          <YouTubePlayer live youtubeId={l.youtubeId} watermark={watermark} title={s.title} labels={labels}>
+            <ChargeCard charge={charge} minutes={minutes} />
+          </YouTubePlayer>
+        )}
+        {counting && minutes !== null && <p className="small muted live-minutes" role="status">{t(minutes >= need ? "live.counted" : "live.soFar", { n: minutes, need })}</p>}
       </div>
     );
   }
   return (
     <Notice tone="info" action={<a className="btn primary" href={l.url} target="_blank" rel="noopener noreferrer"><Radio aria-hidden="true" />{t("live.join")}</a>}>
       <strong>{t("live.now")}</strong> {t(`live.via.${l.provider}`)}
-      {enrolled && <p className="small">{t("live.keepOpen")}</p>}
+      {enrolled && <p className="small">{t("live.keepOpen")} {minutes !== null && t(minutes >= need ? "live.counted" : "live.soFar", { n: minutes, need })}</p>}
     </Notice>
   );
 }

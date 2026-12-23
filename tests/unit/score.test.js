@@ -27,13 +27,15 @@ describe("attendance", () => {
     assert.equal(live({ minutes: 80, mark: "absent" }), "absent");
     assert.equal(live({ minutes: null, mark: "present" }), "present");
   });
-  test("watching the recording helps a student who missed it", () => {
-    assert.equal(live({ minutes: null, watched: true }), "recording");
-    assert.equal(live({ mark: "absent", watched: true }), "recording");
+  test("attendance stays open 30 minutes after the planned end, then closes by itself", () => {
+    assert.equal(live({ minutes: 20, now: at + 119 * 60_000 }), "pending"); // a 90-minute class: open until minute 120
+    assert.equal(live({ minutes: 20, now: at + 121 * 60_000 }), "partial");
   });
-  test("a session that was never live counts when watched", () => {
-    assert.equal(attendanceStatus({ liveAt: null, watched: true }), "watched");
+  test("a recording counts only when staff say so", () => {
+    assert.equal(live({ minutes: null }), "absent");
+    assert.equal(live({ minutes: null, mark: "recording" }), "recording");
     assert.equal(attendanceStatus({ liveAt: null }), "pending");
+    assert.equal(attendanceStatus({ liveAt: null, mark: "present" }), "present");
   });
 });
 

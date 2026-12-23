@@ -28,6 +28,13 @@ const FACES = {
   sad: <><path d="M85 74l17-8M155 74l-17-8" {...line} strokeWidth="5" /><Eyes r={6} h={7} /><path d="M108 113q12-10 24 0" {...line} /></>,
   confused: <><g fill="currentColor"><circle cx="98" cy="86" r="9" /><circle cx="142" cy="88" r="5" /></g><path d="M133 73q9-5 18 0" {...line} strokeWidth="5" /><path d="M106 109q5-6 10 0t10 0 8-2" {...line} strokeWidth="5" /></>,
   sleeping: <><path d="M88 88h20M132 88h20" {...line} /><circle cx="120" cy="108" r="4" fill="currentColor" /></>,
+  shocked: (
+    <>
+      <path d="M86 67q10-7 20-2M154 67q-10-7-20-2" {...line} strokeWidth="5" />
+      <g fill="none" stroke="currentColor" strokeWidth="5"><circle cx="98" cy="86" r="11" /><circle cx="142" cy="86" r="11" /></g>
+      <g fill="currentColor"><circle cx="98" cy="86" r="4" /><circle cx="142" cy="86" r="4" /><ellipse cx="120" cy="113" rx="7" ry="9" /></g>
+    </>
+  ),
 };
 
 export const MOODS = Object.keys(FACES);
@@ -90,7 +97,7 @@ const Lashes = () => (
 );
 
 /** Zaki, the EGY STEM robot, or Farida (`who`; by default, the student's own; `look` is her hair). `head` shows only the head, for small places such as the chat header. */
-export default function Zaki({ mood = "idle", head = false, outfit = "none", who, held = null, look, className = "", ...rest }) {
+export default function Zaki({ mood = "idle", head = false, outfit = "none", who, held = null, look, dizzy = false, className = "", ...rest }) {
   const id = useId();
   const m = FACES[mood] ? mood : "idle";
   const mine = useBuddy();
@@ -149,6 +156,7 @@ export default function Zaki({ mood = "idle", head = false, outfit = "none", who
             <circle className="b2" cx="20" cy="112" r="5" /><circle className="b1" cx="222" cy="116" r="5" />
           </g>
         )}
+        {!head && dizzy && <g className="zk-stars">{[0, 120, 240].map((a) => <path key={a} transform={`rotate(${a} 120 26)`} d="M184 18l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z" />)}</g>}
         {!head && m === "confused" && <text className="zk-mark" x="196" y="40">?</text>}
         {!head && m === "sleeping" && <g className="zk-z"><text x="184" y="44">z</text><text x="202" y="26">z</text></g>}
       </g>

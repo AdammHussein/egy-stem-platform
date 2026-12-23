@@ -30,6 +30,8 @@ const Grades = lazy(() => import("./pages/Grades"));
 const Inbox = lazy(() => import("./pages/Inbox"));
 const Consent = lazy(() => import("./pages/Consent"));
 const MyInfo = lazy(() => import("./pages/MyInfo"));
+const Quiz = lazy(() => import("./pages/Quiz"));
+const StaffComments = lazy(() => import("./pages/StaffComments"));
 const Mentor = lazy(() => import("./pages/Mentor"));
 const TeachHome = lazy(() => import("./pages/teach/TeachHome"));
 const TeachCourse = lazy(() => import("./pages/teach/TeachCourse"));
@@ -107,6 +109,7 @@ function Site() {
             <Route path="/profile" element={student(<MyPage />)} />
             <Route path="/watch/:sessionId" element={student(<Watch />)} />
             <Route path="/tasks/:taskId" element={student(<TaskPage />)} />
+            <Route path="/quiz/:quizId" element={student(<Quiz />)} />
             <Route path="/grades" element={student(<Grades />)} />
             <Route path="/inbox" element={authed(<Inbox />)} />
             <Route path="/consent" element={authed(<Consent />)} />
@@ -114,6 +117,7 @@ function Site() {
             <Route path="/feedback" element={student(<Feedback />)} />
             <Route path="/my-info" element={authed(<MyInfo />)} />
             <Route path="/mentor" element={<RequireRole roles={["mentor"]}><Mentor /></RequireRole>} />
+            <Route path="/comments" element={staff(<StaffComments />)} />
             <Route path="/teach" element={staff(<Teach />)} />
             <Route path="/teach/:courseId" element={staff(<TeachCourse />)} />
             <Route path="/admin" element={<Navigate to="/admin/students" replace />} />

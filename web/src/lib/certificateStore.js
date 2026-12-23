@@ -11,19 +11,19 @@ const record = (uid, courseId) => doc(db, "certificates", `${courseId}_${uid}`);
 const part = (uid, courseId, slot, i) => doc(db, "certificateFiles", `${courseId}_${uid}_${slot}${i}`);
 
 /** A picture of any size -> a JPEG that fits one record. */
-async function pictureJpeg(file) {
+export async function pictureJpeg(file, { maxWidth = 2000, maxBytes = PART_BYTES } = {}) {
   const bitmap = await createImageBitmap(file);
   const canvas = document.createElement("canvas");
-  for (let w = Math.min(2000, bitmap.width); w >= 600; w = Math.round(w * 0.8)) {
+  for (let w = Math.min(maxWidth, bitmap.width); w >= Math.min(600, bitmap.width); w = Math.round(w * 0.8)) {
     canvas.width = w;
     canvas.height = Math.round((bitmap.height * w) / bitmap.width);
     const c = canvas.getContext("2d");
     c.fillStyle = "#fff"; // JPEG has no transparency
     c.fillRect(0, 0, canvas.width, canvas.height);
     c.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    for (const quality of [0.9, 0.8]) {
+    for (const quality of [0.9, 0.8, 0.65]) {
       const blob = await new Promise((ok) => canvas.toBlob(ok, "image/jpeg", quality));
-      if (blob && blob.size <= PART_BYTES) return { bytes: new Uint8Array(await blob.arrayBuffer()), w: canvas.width, h: canvas.height };
+      if (blob && blob.size <= maxBytes) return { bytes: new Uint8Array(await blob.arrayBuffer()), w: canvas.width, h: canvas.height };
     }
   }
   throw new Error("unreadable");

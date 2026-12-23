@@ -13,6 +13,7 @@ import { downloadXlsx } from "../../lib/xlsx";
 import { Button, Empty, Field, Pill, Skeleton, useToast } from "../../components/ui";
 import { MentorPicker, useMentors } from "../teach/MentorPicker";
 import ModeSelect from "../../components/ModeSelect";
+import DeleteAccount from "../../components/DeleteAccount";
 import Devices from "./Devices";
 import EditStudent from "./EditStudent";
 import { samePhone } from "../../../../shared/logic/contact.js";
@@ -183,6 +184,7 @@ function Details({ r, enrollments, courses, title, mentors, reload, onEdit }) {
             {r.disabled ? t("staff.enable") : t("staff.disable")}
           </Button>
         </div>
+        <DeleteAccount r={r} onDone={reload} />
       </section>
       <Devices uid={r.uid} />
     </div>

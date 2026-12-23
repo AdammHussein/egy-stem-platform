@@ -27,10 +27,11 @@ function clock(sec) {
  * picture with the extra cut off, because YouTube puts its title and logo at the iframe's own top and bottom.
  * (That cut assumes wide videos: a 4:3 or vertical one would lose its top and bottom.)
  *   live  hides the seek bar and speed
+ *   children  shown over the picture, also in full screen
  * Honest limit: a YouTube video can't be encrypted, and an enrolled student with
  * technical skills can still find its id. Use the encrypted player for the most valuable videos.
  */
-export default function YouTubePlayer({ youtubeId, watermark, title, labels = {}, startAt = 0, live = false, onTick, onPause }) {
+export default function YouTubePlayer({ youtubeId, watermark, title, labels = {}, startAt = 0, live = false, onTick, onPause, children }) {
   const wrapRef = useRef(null);
   const frameRef = useRef(null);
   const cbRef = useRef({});
@@ -273,6 +274,7 @@ export default function YouTubePlayer({ youtubeId, watermark, title, labels = {}
           </div>
         </>
       )}
+      {children}
       {message && <div className="sv-msg" role="alert">{message}</div>}
       <div className="sv-watermark" style={{ top: `${pos.top}%`, left: `${pos.left}%` }} aria-hidden="true">
         {watermark}

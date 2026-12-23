@@ -86,6 +86,35 @@
 [data-act="laptop"] .zk-arm-r, [data-act="focus"] .zk-arm-r { animation: zk-type-r 0.22s ease-in-out -0.1s infinite alternate; }
 @keyframes zk-type-l { from { transform: rotate(-12deg); } to { transform: rotate(-22deg); } }
 @keyframes zk-type-r { from { transform: rotate(12deg); } to { transform: rotate(22deg); } }
+/* Lifted: he hangs from his head, arms up and feet kicking. */
+[data-act="held"] .zk-all { transform-origin: 120px 40px; animation: zk-hang 0.9s ease-in-out infinite alternate; }
+@keyframes zk-hang { from { transform: rotate(-7deg); } to { transform: rotate(7deg); } }
+[data-act="held"] .zk-foot-l { animation: zk-step 0.16s ease-in-out infinite alternate; }
+[data-act="held"] .zk-foot-r { animation: zk-step 0.16s ease-in-out -0.16s infinite alternate; }
+[data-act="held"] .zaki .zk-arm-l { transform: rotate(150deg); }
+[data-act="held"] .zaki .zk-arm-r { transform: rotate(-150deg); }
+[data-act="held"] .zk-shadow { opacity: 0.25; }
+/* Dropped: squashed flat on the ground, then up again, a little dizzy. */
+[data-act="fallen"] .zk-all { transform-origin: 120px 264px; animation: zk-splat 1.6s cubic-bezier(0.23, 1, 0.32, 1) both; }
+@keyframes zk-splat {
+  0% { transform: scale(1); }
+  8% { transform: scale(1.28, 0.55); }
+  22% { transform: scale(0.94, 1.08); }
+  32%, 45% { transform: scale(1.06, 0.92); }
+  58% { transform: rotate(-7deg); }
+  72% { transform: rotate(6deg); }
+  86% { transform: rotate(-3deg); }
+  100% { transform: none; }
+}
+[data-act="fallen"] .zaki .zk-arm-l { transform: rotate(82deg); }
+[data-act="fallen"] .zaki .zk-arm-r { transform: rotate(-82deg); }
+.zk-stars { fill: #f2c14e; transform-origin: 120px 26px; animation: zk-orbit 0.8s linear infinite; }
+@keyframes zk-orbit { from { transform: scaleY(0.35) rotate(0); } to { transform: scaleY(0.35) rotate(360deg); } }
+.zk-shocked .zk-head { transform: translateY(-5px); }
+.zk-shocked .zk-arm-l { transform: rotate(118deg); }
+.zk-shocked .zk-arm-r { transform: rotate(-118deg); }
+.zk-shocked .zk-all { animation: zk-jolt 0.35s ease-out; }
+@keyframes zk-jolt { 30% { transform: translateY(-12px); } }
 [data-act="wait"] .zk-arm-l { transform: rotate(146deg); }
 [data-act="wait"] .zk-arm-r { transform: rotate(-146deg); }
 .zk-steam { animation: zk-steam 1.6s ease-in-out infinite; }
@@ -128,6 +157,8 @@
 .zk-back { position: fixed; inset-block-end: 10px; inset-inline-end: 10px; z-index: 40; padding: 6px 8px; border-radius: 14px; border: 1px solid var(--border-strong); background: var(--surface); cursor: pointer; }
 .zk-back .zaki { width: 40px; height: 29px; }
 /* He needs a strip of floor, so pages end a little lower. */
+/* Out of the way during a quiz: he would cover the questions, and his chat would answer them. */
+body:has(.quiz-q) .zk-companion, body:has(.quiz-q) .zk-back, body:has(.quiz-q) .zk-welcome { display: none; }
 body:has(.zk-companion) .footer { padding-block-end: 128px; }
 @media (max-width: 520px) { .zk-companion { --w: 68px; } }
 
