@@ -14,7 +14,10 @@ export default function TrackSample({ track }) {
   }
   return (
     <pre className="sample code" dir="ltr" aria-hidden="true">
-      <b>void</b>{" loop() {\n  "}<b>int</b>{" cm = readDistance();\n  "}<b>if</b>{" (cm < "}<em>20</em>{") turnLeft();\n  "}<b>else</b>{" moveForward();\n}"}
+      <span><b>int</b> cm = readDistance();</span>
+      <span><b>if</b> (cm &lt; <em>20</em>)</span>
+      <span>{"  turnLeft();"}</span>
+      <span><b>else</b> moveForward();</span>
     </pre>
   );
 }

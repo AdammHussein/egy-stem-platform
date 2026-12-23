@@ -1,4 +1,5 @@
 /* eslint-disable react-refresh/only-export-components */
+import { Link } from "react-router-dom";
 import { createContext, useCallback, useContext, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, Info, Loader2, XCircle } from "lucide-react";
 import { useI18n } from "../i18n/I18nProvider";
@@ -98,13 +99,19 @@ export function Progress({ value, label }) {
 }
 
 /** A course as a circuit trace: one node per session ("watched", "progress" or "none"). */
-export function Nodes({ states, label }) {
+/** One lamp per session on a wire: lit when watched. `items`: [{ state, title, to, onClick }]; those with `to` open the session. */
+export function Nodes({ items, label }) {
   return (
-    <div role="img" aria-label={label}>
-      <ul className="nodes" aria-hidden="true">
-        {states.map((s, i) => <li key={i} className={s === "progress" ? "progress-now" : s} />)}
-      </ul>
-    </div>
+    <ol className="nodes" aria-label={label}>
+      {items.map((s, i) => {
+        const Lamp = s.to ? Link : "span";
+        return (
+          <li key={i} className={s.state === "progress" ? "progress-now" : s.state}>
+            <Lamp className="lamp num" data-tip={s.title} aria-label={`${i + 1}. ${s.title}`} {...(s.to && { to: s.to, onClick: s.onClick })}>{i + 1}</Lamp>
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 

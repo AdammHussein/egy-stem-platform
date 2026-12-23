@@ -5,6 +5,7 @@ import { doc, serverTimestamp, setDoc } from "firebase/firestore";
 import { auth, db } from "../firebase/config";
 import { useI18n } from "../i18n/I18nProvider";
 import { setBuddy } from "../lib/buddy";
+import AuthCard from "../components/AuthCard";
 import BuddyPicker from "../components/BuddyPicker";
 import { Button, Field, Notice } from "../components/ui";
 
@@ -51,7 +52,7 @@ function Register() {
 
   return (
     <div className="auth-page">
-      <form className="auth-card" onSubmit={handleRegister} noValidate>
+      <AuthCard onSubmit={handleRegister}>
         <h1>{t("auth.registerTitle")}</h1>
         {error && <Notice tone="bad">{error}</Notice>}
         <BuddyPicker value={form.buddy} onChange={(buddy) => { setBuddy(buddy); setForm((f) => ({ ...f, buddy })); }} />
@@ -85,7 +86,7 @@ function Register() {
         <p className="foot">
           {t("auth.haveAccount")} <Link to="/login">{t("nav.login")}</Link>
         </p>
-      </form>
+      </AuthCard>
     </div>
   );
 }

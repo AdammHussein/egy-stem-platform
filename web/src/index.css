@@ -3,19 +3,20 @@
    --bg / --text / --primary keep the names used by the original app. */
 :root {
   color-scheme: light;
-  --bg: #f4f7fb;
+  --bg: #f5f7fb;
   --surface: #ffffff;
-  --surface-2: #eaf0f7;
+  --surface-2: #e9eff8;
   --text: #0f1b2d;
   --text-2: #475569;
   --border: #d6e0eb;
   --border-strong: #b7c6d8;
 
-  --primary: #0a6fc2;        /* 5.0:1 on white */
-  --primary-hover: #085ca2;
-  --primary-soft: #e3f0fb;
+  --primary: #0b5fd0;        /* 5.9:1 on white */
+  --primary-hover: #084aa6;
+  --primary-soft: #e2edfd;
   --on-primary: #ffffff;
-  --navy: #1d3557;
+  --navy: #14294a;           /* the circuit board, deeper than egystem.com's navy */
+  --signal: #ffcf3f;         /* a lit LED: only on the board */
   --on-navy: #e8eef7;
   --on-navy-2: #b8c7dc;
 
@@ -28,12 +29,14 @@
   --gold: #a16207;
   --gold-soft: #fdf3d8;
 
-  --focus: #0a6fc2;
-  --radius: 12px;
-  --radius-sm: 8px;
+  --focus: #0b5fd0;
+  --radius: 18px;
+  --radius-sm: 10px;
   --shadow-1: 0 1px 2px rgba(15, 27, 45, 0.06), 0 2px 8px rgba(15, 27, 45, 0.05);
   --shadow-2: 0 4px 12px rgba(15, 27, 45, 0.08), 0 16px 32px rgba(15, 27, 45, 0.08);
 
+  --font-head: "Readex Pro Variable", "IBM Plex Sans Arabic", "Segoe UI", sans-serif;
+  --mono: ui-monospace, "Cascadia Code", Consolas, Menlo, monospace;
   --font: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, system-ui, sans-serif;
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
   --nav-h: 64px;
@@ -53,7 +56,7 @@
   --primary-hover: #7cc8f8;
   --primary-soft: #12304d;
   --on-primary: #06121f;
-  --navy: #0e1a2e;
+  --navy: #12223d;
   --on-navy: #e6edf6;
   --on-navy-2: #9fb2cc;
 
@@ -129,8 +132,9 @@ body {
 }
 
 h1, h2, h3, h4 {
+  font-family: var(--font-head);
   line-height: 1.25;
-  font-weight: 700;
+  font-weight: 600;
   text-wrap: balance;
 }
 h1 { font-size: 1.75rem; letter-spacing: -0.01em; }
@@ -167,3 +171,11 @@ button, input, select, textarea { font: inherit; color: inherit; }
     scroll-behavior: auto !important;
   }
 }
+
+/* Breadboard holes: the ground everything is built on. */
+:root { --hole: #dde6f1; }
+[data-theme="dark"] { --hole: #1b2943; }
+[data-pink] { --hole: #f0d0df; }
+[data-theme="dark"][data-pink] { --hole: #3a2431; }
+.holes { background: radial-gradient(circle, var(--hole) 1.5px, transparent 2px) 50% 0 / 22px 22px; }
+.board { color: var(--on-navy); background: radial-gradient(circle, rgba(255, 255, 255, 0.07) 1.5px, transparent 2px) 11px 11px / 22px 22px var(--navy); }

@@ -11,6 +11,8 @@ import { useI18n } from "../i18n/I18nProvider";
 import { useLive } from "../lib/useFirestore";
 import { isEnrollmentActive, sessionState, toMillis } from "../lib/data";
 import { useNow } from "../lib/useNow";
+import { recordingReady } from "../lib/live";
+import { openInPlayer } from "../lib/desktop";
 import InstallHint from "../components/InstallHint";
 import { Button, Empty, Field, Notice, Nodes, PageSkeleton, Pill, useToast } from "../components/ui";
 import { CourseCover } from "./Courses";
@@ -34,10 +36,13 @@ function CourseRow({ courseId, uid }) {
   const tasks = useLive(query(collection(db, "tasks"), where("courseId", "==", courseId), orderBy("dueAt")), `tasks-${courseId}`);
   const subs = useLive(query(collection(db, "submissions"), where("uid", "==", uid), where("courseId", "==", courseId)), `subs-${uid}-${courseId}`);
   if (!course.data) return null;
-  const videoIds = (sessions.data || []).map((x) => x.videoId).filter(Boolean);
   const byVideo = Object.fromEntries((progress.data || []).map((p) => [p.videoId, p]));
-  const states = videoIds.map((v) => sessionState(byVideo[v]));
-  const progressLabel = t("course.progress", { done: states.filter((x) => x === "watched").length, total: states.length });
+  const items = (sessions.data || []).map((x) => ({
+    state: x.videoId ? sessionState(byVideo[x.videoId]) : "",
+    title: x.title,
+    ...(recordingReady(x, now) && { to: `/watch/${x.id}`, onClick: () => openInPlayer(x.id) }),
+  }));
+  const progressLabel = t("course.progress", { done: items.filter((x) => x.state === "watched").length, total: (sessions.data || []).filter((x) => x.videoId).length });
   const submitted = new Set((subs.data || []).map((x) => x.taskId));
   const upcoming = (tasks.data || []).filter((tk) => !submitted.has(tk.id) && toMillis(tk.dueAt) > now - 14 * 86400000).slice(0, 3);
 
@@ -50,10 +55,10 @@ function CourseRow({ courseId, uid }) {
             <h3><Link to={`/courses/${courseId}`}>{L(course.data.title)}</Link></h3>
             <Link className="btn primary sm" to={`/courses/${courseId}`}>{t("course.continue")}</Link>
           </div>
-          {states.length > 0 && (
+          {items.length > 0 && (
             <div className="stack" style={{ gap: 8 }}>
               <span className="tiny muted num">{progressLabel}</span>
-              <Nodes states={states} label={progressLabel} />
+              <Nodes items={items} label={progressLabel} />
             </div>
           )}
           {upcoming.length > 0 && (
@@ -164,12 +169,16 @@ function Learn() {
 
   return (
     <div className="container page">
-      <div className="page-head">
-        <div>
+      <header className="hello board">
+        <div className="stack" style={{ gap: 12, justifyItems: "start" }}>
           <h1>{t("dash.hello", { name: profile.name?.split(" ")[0] || "" })}</h1>
+          {role === "student" && info.data && <Link className="btn on-board sm" to="/my-info">{t("info.title")}</Link>}
         </div>
-        {role === "student" && info.data && <Link className="btn ghost sm" to="/my-info">{t("info.title")}</Link>}
-      </div>
+        <dl className="hello-stats">
+          <div><dt>{t("dash.points")}</dt><dd className="num">{badges.points}</dd></div>
+          <div><dt>{t("dash.badges")}</dt><dd className="num" dir="ltr">{earned.size}<small>/{Object.keys(BADGES).length}</small></dd></div>
+        </dl>
+      </header>
 
       <InstallHint />
 
@@ -205,9 +214,7 @@ function Learn() {
 
         <aside className="stack">
           <div className="panel stack">
-            <h3>{t("dash.points")}</h3>
-            <div className="points num">{badges.points}</div>
-            <h3 style={{ marginBlockStart: 8 }}>{t("dash.badges")}</h3>
+            <h3>{t("dash.badges")}</h3>
             {earned.size === 0 && <p className="small muted">{t("dash.noBadges")}</p>}
               <div className="badges">
                 {Object.entries(BADGES).map(([id, badge]) => ({ id, ...badge })).map((b) => {

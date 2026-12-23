@@ -103,7 +103,7 @@ function TaskPage() {
             <span className="small muted">{t("course.due", { date: fmtDate(tk.dueAt) })}</span>
             <span className="small muted num">{t("task.maxScore", { n: tk.maxScore })}</span>
           </div>
-          <h1>{tk.title}</h1>
+          <h1><span>{tk.title}</span></h1>
           {tk.description && <p dir="auto" style={{ whiteSpace: "pre-wrap", maxWidth: "70ch" }}>{tk.description}</p>}
           {tk.links?.length > 0 && (
             <div className="stack" style={{ gap: 6 }}>

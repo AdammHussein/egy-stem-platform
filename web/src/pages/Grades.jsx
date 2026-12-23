@@ -9,7 +9,7 @@ import { useLive } from "../lib/useFirestore";
 import { isEnrollmentActive } from "../lib/data";
 import { loadStudentBook } from "../lib/gradebook";
 import { Empty, PageSkeleton, Progress, Skeleton } from "../components/ui";
-import CourseReport, { Total } from "../components/CourseReport";
+import CourseReport, { Total, TotalMeter } from "../components/CourseReport";
 
 /** The whole course score. `version` changes when a new grade is published, which reads it again. */
 function CourseGrades({ courseId, uid, version, title, children }) {
@@ -28,6 +28,7 @@ function CourseGrades({ courseId, uid, version, title, children }) {
         <h2 id={`g-${courseId}`}><Link to={`/courses/${courseId}`}>{title}</Link></h2>
         {book && <Total score={book.score} />}
       </div>
+      {book && <TotalMeter score={book.score} />}
       {book === undefined ? <Skeleton h={120} /> : book ? <CourseReport book={book} /> : <p className="small muted">{t("err.generic")}</p>}
       {children}
     </section>

@@ -47,11 +47,9 @@ function CourseDetail() {
 
   return (
     <div className="container page">
-      <div className="course-layout">
-        <div className="stack-lg">
-          <header className="stack course-top">
+      <header className="course-top board">
             <h1>{L(c.title)}</h1>
-            <p className="muted" style={{ maxWidth: "65ch" }}>{L(c.description)}</p>
+            <p>{L(c.description)}</p>
             {!canSee && (
               <Notice
                 tone={enr.data?.[0] ? "warn" : "info"}
@@ -60,21 +58,24 @@ function CourseDetail() {
                 {enr.data?.[0] ? t("courses.expired") : user ? t("course.notEnrolled") : t("courses.loginToJoin")}
               </Notice>
             )}
-            {canSee && withVideo > 0 && (
+            {canSee && sess.length > 0 && (
               <div className="stack" style={{ gap: 8 }}>
-                <span className="small muted num">{t("course.progress", { done: watched, total: withVideo })}</span>
-                <Nodes states={sess.filter((s) => s.videoId).map((s) => sessionState(progByVideo[s.videoId]))} label={t("course.progress", { done: watched, total: withVideo })} />
+                {withVideo > 0 && <span className="small num">{t("course.progress", { done: watched, total: withVideo })}</span>}
+                <Nodes items={sess.map((s) => ({ state: s.videoId ? sessionState(progByVideo[s.videoId]) : "", title: s.title, ...(recordingReady(s, now) && { to: `/watch/${s.id}`, onClick: () => openPlayer(s) }) }))} label={t("course.progress", { done: watched, total: withVideo })} />
               </div>
             )}
             {canSee && nextSession && (
               <div>
-                <Link className="btn primary" to={`/watch/${nextSession.id}`} onClick={() => openPlayer(nextSession)}>
+                <Link className="btn signal" to={`/watch/${nextSession.id}`} onClick={() => openPlayer(nextSession)}>
                   <Play aria-hidden="true" />
                   {watched > 0 ? t("course.continue") : t("course.watch")}: {nextSession.title}
                 </Link>
               </div>
             )}
-          </header>
+      </header>
+
+      <div className="course-layout">
+        <div className="stack-lg">
 
           <section aria-labelledby="sessions-h">
             <h2 id="sessions-h" style={{ marginBlockEnd: 12 }}>{canSee ? t("course.sessions") : t("course.outline")}</h2>

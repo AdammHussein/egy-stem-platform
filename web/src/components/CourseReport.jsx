@@ -41,3 +41,9 @@ export function Total({ score }) {
   const { t } = useI18n();
   return <p className="grade-total num" dir="ltr"><span className="sr-only">{t("score.total")}: </span>{score.total} <small>/ {score.max}</small></p>;
 }
+
+/** The course total as one long row of lamps. */
+export function TotalMeter({ score }) {
+  const { t } = useI18n();
+  return <div className="meter"><Progress value={score.max ? (score.total / score.max) * 100 : 0} label={t("score.total")} /></div>;
+}
