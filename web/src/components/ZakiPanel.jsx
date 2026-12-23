@@ -3,11 +3,12 @@ import { X } from "lucide-react";
 import { useI18n } from "../i18n/I18nProvider";
 import { OUTFITS, SCENES } from "../lib/zakiLife";
 import { saveBuddy } from "../firebase/api";
-import { setBuddy, setPink, useBuddy } from "../lib/buddy";
+import { setBuddy, setLook, setPink, useBuddy } from "../lib/buddy";
 import { useAuth } from "../auth/AuthProvider";
 import BuddyPicker from "./BuddyPicker";
 import { Button, Tabs } from "./ui";
 import Zaki from "./Zaki";
+import { HAIRS, readLook, tintsOf } from "./ZakiHair";
 
 const TRICKS = ["talk", "joke", "dance", "pushups", "feed", "game", "nap"];
 const SCENE_TRICKS = { snow: ["build"], rain: ["puddle"], beach: ["build", "kick", "tan"] };
@@ -19,6 +20,35 @@ function Choice({ label, options, value, onChange }) {
         <button key={id} type="button" className="chip" aria-pressed={value === id} onClick={() => onChange(id)}>{text}</button>
       ))}
     </div>
+  );
+}
+
+/** Farida's hairstyle or hijab, then the colours it comes in. */
+function HairPicker() {
+  const { t } = useI18n();
+  const { hair, tint } = readLook(useBuddy().look);
+  const tints = tintsOf(hair);
+  // The colour stays when the new style has it, so trying hairstyles doesn't reset it.
+  const look = (id) => `${id}-${Object.hasOwn(tintsOf(id), tint) ? tint : Object.keys(tintsOf(id))[0]}`;
+  return (
+    <>
+      <h3>{t("zaki.hair")}</h3>
+      <div className="zp-outfits zp-hair">
+        {Object.keys(HAIRS).map((id) => (
+          <button key={id} type="button" aria-pressed={hair === id} onClick={() => setLook(look(id))}>
+            <Zaki head who="farida" look={look(id)} />
+            <span>{t(`zaki.hair.${id}`)}</span>
+          </button>
+        ))}
+      </div>
+      <h3 id="zp-tint">{t(HAIRS[hair].own ? "zaki.tint.scarf" : "zaki.tint.hair")}</h3>
+      <div className="zp-tints" role="group" aria-labelledby="zp-tint">
+        {Object.entries(tints).map(([id, c]) => (
+          <button key={id} type="button" aria-pressed={tint === id} aria-label={t(`zaki.tint.${id}`)} title={t(`zaki.tint.${id}`)} onClick={() => setLook(`${hair}-${id}`)}><i style={{ background: c.base }} /></button>
+        ))}
+      </div>
+      <h3>{t("zaki.clothes")}</h3>
+    </>
   );
 }
 
@@ -78,6 +108,7 @@ export default function ZakiPanel({ life, state, onClose }) {
             <Note life={life} prefs={prefs} />
           </>
         )}
+        {tab === "style" && buddy === "farida" && <HairPicker />}
         {tab === "style" && (
           <div className="zp-outfits">
             {["auto", ...OUTFITS[buddy]].map((id) => (

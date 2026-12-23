@@ -11,13 +11,14 @@ const read = (k) => {
     return null;
   }
 };
-let state = { buddy: read("buddy") === "farida" ? "farida" : "zaki", pink: read("pink") !== "0" };
+let state = { buddy: read("buddy") === "farida" ? "farida" : "zaki", pink: read("pink") !== "0", look: read("look") || "" };
 
 function update(next) {
   state = { ...state, ...next };
   try {
     localStorage.setItem("buddy", state.buddy);
     localStorage.setItem("pink", state.pink ? "1" : "0");
+    if (state.look) localStorage.setItem("look", state.look);
   } catch {
     /* private mode */
   }
@@ -30,10 +31,12 @@ export function setBuddy(buddy) {
   if (next !== state.buddy) update({ buddy: next });
 }
 export const setPink = (pink) => update({ pink });
+/** Farida's hair or scarf and its colour, such as "hijab-navy". Kept on this device only, like the outfits. */
+export const setLook = (look) => update({ look });
 
 const subscribe = (fn) => {
   subs.add(fn);
   return () => subs.delete(fn);
 };
-/** { buddy, pink } */
-export const useBuddy = () => useSyncExternalStore(subscribe, () => state);
+/** { buddy, pink, look } */
+export const useBuddy = () => useSyncExternalStore(subscribe, () => state, () => state);

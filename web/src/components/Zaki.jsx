@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { useBuddy } from "../lib/buddy";
 import { HELD, WARDROBES } from "./ZakiOutfit";
+import { HAIRS, readLook, tintsOf } from "./ZakiHair";
 import "../styles/zaki.css";
 
 // Zaki's screen: every feeling is a few cyan lines. Drawn around (120, 92) in the 240 × 280 picture.
@@ -31,9 +32,10 @@ const FACES = {
 
 export const MOODS = Object.keys(FACES);
 
-function Arm({ side, wear: { sleeve, cuff } }) {
+function Arm({ side, slim, wear: { sleeve, cuff } }) {
+  const x = slim ? 36 : 40;
   return (
-    <g transform={side === "l" ? "translate(80 174)" : "translate(160 174)"}>
+    <g transform={`translate(${side === "l" ? 120 - x : 120 + x} 174)${slim ? " scale(0.88 0.96)" : ""}`}>
       <g className={`zk-arm zk-arm-${side}`}>
         <rect x="-8" y="2" width="16" height="30" rx="8" className="zk-shell" style={sleeve && { fill: sleeve, stroke: "none" }} />
         <rect x="-5" y="29" width="10" height="9" className="zk-joint" />
@@ -45,7 +47,14 @@ function Arm({ side, wear: { sleeve, cuff } }) {
   );
 }
 
-const BODY = "M120 150c29 0 45 20 45 45s-18 39-45 39-45-14-45-39 16-45 45-45z";
+// Farida is slimmer at the shoulders and has a rounder head and screen.
+const BODIES = {
+  zaki: "M120 150c29 0 45 20 45 45s-18 39-45 39-45-14-45-39 16-45 45-45z",
+  farida: "M120 150c21 0 33 14 38 34 6 24 6 50-38 50s-44-26-38-50c5-20 17-34 38-34z",
+};
+
+/** His ears, or her small round headphones, which sit on her hair. */
+const Ears = ({ round }) => [38, 178].map((x) => <rect key={x} className="zk-ear" x={x} y={round ? 76 : 68} width="24" height={round ? 32 : 46} rx={round ? 12 : 11} />);
 
 /** The logo's circuit ring around the flag. */
 const Badge = ({ id }) => (
@@ -58,31 +67,38 @@ const Badge = ({ id }) => (
   </>
 );
 
-/** What makes Farida Farida: lashes, a blush, a bow and two bunches. */
-const Bunches = () => (
-  <g fill="#e58db2" stroke="#c9668f" strokeWidth="1.5">
-    <path d="M46 104q-26 8-26 36 0 18 14 22 14-8 18-26 2-16 8-26zM194 104q26 8 26 36 0 18-14 22-14-8-18-26-2-16-8-26z" />
-    <path d="M24 142q12 6 24-2M216 142q-12 6-24-2" fill="none" />
+/** Farida's face is a robot's screen, like Zaki's: glowing eyes with no pupils, two short lashes, a small smile and a blush. */
+const GirlEyes = ({ ry = 11, look = 0 }) => (
+  <g className="zk-blink" fill="currentColor">
+    <ellipse cx={98 + look} cy={87 - look} rx="8" ry={ry} /><ellipse cx={142 + look} cy={87 - look} rx="8" ry={ry} />
   </g>
 );
+const smile = (d) => <path d={d} {...line} strokeWidth="4.5" />;
+const GIRL_FACES = {
+  ...FACES,
+  idle: <><GirlEyes />{smile("M112 107q8 7 16 0")}</>,
+  hello: <><HappyEyes />{smile("M110 105q10 9 20 0")}</>,
+  happy: <><HappyEyes /><path d="M110 103h20q-1 12-10 12t-10-12z" fill="currentColor" /></>,
+  thinking: <><GirlEyes look={5} /><g className="zk-dots" fill="currentColor"><circle cx="109" cy="110" r="3" /><circle cx="120" cy="110" r="3" /><circle cx="131" cy="110" r="3" /></g></>,
+  sad: <><GirlEyes ry={10} />{smile("M88 71l12-4M152 71l-12-4")}{smile("M112 112q8-7 16 0")}</>,
+};
 const Lashes = () => (
-  <g>
-    <path d="M87 79l-8-5M91 74l-5-8M153 79l8-5M149 74l5-8" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
-    <g fill="#ff7fb0" opacity="0.55"><ellipse cx="82" cy="105" rx="8" ry="5" /><ellipse cx="158" cy="105" rx="8" ry="5" /></g>
-  </g>
-);
-const Bow = () => (
-  <g transform="translate(160 36) rotate(18)" fill="#ec5f99" stroke="#c43f78" strokeWidth="1.5" strokeLinejoin="round">
-    <path d="M0 0q-14-18-28-12-4 12 0 24Q-14 18 0 0zM0 0q14-18 28-12 4 12 0 24Q14 18 0 0z" /><circle r="7" />
-  </g>
+  <>
+    <path d="M89 79q-5-1-8-5M151 79q5-1 8-5M87 85q-5 0-8-2M153 85q5 0 8-2" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+    <g fill="#ff7fa8" opacity="0.6"><ellipse cx="84" cy="104" rx="7.5" ry="5" /><ellipse cx="156" cy="104" rx="7.5" ry="5" /></g>
+  </>
 );
 
-/** Zaki, the EGY STEM robot, or Farida (`who`; by default, the student's own). `head` shows only the head, for small places such as the chat header. */
-export default function Zaki({ mood = "idle", head = false, outfit = "none", who, held = null, className = "", ...rest }) {
+/** Zaki, the EGY STEM robot, or Farida (`who`; by default, the student's own; `look` is her hair). `head` shows only the head, for small places such as the chat header. */
+export default function Zaki({ mood = "idle", head = false, outfit = "none", who, held = null, look, className = "", ...rest }) {
   const id = useId();
   const m = FACES[mood] ? mood : "idle";
-  const chosen = useBuddy().buddy;
-  const farida = (who || chosen) === "farida";
+  const mine = useBuddy();
+  const farida = (who || mine.buddy) === "farida";
+  const BODY = BODIES[farida ? "farida" : "zaki"];
+  const { hair, tint } = readLook(look || mine.look);
+  const style = farida ? HAIRS[hair] : {};
+  const color = tintsOf(hair)[tint];
   const wear = WARDROBES[farida ? "farida" : "zaki"][outfit] || {};
   return (
     <svg className={`zaki zk-${m} ${farida ? "farida" : ""} ${className}`} viewBox={head ? "32 26 176 126" : "0 0 240 280"} aria-hidden="true" {...rest}>
@@ -95,6 +111,7 @@ export default function Zaki({ mood = "idle", head = false, outfit = "none", who
       <g style={{ "--zk-fill": `url(#${id})` }}>
         {!head && <ellipse className="zk-shadow" cx="120" cy="266" rx="56" ry="7" />}
         <g className="zk-all">
+          {!wear.back && style.back && <g className="zk-head">{style.back(color)}</g>}
           {!head && (
             <>
               <path className="zk-joint" d="M94 224h16v22H94zM130 224h16v22h-16z" />
@@ -109,18 +126,20 @@ export default function Zaki({ mood = "idle", head = false, outfit = "none", who
           {/* Clothes that hang past his body, still under his chin */}
           {!head && wear.over}
           {!head && wear.logo && <g transform="translate(143 192) scale(0.5) translate(-120 -194)"><Badge id={`${id}l`} /></g>}
+          {!head && !wear.back && style.under?.(color)}
           <g className="zk-head">
-            {farida && !wear.back && <Bunches />}
+            {!wear.back && !wear.hat && style.top?.(color)}
             {wear.back}
-            <rect className="zk-ear" x="38" y="68" width="24" height="46" rx="11" />
-            <rect className="zk-ear" x="178" y="68" width="24" height="46" rx="11" />
-            <rect className="zk-shell" x="50" y="32" width="140" height="114" rx="52" />
-            <rect className="zk-visor" x="66" y="52" width="108" height="78" rx="32" />
-            <g key={m} className="zk-face"><g className="zk-look">{farida && <Lashes />}{FACES[m]}</g></g>
-            {farida && !wear.hat && !wear.back && <Bow />}
-            {wear.hat}
+            {!farida && <Ears />}
+            {style.hood ? style.hood(color) : <rect className="zk-shell" x="50" y="32" width="140" height="114" rx={farida ? 57 : 52} />}
+            {farida ? <rect className="zk-visor" x="67" y="51" width="106" height="82" rx="41" /> : <rect className="zk-visor" x="66" y="52" width="108" height="78" rx="32" />}
+            <g key={m} className="zk-face"><g className="zk-look">{farida && <Lashes />}{(farida ? GIRL_FACES : FACES)[m]}</g></g>
+            {style.front?.(color)}
+            {farida && !style.own && <Ears round />}
+            {!(style.own && outfit === "gym") && wear.hat}
           </g>
-          {!head && <>{held === "laptop" && HELD.laptop}<Arm side="l" wear={wear} /><Arm side="r" wear={wear} />{held !== "laptop" && HELD[held]}</>}
+          {!head && !wear.back && style.drape?.(color)}
+          {!head && <>{held === "laptop" && HELD.laptop}<Arm side="l" slim={farida} wear={wear} /><Arm side="r" slim={farida} wear={wear} />{held !== "laptop" && HELD[held]}</>}
         </g>
         {!head && m === "celebrate" && (
           <g className="zk-bits">
