@@ -1,15 +1,15 @@
 import { useState } from "react";
-import { collection, deleteDoc, doc, getDoc, query, where } from "firebase/firestore";
-import { ClipboardPaste, FileUp, ListChecks, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
+import { collection, deleteDoc, doc, getDoc, orderBy, query, where } from "firebase/firestore";
+import { ClipboardPaste, FileUp, ListChecks, LockOpen, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import { db } from "../../firebase/config";
-import { deleteQuiz, errorMessage, saveQuiz, saveQuizScores } from "../../firebase/api";
+import { deleteQuiz, errorMessage, savePass, saveQuiz, saveQuizScores } from "../../firebase/api";
 import { useI18n } from "../../i18n/I18nProvider";
 import { fromLocalInput, toLocalInput, toMillis } from "../../lib/data";
 import { useLive } from "../../lib/useFirestore";
 import { useNow } from "../../lib/useNow";
 import { useNoStrayDrops } from "../../lib/useNoStrayDrops";
 import { readQuizFile } from "../../lib/readQuizFile";
-import { MAX_OPTIONS, MAX_QUESTIONS, parseQuiz, questionProblem, quizEnds, quizPoints, quizRight } from "../../../../shared/logic/quizImport.js";
+import { MAX_OPTIONS, MAX_QUESTIONS, parseQuiz, questionProblem, quizEnds, quizPassed, quizPoints, quizRight } from "../../../../shared/logic/quizImport.js";
 import { scoringOf } from "../../../../shared/logic/score.js";
 import { Button, Empty, Field, Notice, Pill, Skeleton, useToast } from "../../components/ui";
 import { useStudents } from "./useStudents";
@@ -113,12 +113,14 @@ function QuestionEditor({ x, n, onChange, onRemove }) {
   );
 }
 
-function QuizForm({ courseId, scoring, initial, taken, started, onClose }) {
+function QuizForm({ courseId, scoring, initial, sessions, taken, started, onClose }) {
   const { t } = useI18n();
   const toast = useToast();
+  const opened = initial ? sessions.filter((s) => s.needsQuiz === initial.id).map((s) => s.id) : [];
   const [f, setF] = useState(() => ({
     title: initial?.title || "", slot: initial?.slot ?? taken, durationMin: initial?.durationMin ?? "",
     openAt: initial?.openAt ? toLocalInput(initial.openAt) : "", dueAt: initial?.dueAt ? toLocalInput(initial.dueAt) : "", published: initial?.published || false,
+    shuffle: initial ? Boolean(initial.shuffle) : true, review: Boolean(initial?.review), pass: initial?.pass ?? 60, opens: opened[0] || "",
   }));
   const [items, setItems] = useState(initial?.items || []);
   const [busy, setBusy] = useState(false);
@@ -136,6 +138,8 @@ function QuizForm({ courseId, scoring, initial, taken, started, onClose }) {
         id: initial?.id, courseId, title: f.title.slice(0, 140), slot: Number(f.slot), published: f.published, items,
         durationMin: f.durationMin === "" ? null : Math.min(300, Math.max(1, Math.round(Number(f.durationMin) || 1))),
         openAt: f.openAt ? fromLocalInput(f.openAt).getTime() : null, dueAt: f.dueAt ? fromLocalInput(f.dueAt).getTime() : null,
+        shuffle: f.shuffle, review: f.review && Boolean(f.dueAt), opens: f.opens || null, opened,
+        pass: f.opens ? Math.min(100, Math.max(1, Math.round(Number(f.pass) || 60))) : null,
       });
       toast(t("dash.saved"));
       onClose();
@@ -160,6 +164,17 @@ function QuizForm({ courseId, scoring, initial, taken, started, onClose }) {
         <Field label={t("quiz.minutes")} hint={t("quiz.minutesHint")}><input className="input num" type="number" min="1" max="300" value={f.durationMin} onChange={set("durationMin")} /></Field>
         <Field label={t("quiz.opens")}><input className="input num" type="datetime-local" value={f.openAt} onChange={set("openAt")} /></Field>
         <Field label={t("quiz.closes")} error={badDates && t("quiz.badDates")}><input className="input num" type="datetime-local" value={f.dueAt} onChange={set("dueAt")} /></Field>
+        <Field label={t("quiz.opensLecture")} hint={t(f.opens && !f.published ? "quiz.opensDraft" : "quiz.opensHint")}>
+          <select className="select" value={f.opens} onChange={set("opens")}>
+            <option value="">{t("quiz.opensNone")}</option>
+            {sessions.filter((s) => !s.needsQuiz || opened.includes(s.id)).map((s) => <option key={s.id} value={s.id}>{s.order}. {s.title}</option>)}
+          </select>
+        </Field>
+        {f.opens && <Field label={t("quiz.pass")}><input className="input num" type="number" min="1" max="100" required value={f.pass} onChange={set("pass")} /></Field>}
+      </div>
+      <div className="stack" style={{ gap: 8 }}>
+        <label className="check"><input type="checkbox" checked={f.shuffle} onChange={set("shuffle")} /><span>{t("quiz.shuffle")}<small className="hint" style={{ display: "block" }}>{t("quiz.shuffleHint")}</small></span></label>
+        <label className="check"><input type="checkbox" checked={f.review && Boolean(f.dueAt)} disabled={!f.dueAt} onChange={set("review")} /><span>{t("quiz.review")}<small className="hint" style={{ display: "block" }}>{t(f.dueAt ? "quiz.reviewHint" : "quiz.reviewNeeds")}</small></span></label>
       </div>
       <Import first={!items.length} onItems={(more) => setItems((x) => [...x, ...more].slice(0, MAX_QUESTIONS))} />
       {items.length > 0 && <p className="small muted">{t("quiz.check")}</p>}
@@ -175,7 +190,7 @@ function QuizForm({ courseId, scoring, initial, taken, started, onClose }) {
 }
 
 /** Who took it, marked here from the answer key. Marks go to the score sheet when the instructor says so. */
-function Results({ courseId, quiz, scoring }) {
+function Results({ courseId, quiz, scoring, opens }) {
   const { t, fmtDate } = useI18n();
   const toast = useToast();
   const now = useNow(30_000);
@@ -183,16 +198,18 @@ function Results({ courseId, quiz, scoring }) {
   const { students } = useStudents(courseId);
   const key = useLive(doc(db, "quizKeys", quiz.id), `quiz-key-${quiz.id}`);
   const tries = useLive(query(collection(db, "quizAttempts"), where("courseId", "==", courseId), where("quizId", "==", quiz.id)), `quiz-tries-${quiz.id}`);
-  if (key.loading || tries.loading) return <Skeleton h={120} />;
+  const passes = useLive(opens ? query(collection(db, "quizPasses"), where("courseId", "==", courseId), where("quizId", "==", quiz.id)) : null, opens ? `quiz-passes-${quiz.id}` : null);
+  if (key.loading || tries.loading || passes.loading) return <Skeleton h={120} />;
   const answers = key.data?.answers || [];
   const max = quiz.slot ? scoring.quizPoints : null;
+  const through = new Set((passes.data || []).map((p) => p.uid));
   const by = Object.fromEntries((tries.data || []).map((a) => [a.uid, a]));
   const rows = students.map((s) => {
     const a = by[s.uid];
     const ends = a && quizEnds({ startedAt: toMillis(a.startedAt), durationMin: quiz.durationMin, dueAt: toMillis(quiz.dueAt) || null });
     const done = Boolean(a?.submittedAt) || (Boolean(ends) && now > ends);
     const right = done ? quizRight(a.answers, answers) : null;
-    return { ...s, a, done, right, points: done && max ? quizPoints(right, answers.length, max) : null };
+    return { ...s, a, done, right, open: through.has(s.uid) || (done && quizPassed(right, answers.length, quiz.pass)), points: done && max ? quizPoints(right, answers.length, max) : null };
   });
   const finished = rows.filter((r) => r.done);
   const run = async (fn, said) => {
@@ -215,13 +232,14 @@ function Results({ courseId, quiz, scoring }) {
       {max && <p className="tiny muted">{t("quiz.sheetNote")}</p>}
       <div className="table-wrap">
         <table className="table">
-          <thead><tr><th scope="col">{t("auth.name")}</th><th scope="col">{t("quiz.rightCount")}</th>{max && <th scope="col">{t("quiz.points")} <span className="num" dir="ltr">/{max}</span></th>}<th scope="col">{t("admin.status")}</th><th /></tr></thead>
+          <thead><tr><th scope="col">{t("auth.name")}</th><th scope="col">{t("quiz.rightCount")}</th>{max && <th scope="col">{t("quiz.points")} <span className="num" dir="ltr">/{max}</span></th>}{opens && <th scope="col">{opens.title}</th>}<th scope="col">{t("admin.status")}</th><th /></tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.uid}>
                 <th scope="row" dir="auto">{r.name}</th>
                 <td className="num" dir="ltr">{r.done ? `${r.right} / ${answers.length}` : "–"}</td>
                 {max && <td className="num">{r.points ?? "–"}</td>}
+                {opens && <td>{r.open ? <Pill tone="ok">{t("quiz.isOpen")}</Pill> : <Button size="sm" variant="ghost" disabled={busy} onClick={() => window.confirm(t("quiz.letInAsk", { name: r.name, title: opens.title })) && run(() => savePass(quiz, r.uid), t("admin.done"))}><LockOpen aria-hidden="true" />{t("quiz.letIn")}</Button>}</td>}
                 <td className="small">{!r.a ? <span className="muted">{t("quiz.notTaken")}</span> : r.a.submittedAt ? fmtDate(r.a.submittedAt) : r.done ? t("quiz.timeUp") : <Pill tone="info">{t("quiz.now")}</Pill>}</td>
                 <td>{r.a && <Button size="sm" variant="ghost" disabled={busy} onClick={() => window.confirm(t("quiz.againAsk", { name: r.name })) && run(() => deleteDoc(doc(db, "quizAttempts", r.a.id)), t("admin.done"))}><RotateCcw aria-hidden="true" />{t("quiz.again")}</Button>}</td>
               </tr>
@@ -238,6 +256,7 @@ export default function QuizzesTab({ courseId, course }) {
   const toast = useToast();
   const quizzes = useLive(query(collection(db, "quizzes"), where("courseId", "==", courseId)), `t-quizzes-${courseId}`);
   const tries = useLive(query(collection(db, "quizAttempts"), where("courseId", "==", courseId)), `t-tries-${courseId}`);
+  const sessions = useLive(query(collection(db, "sessions"), where("courseId", "==", courseId), orderBy("order")), `sessions-${courseId}`).data || [];
   const [editing, setEditing] = useState(null);
   const [open, setOpen] = useState(null);
   const scoring = scoringOf(course);
@@ -256,11 +275,11 @@ export default function QuizzesTab({ courseId, course }) {
   };
   const remove = async (q) => {
     if (!window.confirm(`${t("teach.delete")}: ${q.title}?`)) return;
-    await deleteQuiz(q.id).catch((err) => toast(errorMessage(err, t)));
+    await deleteQuiz(q.id, sessions.filter((s) => s.needsQuiz === q.id).map((s) => s.id)).catch((err) => toast(errorMessage(err, t)));
   };
 
   if (quizzes.loading) return <Skeleton h={160} />;
-  if (editing) return <QuizForm courseId={courseId} scoring={scoring} initial={editing === "new" ? null : editing} taken={free} started={editing.id ? startedOf(editing.id) : 0} onClose={() => setEditing(null)} />;
+  if (editing) return <QuizForm courseId={courseId} sessions={sessions} scoring={scoring} initial={editing === "new" ? null : editing} taken={free} started={editing.id ? startedOf(editing.id) : 0} onClose={() => setEditing(null)} />;
   return (
     <div className="stack">
       <div><Button onClick={() => setEditing("new")}><Plus aria-hidden="true" />{t("quiz.new")}</Button></div>
@@ -276,6 +295,7 @@ export default function QuizzesTab({ courseId, course }) {
                     <span className="num">{t("quiz.count", { n: q.count })}</span>
                     {q.durationMin && <span className="num">{t("common.minutes", { n: q.durationMin })}</span>}
                     {q.dueAt && <span>{t("quiz.until", { date: fmtDate(q.dueAt) })}</span>}
+                    {sessions.filter((s) => s.needsQuiz === q.id).map((s) => <Pill key={s.id} tone="info" icon={false}>{t("quiz.passFor", { n: q.pass, title: s.title })}</Pill>)}
                     {!q.published && <Pill tone="warn" icon={false}>{t("quiz.draft")}</Pill>}
                   </div>
                 </div>
@@ -285,7 +305,7 @@ export default function QuizzesTab({ courseId, course }) {
                   <button type="button" className="icon-btn" aria-label={`${t("teach.delete")}: ${q.title}`} onClick={() => remove(q)}><Trash2 aria-hidden="true" /></button>
                 </div>
               </div>
-              {open === q.id && <Results courseId={courseId} quiz={q} scoring={scoring} />}
+              {open === q.id && <Results courseId={courseId} quiz={q} scoring={scoring} opens={sessions.find((s) => s.needsQuiz === q.id)} />}
             </div>
           ))}
         </div>

@@ -288,22 +288,34 @@ export async function addComment({ session, name, text, staff, live, replyTo = n
 export const deleteComment = (id) => deleteDoc(doc(db, "comments", id));
 export const setCommentsOff = (sessionId, off) => updateDoc(doc(db, "sessions", sessionId), { commentsOff: off });
 
-/** Course staff: a quiz in three records, so its questions stay closed until a student starts and its answers never open. */
-export async function saveQuiz({ id, courseId, title, slot, durationMin, openAt, dueAt, published, items }) {
+/**
+ * Course staff: a quiz in three records, so its questions stay closed until a student starts, and its answers until
+ * everybody is done. opens: the lecture that waits until this quiz is passed. opened: the ones that waited for it before.
+ */
+export async function saveQuiz({ id, courseId, title, slot, durationMin, openAt, dueAt, published, items, shuffle, review, pass, opens, opened = [] }) {
   const ref = id ? doc(db, "quizzes", id) : doc(collection(db, "quizzes"));
   const at = (ms) => (ms ? Timestamp.fromMillis(ms) : null);
   const batch = writeBatch(db);
-  batch.set(ref, { courseId, title: title.trim(), slot, count: items.length, durationMin, openAt: at(openAt), dueAt: at(dueAt), published, updatedAt: serverTimestamp() });
+  batch.set(ref, { courseId, title: title.trim(), slot, count: items.length, durationMin, openAt: at(openAt), dueAt: at(dueAt), published, shuffle, review, pass, updatedAt: serverTimestamp() });
   batch.set(doc(db, "quizQuestions", ref.id), { courseId, items: items.map(({ q, options }) => ({ q: q.trim(), options: options.map((o) => o.trim()) })) });
-  batch.set(doc(db, "quizKeys", ref.id), { courseId, answers: items.map((x) => x.answer ?? -1) });
+  batch.set(doc(db, "quizKeys", ref.id), {
+    courseId, answers: items.map((x) => x.answer ?? -1),
+    right: Object.fromEntries(items.flatMap((x, i) => (x.answer === null || x.answer === undefined ? [] : [[i, x.answer]]))),
+  });
+  for (const s of opened) if (s !== opens) batch.update(doc(db, "sessions", s), { needsQuiz: null });
+  if (opens) batch.update(doc(db, "sessions", opens), { needsQuiz: ref.id });
   await batch.commit();
   return ref.id;
 }
-export async function deleteQuiz(id) {
+export async function deleteQuiz(id, opened = []) {
   const batch = writeBatch(db);
+  for (const s of opened) batch.update(doc(db, "sessions", s), { needsQuiz: null });
   for (const name of ["quizQuestions", "quizKeys", "quizzes"]) batch.delete(doc(db, name, id));
   await batch.commit();
 }
+
+/** Opens the lecture behind a must-pass quiz. A student's own is accepted only if their answers pass; staff can let anyone through. */
+export const savePass = (quiz, uid) => setDoc(doc(db, "quizPasses", `${quiz.id}_${uid}`), { uid, quizId: quiz.id, courseId: quiz.courseId, by: me(), at: serverTimestamp() });
 
 /** Course staff: puts quiz marks in their place in the score sheet. points: { uid: n }. Students see them once their scores are published. */
 export async function saveQuizScores(courseId, slot, points) {
@@ -321,7 +333,7 @@ export async function saveQuizScores(courseId, slot, points) {
 
 const OWN_RECORDS = ["studentInfo", "contacts", "loginEmails", "signIns", "studentIds", "mentoring", "consents", "activity", "applications", "staffSeen"];
 const OWN_LISTS = [
-  "enrollments", "enrollmentRequests", "phones", "attendance", "attendanceMarks", "progress", "submissions", "grades", "courseScores", "quizAttempts", "comments",
+  "enrollments", "enrollmentRequests", "phones", "attendance", "attendanceMarks", "progress", "submissions", "grades", "courseScores", "quizAttempts", "quizPasses", "comments",
   "certificates", "feedback", "leaderboard", "notifications", "sendLog", "aiLogs", "aiFlags", "aiSuggestions",
 ];
 

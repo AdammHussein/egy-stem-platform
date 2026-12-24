@@ -86,6 +86,13 @@ service cloud.firestore {
       return !exists(p) || sid() in get(p).data.web || sid() in get(p).data.app;
     }
 
+    // A lecture can wait for a quiz: sessions/{id}.needsQuiz. Until the student has passed it, its links and handouts stay shut.
+    function opened(courseId, sessionId) {
+      return enrolled(courseId)
+        && (get(docPath('sessions', sessionId)).data.get('needsQuiz', null) == null
+            || exists(docPath('quizPasses', get(docPath('sessions', sessionId)).data.needsQuiz + '_' + me())));
+    }
+
     // Mentors follow only the students given to them, course by course: mentoring/{studentUid}.
     function isMentor() { return myRole() == 'mentor'; }
     function mentoringOf(uid) { return get(docPath('mentoring', uid)).data; }
@@ -401,13 +408,38 @@ service cloud.firestore {
             || (d.youtubeId is string && d.youtubeId.matches('^[A-Za-z0-9_-]{11}$')));
     }
     match /liveLinks/{sessionId} {
-      allow read: if teaches(resource.data.courseId) || enrolled(resource.data.courseId);
+      allow read: if teaches(resource.data.courseId) || opened(resource.data.courseId, sessionId);
       allow create: if edits(request.resource.data.courseId, 'content')
         && get(docPath('sessions', sessionId)).data.courseId == request.resource.data.courseId
         && validLiveLink(request.resource.data);
       allow update: if edits(resource.data.courseId, 'content')
         && request.resource.data.courseId == resource.data.courseId
         && validLiveLink(request.resource.data);
+      allow delete: if edits(resource.data.courseId, 'content');
+    }
+
+    // handouts/{sessionId}_{slot 0-4}: a PDF that goes with one lecture. The file itself is in handoutFiles, in parts under 1 MB.
+    match /handouts/{handoutId} {
+      allow read: if signedIn() && (teaches(resource.data.courseId) || opened(resource.data.courseId, resource.data.sessionId));
+      allow create: if edits(request.resource.data.courseId, 'content')
+        && request.resource.data.keys().hasOnly(['sessionId', 'courseId', 'name', 'size', 'parts', 'createdAt'])
+        && handoutId.matches('^' + request.resource.data.sessionId + '_[0-4]$')
+        && get(docPath('sessions', request.resource.data.sessionId)).data.courseId == request.resource.data.courseId
+        && str(request.resource.data.name, 1, 120)
+        && request.resource.data.size is int && request.resource.data.size > 0 && request.resource.data.size <= 3145728
+        && request.resource.data.parts is int && request.resource.data.parts >= 1 && request.resource.data.parts <= 4
+        && request.resource.data.createdAt == request.time;
+      allow update: if false;
+      allow delete: if edits(resource.data.courseId, 'content');
+    }
+    match /handoutFiles/{partId} {
+      allow read: if signedIn() && (teaches(resource.data.courseId) || opened(resource.data.courseId, resource.data.sessionId));
+      allow create: if edits(request.resource.data.courseId, 'content')
+        && request.resource.data.keys().hasOnly(['sessionId', 'courseId', 'data'])
+        && partId.matches('^' + request.resource.data.sessionId + '_[0-4]_[0-3]$')
+        && get(docPath('sessions', request.resource.data.sessionId)).data.courseId == request.resource.data.courseId
+        && request.resource.data.data is bytes && request.resource.data.data.size() <= 900000;
+      allow update: if false;
       allow delete: if edits(resource.data.courseId, 'content');
     }
 
@@ -668,13 +700,20 @@ service cloud.firestore {
     }
 
     // ---------- quizzes ----------
-    // The questions open only for a student who has started, and the right answers never do: staff's page
-    // does the marking. One attempt each, inside the quiz's own time.
+    // The questions open only for a student who has started. The right answers open only when the instructor chose so,
+    // after the quiz has closed for everybody, to those who took it. One attempt each, inside the quiz's own time.
     function quizOf(quizId) { return get(docPath('quizzes', quizId)).data; }
+    function inTime(z, startedAt) {
+      return (z.dueAt == null || request.time <= z.dueAt + duration.value(1, 'm'))
+        && (z.durationMin == null || request.time <= startedAt + duration.value(z.durationMin + 1, 'm'));
+    }
     match /quizzes/{quizId} {
       function validQuiz(d) {
-        return d.keys().hasOnly(['courseId', 'title', 'slot', 'count', 'durationMin', 'openAt', 'dueAt', 'published', 'updatedAt'])
+        return d.keys().hasOnly(['courseId', 'title', 'slot', 'count', 'durationMin', 'openAt', 'dueAt', 'published', 'updatedAt', 'shuffle', 'review', 'pass'])
           && str(d.title, 1, 140) && d.published is bool
+          && d.get('shuffle', false) is bool && d.get('review', false) is bool
+          && (d.get('review', false) == false || d.dueAt != null)
+          && (d.get('pass', null) == null || (d.pass is int && d.pass >= 1 && d.pass <= 100))
           && d.slot is int && d.slot >= 0 && d.slot <= 10
           && d.count is int && d.count >= 1 && d.count <= 100
           && (d.durationMin == null || (d.durationMin is int && d.durationMin >= 1 && d.durationMin <= 300))
@@ -696,17 +735,17 @@ service cloud.firestore {
       allow delete: if edits(resource.data.courseId, 'content');
     }
     match /quizKeys/{quizId} {
-      allow read: if teaches(resource.data.courseId);
+      function reviewing(z) { return z.get('review', false) == true && z.dueAt != null && request.time > z.dueAt + duration.value(1, 'm'); }
+      allow read: if signedIn() && (teaches(resource.data.courseId)
+        || (enrolled(resource.data.courseId) && exists(docPath('quizAttempts', quizId + '_' + me())) && reviewing(quizOf(quizId))));
+      // right: the same answers as { '0': 2, '1': 0 }, the shape a student's own answers have, so the rules can mark them.
       allow create, update: if edits(request.resource.data.courseId, 'content')
-        && request.resource.data.keys().hasOnly(['courseId', 'answers']) && request.resource.data.answers is list
+        && request.resource.data.keys().hasOnly(['courseId', 'answers', 'right']) && request.resource.data.answers is list
+        && request.resource.data.get('right', {}) is map
         && getAfter(docPath('quizzes', quizId)).data.courseId == request.resource.data.courseId;
       allow delete: if edits(resource.data.courseId, 'content');
     }
     match /quizAttempts/{attemptId} {
-      function inTime(z, startedAt) {
-        return (z.dueAt == null || request.time <= z.dueAt + duration.value(1, 'm'))
-          && (z.durationMin == null || request.time <= startedAt + duration.value(z.durationMin + 1, 'm'));
-      }
       allow get: if signedIn() && attemptId.matches('^.+_' + me() + '$') && (resource == null || resource.data.uid == me());
       allow read: if signedIn() && resource != null && (resource.data.uid == me() || teaches(resource.data.courseId));
       allow create: if signedIn()
@@ -727,6 +766,31 @@ service cloud.firestore {
         && inTime(quizOf(resource.data.quizId), resource.data.startedAt)
         && enrolled(resource.data.courseId);
       // Letting a student take it again.
+      allow delete: if edits(resource.data.courseId, 'grades') || erases(resource.data.uid);
+    }
+
+    // quizPasses/{quizId}_{uid}: this student passed, which opens the lecture that waits for the quiz. The student's own page
+    // asks for it, and the marking happens here, against the answer key. Staff can also let someone through.
+    match /quizPasses/{passId} {
+      function passed(quizId) {
+        let z = quizOf(quizId);
+        let a = get(docPath('quizAttempts', quizId + '_' + me())).data;
+        let right = get(docPath('quizKeys', quizId)).data.right;
+        return z.pass is int
+          && (a.submittedAt != null || !inTime(z, a.startedAt))
+          && a.answers.diff(right).unchangedKeys().size() * 100 >= z.pass * z.count;
+      }
+      allow get: if signedIn() && passId.matches('^.+_' + me() + '$') && (resource == null || resource.data.uid == me());
+      allow read: if signedIn() && resource != null && (resource.data.uid == me() || teaches(resource.data.courseId));
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'quizId', 'courseId', 'by', 'at'])
+        && passId == request.resource.data.quizId + '_' + request.resource.data.uid
+        && request.resource.data.by == me() && request.resource.data.at == request.time
+        && request.resource.data.courseId == quizOf(request.resource.data.quizId).courseId
+        && ((request.resource.data.uid == me() && enrolled(request.resource.data.courseId) && passed(request.resource.data.quizId))
+          || (edits(request.resource.data.courseId, 'grades')
+              && exists(docPath('enrollments', request.resource.data.uid + '_' + request.resource.data.courseId))));
+      allow update: if false;
       allow delete: if edits(resource.data.courseId, 'grades') || erases(resource.data.uid);
     }
 

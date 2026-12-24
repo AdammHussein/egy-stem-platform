@@ -70,10 +70,15 @@ export function pdfLines(items) {
   return out.replace(/ا([اأإآ])ل/g, "ال$1");
 }
 
-async function pdfText(buffer) {
+/** Opens a PDF. Await .promise for the document, and call .destroy() when done. */
+export async function loadPdf(buffer) {
   const [pdfjs, worker] = await Promise.all([import("pdfjs-dist"), import("pdfjs-dist/build/pdf.worker.min.mjs?url")]);
   pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
-  const task = pdfjs.getDocument({ data: buffer });
+  return pdfjs.getDocument({ data: buffer });
+}
+
+async function pdfText(buffer) {
+  const task = await loadPdf(buffer);
   const pdf = await task.promise;
   let out = "";
   for (let n = 1; n <= Math.min(pdf.numPages, 40); n++) out += pdfLines((await (await pdf.getPage(n)).getTextContent()).items) + "\n";

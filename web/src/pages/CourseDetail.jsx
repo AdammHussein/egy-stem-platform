@@ -1,6 +1,6 @@
 import { Link, useParams } from "react-router-dom";
 import { collection, orderBy, query, where } from "firebase/firestore";
-import { Check, ClipboardList, Lock, Megaphone, Play, Radio } from "lucide-react";
+import { Check, ClipboardList, FileText, Lock, Megaphone, Play, Radio } from "lucide-react";
 import { db } from "../firebase/config";
 import { useAuth } from "../auth/AuthProvider";
 import { useI18n } from "../i18n/I18nProvider";
@@ -14,6 +14,7 @@ import { CourseCover } from "./Courses";
 import { isYoutubeVideo, liveState, recordingReady } from "../lib/live";
 import { useNow } from "../lib/useNow";
 import { openInPlayer } from "../lib/desktop";
+import { useLocks } from "../lib/gate";
 
 function CourseDetail() {
   const { courseId } = useParams();
@@ -28,6 +29,8 @@ function CourseDetail() {
 
   const quizzes = useLive(canSee ? query(collection(db, "quizzes"), where("courseId", "==", courseId), where("published", "==", true)) : null, canSee ? `quizzes-${courseId}` : null);
   const tries = useLive(enrolled ? query(collection(db, "quizAttempts"), where("uid", "==", user.uid), where("courseId", "==", courseId)) : null, enrolled ? `tries-${user.uid}-${courseId}` : null);
+
+  const locked = useLocks(courseId, enrolled);
 
   if (course.loading) return <PageSkeleton />;
   if (!course.data) {
@@ -50,7 +53,7 @@ function CourseDetail() {
   const tried = Object.fromEntries((tries.data || []).map((a) => [a.quizId, a]));
   const quizList = [...(quizzes.data || [])].sort((a, b) => (a.slot || 99) - (b.slot || 99));
   const quizStatus = (q) => (tried[q.id]?.submittedAt ? "done" : tried[q.id] ? "doing" : quizState({ openAt: toMillis(q.openAt), dueAt: toMillis(q.dueAt) }, now));
-  const nextSession = sess.find((s) => recordingReady(s, now) && !progByVideo[s.videoId]?.completed);
+  const nextSession = sess.find((s) => recordingReady(s, now) && !locked(s) && !progByVideo[s.videoId]?.completed);
 
   return (
     <div className="container page">
@@ -68,7 +71,7 @@ function CourseDetail() {
             {canSee && sess.length > 0 && (
               <div className="stack" style={{ gap: 8 }}>
                 {withVideo > 0 && <span className="small num">{t("course.progress", { done: watched, total: withVideo })}</span>}
-                <Nodes items={sess.map((s) => ({ state: s.videoId ? sessionState(progByVideo[s.videoId]) : "", title: s.title, ...(recordingReady(s, now) && { to: `/watch/${s.id}`, onClick: () => openPlayer(s) }) }))} label={t("course.progress", { done: watched, total: withVideo })} />
+                <Nodes items={sess.map((s) => ({ state: s.videoId ? sessionState(progByVideo[s.videoId]) : "", title: s.title, ...(recordingReady(s, now) && !locked(s) && { to: `/watch/${s.id}`, onClick: () => openPlayer(s) }) }))} label={t("course.progress", { done: watched, total: withVideo })} />
               </div>
             )}
             {canSee && nextSession && (
@@ -96,7 +99,7 @@ function CourseDetail() {
                     return (
                       <li key={s.id} className={st === "watched" ? "watched" : undefined}>
                         <span className={`session-num ${st === "progress" ? "doing" : st}`} aria-hidden="true">
-                          {st === "watched" ? <Check /> : !canSee ? <Lock /> : <span className="num">{i + 1}</span>}
+                          {st === "watched" ? <Check /> : !canSee || locked(s) ? <Lock /> : <span className="num">{i + 1}</span>}
                         </span>
                         <div>
                           <h3 style={{ fontSize: "1rem" }}>{s.title}</h3>
@@ -108,9 +111,14 @@ function CourseDetail() {
                             {canSee && recordingReady(s, now) && (
                               <span>{st === "watched" ? t("course.watched") : st === "progress" ? t("course.inProgress") : t("course.notStarted")}</span>
                             )}
+                            {canSee && s.handouts > 0 && (
+                              <Link className="link row" style={{ gap: 4 }} to={`/watch/${s.id}`}><FileText aria-hidden="true" width={14} />{t("handouts.count", { n: s.handouts })}</Link>
+                            )}
                           </div>
                         </div>
-                        {canSee && s.liveAt && liveState(s, now) === "open" ? (
+                        {locked(s) ? (
+                          <Link className="btn secondary sm" to={`/quiz/${s.needsQuiz}`} aria-label={`${t("gate.short")}: ${s.title}`}>{t("gate.short")}</Link>
+                        ) : canSee && s.liveAt && liveState(s, now) === "open" ? (
                           <Link className="btn primary sm" to={`/watch/${s.id}`} onClick={() => isYoutubeVideo(s.videoId) && openPlayer(s)}>
                             <Radio aria-hidden="true" />
                             {t("live.join")}

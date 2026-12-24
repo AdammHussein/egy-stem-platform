@@ -9,7 +9,7 @@ export const MAX_FILES = 3;
 export const MAX_PDF = 3 * 1024 * 1024;
 const PICTURE = { maxWidth: 1600, maxBytes: 400_000 };
 
-const isPdf = (f) => f.type === "application/pdf" || /\.pdf$/i.test(f.name);
+export const isPdf = (f) => f.type === "application/pdf" || /\.pdf$/i.test(f.name);
 const part = (submissionId, slot, i) => doc(db, "submissionFiles", `${submissionId}_${slot}_${i}`);
 
 /** "" when a chosen file can be used, or why not: "type" or "size". */

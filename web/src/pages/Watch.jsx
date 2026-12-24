@@ -8,6 +8,8 @@ import { Empty, PageSkeleton } from "../components/ui";
 import SessionPlayer from "../components/SessionPlayer";
 import Assistant from "../components/Assistant";
 import Comments from "../components/Comments";
+import { Handouts } from "../components/Handouts";
+import { useGate } from "../lib/gate";
 import { useCourseData } from "../lib/course";
 
 function Watch() {
@@ -17,6 +19,7 @@ function Watch() {
   const s = session.data;
   const courseId = s?.courseId || null;
   const { sessions, enrolled, canSee } = useCourseData(courseId);
+  const gate = useGate(s, enrolled);
 
   if (session.loading) return <PageSkeleton />;
   if (!s) return <div className="container page"><Empty>{t("common.notFound")}</Empty></div>;
@@ -46,6 +49,7 @@ function Watch() {
             )}
           </div>
           {s.description && <p dir="auto" className="muted" style={{ whiteSpace: "pre-wrap", maxWidth: "70ch" }}>{s.description}</p>}
+          {canSee && !gate.loading && !gate.quizId && <Handouts key={`files-${s.id}`} session={s} />}
         </div>
         <aside className="stack">
           {canSee && <div className="panel"><Comments key={s.id} session={s} /></div>}

@@ -13,6 +13,7 @@ import { isEnrollmentActive, sessionState, toMillis } from "../lib/data";
 import { useNow } from "../lib/useNow";
 import { recordingReady } from "../lib/live";
 import { openInPlayer } from "../lib/desktop";
+import { useLocks } from "../lib/gate";
 import { getControls, onControls } from "../lib/zaki";
 import InstallHint from "../components/InstallHint";
 import NextSteps from "../components/NextSteps";
@@ -38,12 +39,13 @@ function CourseRow({ courseId, uid }) {
   const progress = useLive(query(collection(db, "progress"), where("uid", "==", uid), where("courseId", "==", courseId)), `progress-${uid}-${courseId}`);
   const tasks = useLive(query(collection(db, "tasks"), where("courseId", "==", courseId), orderBy("dueAt")), `tasks-${courseId}`);
   const subs = useLive(query(collection(db, "submissions"), where("uid", "==", uid), where("courseId", "==", courseId)), `subs-${uid}-${courseId}`);
+  const locked = useLocks(courseId, true);
   if (!course.data) return null;
   const byVideo = Object.fromEntries((progress.data || []).map((p) => [p.videoId, p]));
   const items = (sessions.data || []).map((x) => ({
     state: x.videoId ? sessionState(byVideo[x.videoId]) : "",
     title: x.title,
-    ...(recordingReady(x, now) && { to: `/watch/${x.id}`, onClick: () => openInPlayer(x.id) }),
+    ...(recordingReady(x, now) && !locked(x) && { to: `/watch/${x.id}`, onClick: () => openInPlayer(x.id) }),
   }));
   const progressLabel = t("course.progress", { done: items.filter((x) => x.state === "watched").length, total: (sessions.data || []).filter((x) => x.videoId).length });
   const submitted = new Set((subs.data || []).map((x) => x.taskId));

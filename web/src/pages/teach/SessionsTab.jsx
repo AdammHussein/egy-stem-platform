@@ -1,12 +1,14 @@
 import { useState } from "react";
-import { Timestamp, collection, deleteDoc, doc, orderBy, query, serverTimestamp, setDoc, updateDoc, where } from "firebase/firestore";
-import { Pencil, PlayCircle, Plus, Radio, Trash2 } from "lucide-react";
+import { Timestamp, collection, deleteDoc, doc, getDocs, orderBy, query, serverTimestamp, setDoc, updateDoc, where } from "firebase/firestore";
+import { FileText, Lock, Pencil, PlayCircle, Plus, Radio, Trash2 } from "lucide-react";
 import { fromLocalInput, toLocalInput } from "../../lib/data";
 import { isYoutubeVideo, parseLiveUrl, youtubeVideoId } from "../../lib/live";
 import { db } from "../../firebase/config";
 import { useI18n } from "../../i18n/I18nProvider";
 import { useLive } from "../../lib/useFirestore";
 import { Button, Empty, Field, Pill, useToast } from "../../components/ui";
+import { HandoutsEditor } from "../../components/Handouts";
+import { handoutsOf, removeHandouts } from "../../lib/handouts";
 
 function SessionForm({ courseId, initial, videos, nextOrder, onClose }) {
   const { t } = useI18n();
@@ -129,10 +131,12 @@ export default function SessionsTab({ courseId }) {
   const sessions = useLive(query(collection(db, "sessions"), where("courseId", "==", courseId), orderBy("order")), `sessions-${courseId}`);
   const videos = useLive(query(collection(db, "videos"), where("courseId", "==", courseId)), `t-videos-${courseId}`);
   const [editing, setEditing] = useState(null);
+  const [filesOf, setFilesOf] = useState(null);
   const list = sessions.data || [];
 
   const remove = async (s) => {
     if (!window.confirm(`${t("teach.delete")}: ${s.title}?`)) return;
+    if (s.handouts) await removeHandouts(s, (await getDocs(handoutsOf(s))).docs.map((d) => ({ id: d.id, ...d.data() })), false);
     if (isYoutubeVideo(s.videoId)) {
       await deleteDoc(doc(db, "liveLinks", s.id));
       await deleteDoc(doc(db, "videos", s.videoId));
@@ -166,13 +170,16 @@ export default function SessionsTab({ courseId }) {
                   <div className="row tiny">
                     {s.videoId ? <Pill tone="ok">{isYoutubeVideo(s.videoId) ? "YouTube" : s.videoId}</Pill> : <Pill tone="warn">{t("teach.noVideoOpt")}</Pill>}
                     {s.liveAt && <Pill tone="info" icon={false}><Radio aria-hidden="true" width={14} /> {fmtDate(s.liveAt)}</Pill>}
+                    {s.needsQuiz && <Pill tone="info" icon={false}><Lock aria-hidden="true" width={14} /> {t("gate.waits")}</Pill>}
                     {s.liveAt && <Attendance courseId={courseId} sessionId={s.id} />}
                   </div>
                 </div>
                 <div className="row" style={{ gap: 4 }}>
+                  <Button size="sm" variant="secondary" aria-expanded={filesOf === s.id} onClick={() => setFilesOf(filesOf === s.id ? null : s.id)}><FileText aria-hidden="true" />{t("handouts.title")}{s.handouts > 0 && <span className="num">{s.handouts}</span>}</Button>
                   <button type="button" className="icon-btn" aria-label={`${t("teach.edit")}: ${s.title}`} onClick={() => setEditing(s)}><Pencil aria-hidden="true" /></button>
                   <button type="button" className="icon-btn" aria-label={`${t("teach.delete")}: ${s.title}`} onClick={() => remove(s)}><Trash2 aria-hidden="true" /></button>
                 </div>
+                {filesOf === s.id && <div style={{ gridColumn: "2 / -1" }}><HandoutsEditor session={s} /></div>}
               </li>
             ))}
           </ol>

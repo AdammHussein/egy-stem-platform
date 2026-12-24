@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { parseQuiz, questionProblem, quizEnds, quizPoints, quizRight, quizState } from "../../shared/logic/quizImport.js";
+import { parseQuiz, questionProblem, quizEnds, quizPoints, quizRight, quizState, quizOrder, quizPassed } from "../../shared/logic/quizImport.js";
 
 describe("quiz import", () => {
   test("numbers, letters and an answer line", () => {
@@ -58,4 +58,22 @@ describe("quiz import", () => {
     assert.equal(quizEnds({ startedAt: 1000, durationMin: null, dueAt: null }), null);
     assert.deepEqual([quizState({ openAt: 5 }, 1), quizState({ dueAt: 5 }, 6), quizState({}, 1)], ["soon", "closed", "open"]);
   });
+});
+
+test("each student gets their own steady order, and marking still uses the questions' own places", () => {
+  const items = Array.from({ length: 8 }, (_, i) => ({ q: `Q${i}`, options: ["w", "x", "y", "z"] }));
+  const a = quizOrder(items, "q1_alice");
+  assert.deepEqual(a, quizOrder(items, "q1_alice"));
+  assert.notDeepEqual(a, quizOrder(items, "q1_amy"));
+  assert.deepEqual(a.map((x) => x.i).sort(), [0, 1, 2, 3, 4, 5, 6, 7]);
+  for (const x of a) assert.deepEqual([...x.options].sort(), [0, 1, 2, 3]);
+  assert.deepEqual(quizOrder(items).map((x) => x.i), [0, 1, 2, 3, 4, 5, 6, 7]);
+});
+test("options that point at others, and true or false, keep their order", () => {
+  const kept = (options) => ["a", "b", "c", "d", "e", "f"].every((seed) => quizOrder([{ q: "", options }], seed)[0].options.every((k, i) => k === i));
+  for (const o of [["1", "2", "3", "All of the above"], ["1", "2", "3", "كل ما سبق"], ["1", "2", "3", "أ و ب"], ["1", "2", "3", "A and B"], ["1", "2", "لا شيء مما سبق"], ["صح", "خطأ"], ["True", "False"]]) assert.ok(kept(o), o.at(-1));
+  assert.ok(!kept(["1", "2", "3", "4"]));
+});
+test("the pass mark is reached at exactly its percent", () => {
+  assert.ok(quizPassed(3, 5, 60) && !quizPassed(2, 5, 60) && quizPassed(2, 3, 66) && !quizPassed(2, 3, 67));
 });

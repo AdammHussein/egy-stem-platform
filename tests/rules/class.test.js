@@ -159,6 +159,83 @@ describe("quizzes", () => {
   });
 });
 
+describe("must-pass quizzes and handouts", () => {
+  const pass = (uid, over = {}) => ({ uid, quizId: "q1", courseId: "arduino", by: uid, at: ts(), ...over });
+  const file = (over = {}) => ({ sessionId: "s2", courseId: "arduino", name: "notes.pdf", size: 1000, parts: 1, createdAt: ts(), ...over });
+  const chunk = (over = {}) => ({ sessionId: "s2", courseId: "arduino", data: Bytes.fromUint8Array(new Uint8Array(1000)), ...over });
+  beforeEach(() => Promise.all([
+    put("sessions/s2", { courseId: "arduino", title: "S2", needsQuiz: "q1" }),
+    put("liveLinks/s1", { courseId: "arduino", provider: "youtube", url: "https://youtu.be/aaaaaaaaaaa", youtubeId: "aaaaaaaaaaa" }),
+    put("liveLinks/s2", { courseId: "arduino", provider: "youtube", url: "https://youtu.be/aaaaaaaaaaa", youtubeId: "aaaaaaaaaaa" }),
+    put("handouts/s2_0", file({ createdAt: at(0) })), put("handoutFiles/s2_0_0", chunk()),
+    put("quizzes/q1", quiz({ updatedAt: at(0), pass: 60, count: 5 })),
+    put("quizKeys/q1", { courseId: "arduino", answers: [1, 0, 2, 1, 0], right: { 0: 1, 1: 0, 2: 2, 3: 1, 4: 0 } }),
+  ]));
+  const handedIn = (answers, over = {}) => put("quizAttempts/q1_alice", attempt("alice", { answers, startedAt: at(-5), submittedAt: at(-1), ...over }));
+  const claim = () => setDoc(doc(as("alice"), "quizPasses/q1_alice"), pass("alice"));
+
+  test("the lecture's link and files stay shut until the student passes", async () => {
+    const alice = as("alice");
+    const files = () => getDocs(query(collection(alice, "handouts"), where("courseId", "==", "arduino"), where("sessionId", "==", "s2")));
+    await assertSucceeds(getDoc(doc(alice, "liveLinks/s1")));
+    for (const p of ["liveLinks/s2", "handouts/s2_0", "handoutFiles/s2_0_0"]) await assertFails(getDoc(doc(alice, p)));
+    await assertFails(files());
+    await assertSucceeds(getDoc(doc(as("teach"), "liveLinks/s2")));
+    await handedIn({ 0: 1, 1: 0, 2: 2 }); // 3 of 5 is 60%
+    await assertSucceeds(claim());
+    for (const p of ["liveLinks/s2", "handouts/s2_0", "handoutFiles/s2_0_0"]) await assertSucceeds(getDoc(doc(alice, p)));
+    await assertSucceeds(files());
+    await assertFails(getDoc(doc(as("amy"), "liveLinks/s2")));
+    await assertFails(getDoc(doc(as("bob"), "liveLinks/s1")));
+  });
+  test("the pass is marked by the rules, only after handing in", async () => {
+    await assertFails(claim()); // no attempt
+    await handedIn({ 0: 1, 1: 0, 2: 0 });
+    await assertFails(claim());
+    await handedIn({ 0: 1, 1: 0, 2: 2 }, { submittedAt: null });
+    await assertFails(claim()); // still answering
+    await handedIn({ 0: 1, 1: 0, 2: 2 }, { submittedAt: null, startedAt: at(-12) });
+    await assertSucceeds(claim()); // time ran out
+    await assertFails(setDoc(doc(as("alice"), "quizPasses/q1_amy"), pass("amy", { by: "alice" })));
+    await assertFails(deleteDoc(doc(as("alice"), "quizPasses/q1_alice")));
+    await assertFails(updateDoc(doc(as("alice"), "sessions/s2"), { needsQuiz: null }));
+  });
+  test("staff of the course can let a student through", async () => {
+    await assertFails(setDoc(doc(as("teach2"), "quizPasses/q1_amy"), pass("amy", { by: "teach2" })));
+    await assertFails(setDoc(doc(as("teach"), "quizPasses/q1_bob"), pass("bob", { by: "teach" })));
+    await assertSucceeds(setDoc(doc(as("teach"), "quizPasses/q1_amy"), pass("amy", { by: "teach" })));
+    await assertSucceeds(getDoc(doc(as("amy"), "liveLinks/s2")));
+    await assertSucceeds(getDocs(query(collection(as("teach"), "quizPasses"), where("courseId", "==", "arduino"), where("quizId", "==", "q1"))));
+    await assertFails(getDoc(doc(as("alice"), "quizPasses/q1_amy")));
+  });
+  test("right answers open only after closing, when the instructor chose so, to those who took it", async () => {
+    const see = (uid, z) => put("quizzes/q1", quiz({ updatedAt: at(0), ...z })).then(() => getDoc(doc(as(uid), "quizKeys/q1")));
+    await handedIn({ 0: 1 });
+    await assertFails(see("alice", { review: true, dueAt: at(5) }));
+    await assertFails(see("alice", { review: false, dueAt: at(-5) }));
+    await assertSucceeds(see("alice", { review: true, dueAt: at(-5) }));
+    await assertFails(see("amy", { review: true, dueAt: at(-5) }));
+    await assertFails(updateDoc(doc(as("teach"), "quizzes/q1"), { review: true, dueAt: null, updatedAt: ts() }));
+    await assertFails(updateDoc(doc(as("teach"), "quizzes/q1"), { pass: 101, updatedAt: ts() }));
+  });
+  test("only course staff add and remove handouts", async () => {
+    const save = (db, over, id = "s2_1") => {
+      const b = writeBatch(db);
+      b.set(doc(db, `handouts/${id}`), file(over));
+      b.set(doc(db, `handoutFiles/${id}_0`), chunk());
+      return b.commit();
+    };
+    for (const u of ["alice", "teach2"]) await assertFails(save(as(u)));
+    await assertFails(save(as("teach"), { size: 4_000_000 }));
+    await assertFails(save(as("teach"), {}, "s2_5"));
+    await assertFails(save(as("teach"), {}, "s1_1"));
+    await assertSucceeds(save(as("teach")));
+    await assertFails(deleteDoc(doc(as("alice"), "handouts/s2_1")));
+    await assertSucceeds(deleteDoc(doc(as("teach"), "handouts/s2_1")));
+    await assertSucceeds(deleteDoc(doc(as("teach"), "handoutFiles/s2_1_0")));
+  });
+});
+
 describe("live attendance", () => {
   const seen = (over = {}) => ({ uid: "alice", sessionId: "live", courseId: "arduino", firstSeen: ts(), lastSeen: ts(), minutes: 0, ...over });
   const begin = async (startsIn, length = 120) => {
@@ -193,7 +270,7 @@ describe("live attendance", () => {
 
 describe("deleting an account", () => {
   const own = ["users/alice", "studentInfo/alice", "contacts/alice", "loginEmails/alice", "signIns/alice", "studentIds/alice", "mentoring/alice", "consents/alice", "activity/alice", "roles/alice", "applications/alice"];
-  const lists = ["enrollments", "enrollmentRequests", "phones", "attendance", "attendanceMarks", "progress", "submissions", "submissionFiles", "grades", "courseScores", "quizAttempts", "comments", "certificates", "certificateFiles", "feedback", "leaderboard", "notifications", "sendLog", "aiLogs", "aiFlags", "aiSuggestions"];
+  const lists = ["enrollments", "enrollmentRequests", "phones", "attendance", "attendanceMarks", "progress", "submissions", "submissionFiles", "grades", "courseScores", "quizAttempts", "quizPasses", "comments", "certificates", "certificateFiles", "feedback", "leaderboard", "notifications", "sendLog", "aiLogs", "aiFlags", "aiSuggestions"];
   const all = [...own, ...lists.map((n) => `${n}/x_alice`), "messages/m1"];
   const fill = () => Promise.all([...own.map((p) => put(p, { name: "Alice", web: {}, app: {}, out: [] })), ...lists.map((n) => put(`${n}/x_alice`, { uid: "alice", courseId: "arduino" })), put("messages/m1", { toUid: "alice", fromUid: "teach" })]);
   const erase = (by = "admin1") => ({ at: ts(), by });

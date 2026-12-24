@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
-import { CalendarClock, Download, Monitor, MonitorPlay, Radio, Smartphone } from "lucide-react";
+import { CalendarClock, Download, Lock, Monitor, MonitorPlay, Radio, Smartphone } from "lucide-react";
 import { auth, db, KEY_ENDPOINT, VIDEO_BASE } from "../firebase/config";
 import { useAuth } from "../auth/AuthProvider";
 import { useI18n } from "../i18n/I18nProvider";
@@ -18,6 +18,7 @@ import { desktop, device, openInPlayer, playerLink, protectedApp } from "../lib/
 import { useCourseData } from "../lib/course";
 import { touchActivity } from "../lib/activity";
 import { react } from "../lib/zaki";
+import { useGate } from "../lib/gate";
 
 const FLUSH_EVERY_MS = 60_000;
 
@@ -242,6 +243,19 @@ function YoutubeRecording({ s, ...player }) {
   return <YouTubePlayer youtubeId={link.data.youtubeId} title={s.title} {...player} />;
 }
 
+/** The lecture waits until its quiz is passed. The database refuses the video link too, not only this page. */
+function QuizFirst({ quizId }) {
+  const { t } = useI18n();
+  const quiz = useLive(doc(db, "quizzes", quizId), `quiz-${quizId}`);
+  return (
+    <div className="panel stack">
+      <span className="row" style={{ gap: 12 }}><Lock aria-hidden="true" /> <strong>{t("gate.title")}</strong></span>
+      <p style={{ maxWidth: "60ch" }}>{quiz.data ? t("gate.body", { quiz: quiz.data.title, n: quiz.data.pass || 0 }) : t("gate.notYet")}</p>
+      {quiz.data && !desktop && <div><Link className="btn primary" to={`/quiz/${quizId}`}>{t("gate.go")}</Link></div>}
+    </div>
+  );
+}
+
 /**
  * Plays one session for whoever may see it: the live class, the recording, or the reason it can't play.
  * Used by the website's watch page and by the Windows player's page.
@@ -250,11 +264,12 @@ export default function SessionPlayer({ session: s }) {
   const { t } = useI18n();
   const { user, profile } = useAuth();
   const { course, enrolled, canSee, enr, progress } = useCourseData(s.courseId);
+  const gate = useGate(s, enrolled);
   const video = useLive(s.videoId && canSee ? doc(db, "videos", s.videoId) : null, s.videoId && canSee ? `video-${s.videoId}` : null);
   const existing = progress.loading ? undefined : (progress.data || []).find((p) => p.videoId === s.videoId) || null;
   const { onTick, flushNow } = useProgressWriter({ uid: user?.uid, video: video.data, session: s, existing });
 
-  if (course.loading || enr.loading) return <PageSkeleton />;
+  if (course.loading || enr.loading || gate.loading) return <PageSkeleton />;
   if (!canSee) {
     return (
       <Notice tone="warn" action={desktop ? null : <Link className="btn primary sm" to="/courses">{t("courses.request")}</Link>}>
@@ -262,6 +277,8 @@ export default function SessionPlayer({ session: s }) {
       </Notice>
     );
   }
+
+  if (gate.quizId) return <QuizFirst quizId={gate.quizId} />;
 
   const watermark = `${profile?.name || user.email || ""} · ${user.uid.slice(0, 6)}`;
   const live = liveState(s);

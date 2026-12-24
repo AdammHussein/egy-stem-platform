@@ -157,3 +157,42 @@ export function quizState({ openAt, dueAt }, now) {
   if (openAt && now < openAt) return "soon";
   return dueAt && now > dueAt ? "closed" : "open";
 }
+
+// "All of the above", "A and B", "كل ما سبق": moving the options would change what these mean.
+const POINTS_AT_OTHERS = /\b(?:all|none|both|neither|any) of (?:the )?(?:above|these|them)\b|\b[a-h]\s*(?:and|&|,|or)\s*[a-h]\b|(?:ما|مما|الذي|اللي)\s*سبق|^\s*[أابجده]\s*(?:و|،|,|أو)\s*[أابجده]\s*(?:معا|معاً)?\s*$/i;
+
+function randomFrom(seed) {
+  let h = 2166136261;
+  for (const c of seed) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return () => {
+    h = (h + 0x6d2b79f5) | 0;
+    let t = Math.imul(h ^ (h >>> 15), 1 | h);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function mixed(n, random) {
+  const list = Array.from({ length: n }, (_, i) => i);
+  for (let i = n - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+  return list;
+}
+
+/**
+ * The order one student sees: [{ i, options }], where i is the question's own place and options its options' own places.
+ * The same seed always gives the same order. Answers are saved by their own places, so marking doesn't change.
+ */
+export function quizOrder(items, seed = null) {
+  if (seed === null) return items.map((x, i) => ({ i, options: x.options.map((_, k) => k) }));
+  const random = randomFrom(seed);
+  return mixed(items.length, random).map((i) => {
+    const { options } = items[i];
+    const fixed = options.some((o) => POINTS_AT_OTHERS.test(o)) || (options.length === 2 && options.every((o) => TRUE.test(o.trim()) || FALSE.test(o.trim())));
+    return { i, options: fixed ? options.map((_, k) => k) : mixed(options.length, random) };
+  });
+}
+
+/** Did this many right answers out of count reach pass percent? The same sum as in firestore.rules. */
+export const quizPassed = (right, count, pass) => right * 100 >= pass * count;

@@ -4,6 +4,8 @@ import { errorMessage } from "../firebase/api";
 import { useI18n } from "../i18n/I18nProvider";
 import { MAX_FILES, fileProblem, openSubmissionFile } from "../lib/submissionFiles";
 import { useNoStrayDrops } from "../lib/useNoStrayDrops";
+import { device } from "../lib/desktop";
+import PdfPages from "./PdfPages";
 import { Button, useToast } from "./ui";
 
 const size = (n) => (n > 1_000_000 ? `${(n / 1_048_576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
@@ -54,10 +56,11 @@ export function FilePicker({ value, onChange }) {
   );
 }
 
-// Phones and the Android app can't show a PDF inside a page: there it is downloaded instead.
-const showsPdf = typeof navigator === "undefined" || navigator.pdfViewerEnabled !== false;
+// Phones can't show a PDF inside a page, so there it is drawn page by page. The Android app can't save files either.
+const showsPdf = typeof navigator === "undefined" || (navigator.pdfViewerEnabled !== false && device === "computer");
 
-function OneFile({ submissionId, f }) {
+/** One stored file: load() gives a link to it in this browser. children: more buttons. */
+export function OneFile({ f, load, children }) {
   const { t } = useI18n();
   const toast = useToast();
   const [url, setUrl] = useState("");
@@ -68,15 +71,15 @@ function OneFile({ submissionId, f }) {
   useEffect(() => {
     if (!picture) return undefined;
     let gone = false;
-    openSubmissionFile(submissionId, f).then((u) => (gone ? URL.revokeObjectURL(u) : setUrl(u)), () => {});
+    load().then((u) => (gone ? URL.revokeObjectURL(u) : setUrl(u)), () => {});
     return () => { gone = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [submissionId, f.slot, picture]);
+  }, [f, picture]);
 
   const withUrl = async (then) => {
     setBusy(true);
     try {
-      const u = url || (await openSubmissionFile(submissionId, f));
+      const u = url || (await load());
       setUrl(u);
       then(u);
     } catch (err) {
@@ -90,16 +93,17 @@ function OneFile({ submissionId, f }) {
     <li>
       {picture && url && <a href={url} target="_blank" rel="noreferrer"><img src={url} alt={f.name} /></a>}
       <Kind f={f} /><span dir="auto">{f.name}</span><span className="tiny muted num" dir="ltr">{size(f.size)}</span>
-      {!picture && showsPdf && (
+      {!picture && (
         <Button type="button" size="sm" variant="secondary" loading={busy && !open} aria-expanded={open} aria-label={`${t(open ? "files.close" : "files.open")}: ${f.name}`} onClick={() => (open ? setOpen(false) : withUrl(() => setOpen(true)))}>
           {t(open ? "files.close" : "files.open")}
         </Button>
       )}
-      <button type="button" className="icon-btn" disabled={busy} aria-label={`${t("files.download")}: ${f.name}`} onClick={save}><Download aria-hidden="true" /></button>
+      {device !== "app" && <button type="button" className="icon-btn" disabled={busy} aria-label={`${t("files.download")}: ${f.name}`} onClick={save}><Download aria-hidden="true" /></button>}
+      {children}
       {open && url && (
         <div className="file-view">
-          <iframe src={url} title={f.name} />
-          <a className="link small" href={url} target="_blank" rel="noreferrer">{t("files.newTab")}</a>
+          {showsPdf ? <iframe src={url} title={f.name} /> : <PdfPages url={url} title={f.name} />}
+          {showsPdf && <a className="link small" href={url} target="_blank" rel="noreferrer">{t("files.newTab")}</a>}
         </div>
       )}
     </li>
@@ -112,7 +116,7 @@ export function SubmittedFiles({ submission }) {
   const version = submission.submittedAt?.toMillis?.() || 0;
   return (
     <ul className="file-list">
-      {submission.files.map((f) => <OneFile key={`${f.slot}-${version}`} submissionId={`${submission.taskId}_${submission.uid}`} f={f} />)}
+      {submission.files.map((f) => <OneFile key={`${f.slot}-${version}`} f={f} load={() => openSubmissionFile(`${submission.taskId}_${submission.uid}`, f)} />)}
     </ul>
   );
 }
