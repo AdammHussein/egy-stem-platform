@@ -4,7 +4,7 @@ import { errorMessage } from "../firebase/api";
 import { useI18n } from "../i18n/I18nProvider";
 import { MAX_FILES, fileProblem, openSubmissionFile } from "../lib/submissionFiles";
 import { useNoStrayDrops } from "../lib/useNoStrayDrops";
-import { useToast } from "./ui";
+import { Button, useToast } from "./ui";
 
 const size = (n) => (n > 1_000_000 ? `${(n / 1_048_576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 const Kind = ({ f }) => (f.type === "pdf" || f.file?.type === "application/pdf" ? <FileText aria-hidden="true" /> : <ImageIcon aria-hidden="true" />);
@@ -54,52 +54,65 @@ export function FilePicker({ value, onChange }) {
   );
 }
 
-function OneFile({ submissionId, f, version }) {
+// Phones and the Android app can't show a PDF inside a page: there it is downloaded instead.
+const showsPdf = typeof navigator === "undefined" || navigator.pdfViewerEnabled !== false;
+
+function OneFile({ submissionId, f }) {
   const { t } = useI18n();
   const toast = useToast();
   const [url, setUrl] = useState("");
+  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const picture = f.type === "image";
+  useEffect(() => () => void (url && URL.revokeObjectURL(url)), [url]);
   useEffect(() => {
     if (!picture) return undefined;
-    let made = "";
     let gone = false;
-    openSubmissionFile(submissionId, f).then((u) => (gone ? URL.revokeObjectURL(u) : setUrl((made = u))), () => {});
-    return () => {
-      gone = true;
-      if (made) URL.revokeObjectURL(made);
-    };
+    openSubmissionFile(submissionId, f).then((u) => (gone ? URL.revokeObjectURL(u) : setUrl(u)), () => {});
+    return () => { gone = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [submissionId, f.slot, version, picture]);
+  }, [submissionId, f.slot, picture]);
 
-  const save = async () => {
+  const withUrl = async (then) => {
     setBusy(true);
     try {
       const u = url || (await openSubmissionFile(submissionId, f));
-      Object.assign(document.createElement("a"), { href: u, download: picture ? f.name.replace(/\.\w+$/, "") + ".jpg" : f.name }).click();
-      if (u !== url) setTimeout(() => URL.revokeObjectURL(u), 10_000);
+      setUrl(u);
+      then(u);
     } catch (err) {
       toast(errorMessage(err, t));
     } finally {
       setBusy(false);
     }
   };
+  const save = () => withUrl((u) => Object.assign(document.createElement("a"), { href: u, download: picture ? f.name.replace(/\.\w+$/, "") + ".jpg" : f.name }).click());
   return (
     <li>
       {picture && url && <a href={url} target="_blank" rel="noreferrer"><img src={url} alt={f.name} /></a>}
       <Kind f={f} /><span dir="auto">{f.name}</span><span className="tiny muted num" dir="ltr">{size(f.size)}</span>
+      {!picture && showsPdf && (
+        <Button type="button" size="sm" variant="secondary" loading={busy && !open} aria-expanded={open} aria-label={`${t(open ? "files.close" : "files.open")}: ${f.name}`} onClick={() => (open ? setOpen(false) : withUrl(() => setOpen(true)))}>
+          {t(open ? "files.close" : "files.open")}
+        </Button>
+      )}
       <button type="button" className="icon-btn" disabled={busy} aria-label={`${t("files.download")}: ${f.name}`} onClick={save}><Download aria-hidden="true" /></button>
+      {open && url && (
+        <div className="file-view">
+          <iframe src={url} title={f.name} />
+          <a className="link small" href={url} target="_blank" rel="noreferrer">{t("files.newTab")}</a>
+        </div>
+      )}
     </li>
   );
 }
 
-/** Files someone handed in: pictures show, PDFs download. */
+/** Files someone handed in: pictures show at once, PDFs open under their name. */
 export function SubmittedFiles({ submission }) {
   if (!submission?.files?.length) return null;
   const version = submission.submittedAt?.toMillis?.() || 0;
   return (
     <ul className="file-list">
-      {submission.files.map((f) => <OneFile key={f.slot} submissionId={`${submission.taskId}_${submission.uid}`} f={f} version={version} />)}
+      {submission.files.map((f) => <OneFile key={`${f.slot}-${version}`} submissionId={`${submission.taskId}_${submission.uid}`} f={f} />)}
     </ul>
   );
 }

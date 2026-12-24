@@ -3,7 +3,7 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { retrieve, tokenize, chunkMaterials } from "../../shared/logic/retrieval.js";
 import { checkInput, checkOutput, redactPII } from "../../shared/logic/safety.js";
-import { clampScore, parseModelJson, heuristicSuggestion } from "../../shared/logic/grading.js";
+import { isFilesOnly, clampScore, parseModelJson, heuristicSuggestion } from "../../shared/logic/grading.js";
 import { bestStreak, earnedBadges } from "../../shared/logic/badges.js";
 import { studentRow } from "../../shared/logic/followup.js";
 import { answerQuestion, isGeneral, NOT_SURE, systemPrompt } from "../../shared/logic/assistant.js";
@@ -228,4 +228,9 @@ describe("assistant answers", () => {
       assert.equal(r.flag.reason, "model-unsure");
     }
   });
+});
+
+test("work handed in as files alone gets no suggestion", () => {
+  const files = [{ slot: 0 }];
+  assert.deepEqual([{ files }, { files, text: "  " }, { files, text: "My answer" }, { files, link: "https://x.test" }, { text: "" }, undefined].map(isFilesOnly), [true, true, false, false, false, false]);
 });

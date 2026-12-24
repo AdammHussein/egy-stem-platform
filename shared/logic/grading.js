@@ -8,6 +8,9 @@ export function clampScore(score, maxScore) {
   return Math.max(0, Math.min(maxScore, Math.round(n * 2) / 2));
 }
 
+/** Work handed in as files alone. The suggestions read only text and links, so here they would wrongly say nothing was handed in. */
+export const isFilesOnly = (submission) => Boolean(submission?.files?.length) && !String(submission.text || "").trim() && !String(submission.link || "").trim();
+
 /** Offline heuristic used when the AI service is off: rubric keyword coverage. */
 export function heuristicSuggestion(task, submission) {
   const rubricTerms = [...new Set(tokenize(task.rubric || task.description || ""))];

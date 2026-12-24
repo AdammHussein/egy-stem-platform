@@ -8,14 +8,23 @@ import { useLive } from "../../lib/useFirestore";
 import { Button, Empty, Field, Notice, Pill, useToast } from "../../components/ui";
 import { useStudents } from "./useStudents";
 import { rejectSuggestion, saveGrade } from "./grading";
+import { SubmittedFiles } from "../../components/TaskFiles";
+import { isFilesOnly } from "../../../../shared/logic/grading.js";
 
-function SuggestionCard({ s, task, name }) {
+/** Waits for the student's work, so a suggestion made without reading their files never fills in a score. */
+function Suggestion({ s, ...rest }) {
+  const sub = useLive(doc(db, "submissions", `${s.taskId}_${s.uid}`), `t-sub-${s.taskId}_${s.uid}`);
+  return sub.loading ? null : <SuggestionCard s={s} submission={sub.data} {...rest} />;
+}
+
+function SuggestionCard({ s, submission, task, name }) {
   const { t } = useI18n();
   const toast = useToast();
-  const [score, setScore] = useState(s.score ?? "");
+  const unread = isFilesOnly(submission);
+  const [score, setScore] = useState(unread ? "" : s.score ?? "");
   // The keyword check's text is a note for the instructor, so it never becomes the student's feedback.
   const isNote = s.provider === "keywords";
-  const [feedback, setFeedback] = useState(isNote ? "" : s.feedback || "");
+  const [feedback, setFeedback] = useState(isNote || unread ? "" : s.feedback || "");
   const [busy, setBusy] = useState(null);
 
   const approve = async (publish) => {
@@ -46,7 +55,9 @@ function SuggestionCard({ s, task, name }) {
         <strong>{name} · {task?.title || s.taskId}</strong>
         <Pill tone="info" icon={false}><Sparkles aria-hidden="true" />{s.provider}</Pill>
       </div>
-      {isNote && <p dir="auto" className="small muted">{s.feedback}</p>}
+      {isNote && !unread && <p dir="auto" className="small muted">{s.feedback}</p>}
+      <SubmittedFiles submission={submission} />
+      {submission?.files?.length > 0 && <p className="small muted">{t("teach.aiNoFiles")}</p>}
       <div className="form-grid" style={{ gridTemplateColumns: "140px 1fr" }}>
         <Field label={`${t("teach.score_")} / ${s.maxScore}`}>
           <input className="input num" type="number" min="0" max={s.maxScore} step="0.5" value={score} onChange={(e) => setScore(e.target.value)} />
@@ -91,7 +102,7 @@ export default function AiTab({ courseId }) {
           <Empty icon={Sparkles}>{t("teach.queueEmpty")}</Empty>
         ) : (
           <ul className="panel list">
-            {pending.data.map((s) => <SuggestionCard key={s.id} s={s} task={taskBy[s.taskId]} name={names[s.uid] || s.uid.slice(0, 6)} />)}
+            {pending.data.map((s) => <Suggestion key={s.id} s={s} task={taskBy[s.taskId]} name={names[s.uid] || s.uid.slice(0, 6)} />)}
           </ul>
         )}
       </section>

@@ -10,6 +10,7 @@ import { SubmittedFiles } from "../../components/TaskFiles";
 import { useStudents } from "./useStudents";
 import { saveGrade } from "./grading";
 import { suggestGrade } from "../../lib/assistant";
+import { isFilesOnly } from "../../../../shared/logic/grading.js";
 
 function GradeForm({ task, uid, submission, grade, suggestion }) {
   const { t } = useI18n();
@@ -74,6 +75,7 @@ function GradeForm({ task, uid, submission, grade, suggestion }) {
           <div className="grow small">
             <strong>{t("teach.aiSuggestion")}: <span className="num">{suggestion.score ?? "–"}/{task.maxScore}</span></strong>
             <p dir="auto" style={{ whiteSpace: "pre-wrap" }}>{suggestion.feedback}</p>
+            {submission?.files?.length > 0 && <p>{t("teach.aiNoFiles")}</p>}
           </div>
           <Button type="button" size="sm" variant="secondary" onClick={useSuggestion}>{t("teach.useSuggestion")}</Button>
         </div>
@@ -131,7 +133,10 @@ export default function GradingTab({ courseId }) {
     .map((s) => ({ ...s, sub: subBy[s.uid], grade: gradeBy[s.uid] }))
     .sort((a, b) => (b.sub && !b.grade ? 1 : 0) - (a.sub && !a.grade ? 1 : 0));
 
-  const waiting = rows.filter((r) => r.sub && !r.grade && !suggBy[r.uid]);
+  const suggestionFor = (r) => (isFilesOnly(r.sub) ? undefined : suggBy[r.uid]);
+  const ungraded = rows.filter((r) => r.sub && !r.grade);
+  const waiting = ungraded.filter((r) => !suggBy[r.uid] && !isFilesOnly(r.sub));
+  const byHand = ungraded.filter((r) => isFilesOnly(r.sub)).length;
   const askForScores = async () => {
     setAsking(true);
     try {
@@ -161,6 +166,7 @@ export default function GradingTab({ courseId }) {
           <span className="small muted">{t("teach.suggestHint")}</span>
         </div>
       )}
+      {task && byHand > 0 && <p className="small muted">{t("teach.aiByHand", { n: byHand })}</p>}
       {!task ? (
         <Empty icon={ClipboardCheck}>{t("teach.allTasks")}</Empty>
       ) : (
@@ -179,7 +185,7 @@ export default function GradingTab({ courseId }) {
                   {sub && <span className="tiny muted">{fmtDate(sub.submittedAt)}</span>}
                 </span>
                 <span className="row">
-                  {suggBy[uid] && <Pill tone="info" icon={false}><Sparkles aria-hidden="true" />AI</Pill>}
+                  {suggestionFor({ uid, sub }) && <Pill tone="info" icon={false}><Sparkles aria-hidden="true" />AI</Pill>}
                   {sub?.late && <Pill tone="warn">{t("status.late")}</Pill>}
                   {grade ? (
                     <Pill tone={grade.published ? "ok" : ""}>
@@ -194,7 +200,7 @@ export default function GradingTab({ courseId }) {
               </button>
               {open === uid && (
                 <div style={{ paddingBlockStart: 14 }}>
-                  <GradeForm task={task} uid={uid} submission={sub} grade={grade} suggestion={suggBy[uid]} />
+                  <GradeForm task={task} uid={uid} submission={sub} grade={grade} suggestion={suggestionFor({ uid, sub })} />
                 </div>
               )}
             </li>
