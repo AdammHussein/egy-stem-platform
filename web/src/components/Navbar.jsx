@@ -1,35 +1,34 @@
 import { useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { collection, limit, query, where } from "firebase/firestore";
-import { Bell, BookOpen, GraduationCap, Home, LayoutDashboard, LogIn, LogOut, Menu, MessagesSquare, Presentation, Send, Star, UserCog, Users, X } from "lucide-react";
+import { Bell, BookOpen, GraduationCap, Home, LayoutDashboard, LogIn, LogOut, Menu, Presentation, Send, Star, UserCog, Users, X } from "lucide-react";
 import ThemeToggle from "./ThemeToggle";
 import { db } from "../firebase/config";
 import { useAuth } from "../auth/AuthProvider";
 import { useI18n } from "../i18n/I18nProvider";
 import { useLive } from "../lib/useFirestore";
 import { LOGO_WIDE_URL } from "../lib/data";
-import { useStaffComments } from "../lib/comments";
+import { useNewComments } from "../lib/comments";
 import { useToast } from "./ui";
 
-/** Staff: new comments on their lectures. Says so on the page, and on the computer when they allowed it and the tab is hidden. */
-function CommentsLink() {
+/** Staff: says a new comment came in, on the page, and on the computer when they allowed it and the tab is hidden. */
+function CommentAlerts() {
   const { t } = useI18n();
   const toast = useToast();
-  const { fresh } = useStaffComments(20, (c) => {
+  const navigate = useNavigate();
+  useNewComments((c) => {
     const line = `${t("comments.newFrom", { name: c.name })}: ${c.text.slice(0, 90)}`;
     toast(line);
     try {
-      if (document.hidden && window.Notification?.permission === "granted") new Notification(t("comments.title"), { body: line, tag: c.id });
+      if (document.hidden && window.Notification?.permission === "granted") {
+        const n = new Notification(t("comments.title"), { body: line, tag: c.id });
+        n.onclick = () => { window.focus(); navigate(`/watch/${c.sessionId}`); };
+      }
     } catch {
       /* Android shows these only from an installed app */
     }
   });
-  return (
-    <Link to="/comments" className="icon-btn" aria-label={fresh ? t("comments.unread", { n: fresh }) : t("comments.all")}>
-      <MessagesSquare aria-hidden="true" />
-      {fresh > 0 && <span className="dot" />}
-    </Link>
-  );
+  return null;
 }
 
 function Navbar() {
@@ -97,7 +96,7 @@ function Navbar() {
 
           <div className="nav-actions">
             <div className="nav-prefs">{prefs}</div>
-            {isStaff && <CommentsLink />}
+            {isStaff && <CommentAlerts />}
             {user && role !== "admin" && (
               <Link to="/inbox" className="icon-btn" aria-label={t("nav.inbox")}>
                 <Bell aria-hidden="true" />

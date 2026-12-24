@@ -5,7 +5,7 @@ import { sendPasswordResetEmail } from "firebase/auth";
 import { auth, db } from "./config";
 import { INFO_KEYS } from "../lib/studentInfo";
 import { isEnrollmentActive } from "../lib/data";
-import { joinDevices } from "../../../shared/logic/devices.js";
+import { KINDS, joinDevices } from "../../../shared/logic/devices.js";
 import { accountName } from "../../../shared/logic/names.js";
 import { studentCode } from "../../../shared/logic/outreach.js";
 
@@ -178,14 +178,14 @@ export async function saveStudentDetails(r, f, withInfo) {
   await batch.commit();
 }
 
-/** Student: put this sign-in on their list of devices. Two devices joining at once can't both take the last place. */
+/** Student: put this sign-in on their list of devices. Two devices joining at once can't both take the place. */
 export const joinThisDevice = (uid, me) => runTransaction(db, async (tx) => {
   const ref = doc(db, "signIns", uid);
   const data = (await tx.get(ref)).data();
   const { next } = joinDevices(data, me);
   if (!next) return;
-  next[me.sid] = { ...next[me.sid], seen: serverTimestamp() };
-  tx.set(ref, { web: data?.web || {}, app: data?.app || {}, out: data?.out || [], [me.kind]: next });
+  for (const kind of KINDS) if (next[kind][me.sid]) next[kind][me.sid].seen = serverTimestamp();
+  tx.set(ref, { ...next, out: data?.out || [] });
 });
 
 /** Student: logging out frees this device's place. */
@@ -278,6 +278,7 @@ export async function addComment({ session, name, text, staff, live, replyTo = n
   if (staff && replyTo && !replyTo.staff) {
     batch.set(doc(collection(db, "notifications")), {
       uid: replyTo.uid, type: "reply", courseId: session.courseId, sessionId: session.id,
+      body: { en: `“${replyTo.text}”\n${text}`, ar: `«${replyTo.text}»\n${text}` },
       title: { en: `Your instructor replied in "${session.title}"`, ar: `مدرّسك رد عليك في «${session.title}»` },
       createdAt: serverTimestamp(), readAt: null,
     });
@@ -286,7 +287,6 @@ export async function addComment({ session, name, text, staff, live, replyTo = n
 }
 export const deleteComment = (id) => deleteDoc(doc(db, "comments", id));
 export const setCommentsOff = (sessionId, off) => updateDoc(doc(db, "sessions", sessionId), { commentsOff: off });
-export const markCommentsSeen = () => setDoc(doc(db, "staffSeen", me()), { commentsAt: serverTimestamp() });
 
 /** Course staff: a quiz in three records, so its questions stay closed until a student starts and its answers never open. */
 export async function saveQuiz({ id, courseId, title, slot, durationMin, openAt, dueAt, published, items }) {

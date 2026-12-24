@@ -14,7 +14,7 @@ This is why every video carries the student's name. If a recording leaks, the wa
 
 Lectures are YouTube links played in the **Windows player and the Android app**, with the watermark. The encrypted player below is built and tested but **not in use**: its key server needs Firebase's paid plan.
 
-**Devices.** A student's account opens on two browsers and two apps (the Windows player and the Android app) at once. Each sign-in is told apart by `auth_time` in its ID token, which Firebase signs, and `firestore.rules` open courses only for the sign-ins listed in `signIns/{uid}`. An admin can end any of them. What this can't do: the account's owner can still share the password and take turns, and someone who changes the site's code can free one of their own places without asking. It never allows more than the limit at the same time.
+**Devices.** A student's account opens on one device at a time. The Windows player has no login: the website leaves its own sign-in with the Cloudflare Worker for up to a minute and puts a one-time code in the `egystem://` link, and the player claims it. The two then share one sign-in and count as one device. The code works once, but a sign-in copied out of a browser by someone with access to that computer would count as the same device too. Each sign-in is told apart by `auth_time` in its ID token, which Firebase signs, and `firestore.rules` open courses only for the sign-ins listed in `signIns/{uid}`. An admin can end any of them. What this can't do: the account's owner can still share the password and take turns, and someone who changes the site's code can free one of their own places without asking. It never allows more than the limit at the same time.
 
 ## Encrypted web player (not in use yet)
 

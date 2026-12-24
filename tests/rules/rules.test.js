@@ -602,7 +602,7 @@ describe("student records, mentors, attendance marks and course scores", () => {
     for (const ok of ["+201112345678", "+966501234567", "+12025550123"]) await assertSucceeds(save(ok));
     for (const no of ["01001234567", "+20 100 123 4567", "+201301234567", "+20100123456", "+966abc", "+0123456789", 201001234567]) await assertFails(save(no));
   });
-  test("a student is signed in on two browsers and two apps at most", async () => {
+  test("a student is signed in on one device at a time", async () => {
     const from = (uid, at) => env.authenticatedContext(uid, { auth_time: at }).firestore();
     const seen = Timestamp.fromMillis(Date.now() - DAY);
     const old = (id) => ({ id, name: "Chrome", seen });
@@ -619,14 +619,16 @@ describe("student records, mentors, attendance marks and course scores", () => {
     await assertSucceeds(save(from("alice", 1), { web: { 1: now("a") } }));
     await assertFails(opens(from("alice", 2)));
 
-    await put("signIns/alice", { web: { 1: old("a"), 2: old("b") }, app: {}, out: [] });
+    await assertFails(save(from("alice", 2), { web: { 1: old("a"), 2: now("b") } })); // the second
+    await assertFails(save(from("alice", 2), { web: { 1: old("a") }, app: { 2: now("b") } })); // nor as an app
+    await assertFails(save(from("alice", 2), { web: { 1: old("changed") } }));
+    await put("signIns/alice", { web: { 1: old("a"), 2: old("b") }, app: { 3: old("c") }, out: [] }); // from before the limit was one
     await assertSucceeds(opens(from("alice", 2)));
-    await assertFails(opens(from("alice", 3)));
-    await assertFails(save(from("alice", 3), { web: { 1: old("a"), 2: old("b"), 3: now("c") } })); // the third
-    await assertFails(save(from("alice", 3), { web: { 1: old("a"), 2: old("changed") } }));
-    await assertSucceeds(save(from("alice", 3), { web: { 1: old("a"), 2: old("b") }, app: { 3: now("c") } })); // the player beside them
-    await assertSucceeds(opens(from("alice", 3)));
-    await assertSucceeds(save(from("alice", 3), { web: { 1: old("a"), 2: old("b") } })); // logging out frees the place
+    await assertFails(opens(from("alice", 4)));
+    await assertSucceeds(save(from("alice", 2), { web: { 2: now("b") } })); // the first to open the site keeps the place
+    await assertFails(opens(from("alice", 1)));
+    await assertSucceeds(save(from("alice", 2), {})); // logging out frees it
+    await put("signIns/alice", { web: { 1: old("a"), 2: old("b") }, app: {}, out: [] });
 
     for (const db of [as.bob(), as.teacher(), mentor(), as.anon()]) await assertFails(getDoc(doc(db, "signIns/alice")));
     await assertSucceeds(getDoc(doc(as.admin(), "signIns/alice")));
@@ -634,9 +636,9 @@ describe("student records, mentors, attendance marks and course scores", () => {
     await assertFails(save(as.teacher(), { web: { 1: old("a") }, out: ["2"] }));
     await assertSucceeds(save(as.admin(), { web: { 1: old("a") }, out: ["2"] }));
     await assertFails(opens(from("alice", 2)));
-    await assertFails(save(from("alice", 2), { web: { 1: old("a"), 2: now("b") }, out: ["2"] })); // ended: it can't come back
-    await assertFails(save(from("alice", 4), { web: { 1: old("a"), 4: now("b") } })); // nor clear that list
-    await assertSucceeds(save(from("alice", 4), { web: { 1: old("a"), 4: now("b") }, out: ["2"] })); // logging in again is fine
+    await assertFails(save(from("alice", 2), { web: { 2: now("b") }, out: ["2"] })); // ended: it can't come back
+    await assertFails(save(from("alice", 4), { web: { 4: now("b") } })); // nor clear that list
+    await assertSucceeds(save(from("alice", 4), { web: { 4: now("b") }, out: ["2"] })); // logging in again is fine
     await assertFails(deleteDoc(doc(from("alice", 4), "signIns/alice")));
   });
   test("WhatsApp: the student, admins and that student's mentor", async () => {

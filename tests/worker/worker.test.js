@@ -24,9 +24,11 @@ const token = (uid, claims = {}) => {
 let model;
 let calls;
 let counters;
+let held;
 const env = {
   AI: { run: async (name, input, options) => { calls.push(input); return model(input, name, options); } },
   AI_MODEL: "fake", ALLOWED_ORIGINS: ORIGIN, FIREBASE_PROJECT_ID: PROJECT, FIRESTORE_URL: `http://${FS}`,
+  HANDOFFS: { hold: async (code, v) => { held[code] = v; }, claim: async (code) => { const v = held[code]; delete held[code]; return v || null; } },
   LIMITS: { take: async (k, m, d) => { const r = take(counters[k] || {}, m, d); counters[k] = r.state; return r.result; } },
 };
 const post = async (path, body, { uid = "wkid", auth = token(uid), origin = ORIGIN } = {}) => {
@@ -57,6 +59,7 @@ before(async () => {
 beforeEach(() => {
   calls = [];
   counters = {};
+  held = {};
   model = says("[[COURSE]] Because the resistor limits the current.");
 });
 after(() => admin.app().delete());
@@ -130,5 +133,22 @@ describe("suggest", () => {
   test("students can't ask for their own or anyone's score", async () => {
     assert.equal((await post("/suggest", { taskId: "wt", uid: "wkid" })).status, 400);
     assert.equal((await post("/suggest", { taskId: "wt", uid: "wkid" }, { uid: "wadult" })).status, 403);
+  });
+});
+
+describe("opening the player with the website's sign-in", () => {
+  const session = { uid: "wkid", stsTokenManager: { refreshToken: "r" } };
+  test("the code works once, and only for a real sign-in", async () => {
+    const r = await post("/handoff", { session });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.match(r.body.code, /^[0-9a-f]{32}$/);
+    assert.deepEqual((await post("/claim", { code: r.body.code }, { auth: "" })).body, { session });
+    assert.equal((await post("/claim", { code: r.body.code })).status, 404);
+  });
+  test("refuses someone else's session, no login, a bad code and another website", async () => {
+    assert.equal((await post("/handoff", { session: { ...session, uid: "wadult" } })).status, 400);
+    assert.equal((await post("/handoff", { session }, { auth: "" })).status, 401);
+    assert.equal((await post("/claim", { code: "x" })).status, 400);
+    assert.equal((await post("/claim", { code: "a".repeat(32) }, { origin: "https://evil.test" })).status, 403);
   });
 });

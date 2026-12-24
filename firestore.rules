@@ -77,7 +77,7 @@ service cloud.firestore {
       return signedIn() && courseId is string && enrollmentActive(me(), courseId) && myRole() != 'disabled' && knownDevice();
     }
 
-    // signIns/{uid}: where a student is signed in, two browsers and two apps at most. A sign-in is told apart by
+    // signIns/{uid}: where a student is signed in, one device at a time (the Windows player shares its browser's sign-in). A sign-in is told apart by
     // auth_time in its ID token, which Firebase signs, so a third device can't pretend to be one of the others.
     // An account that has never opened the site since this began has no list yet.
     function sid() { return string(request.auth.token.auth_time); }
@@ -215,7 +215,7 @@ service cloud.firestore {
       function mine(kind, before) {
         let after = request.resource.data[kind];
         let d = after.diff(before);
-        return after is map && after.size() <= 2
+        return after is map && request.resource.data.web.size() + request.resource.data.app.size() <= 1
           && d.addedKeys().hasOnly([sid()]) && d.changedKeys().hasOnly([sid()])
           && (!(sid() in d.affectedKeys()) || !(sid() in after) || (
             after[sid()].keys().hasOnly(['id', 'name', 'seen']) && str(after[sid()].id, 1, 80) && str(after[sid()].name, 1, 60)
@@ -841,7 +841,8 @@ service cloud.firestore {
     // comments/{id}: what the class writes under one lecture, live or recorded. Only a first name is stored,
     // because classmates see it. Course staff can delete one, or close a lecture's comments.
     match /comments/{commentId} {
-      allow read: if signedIn() && (teaches(resource.data.courseId) || enrolled(resource.data.courseId));
+      // Students write them, and only the course's staff ever see them.
+      allow read: if signedIn() && teaches(resource.data.courseId);
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['sessionId', 'courseId', 'uid', 'name', 'staff', 'text', 'live', 'replyTo', 'createdAt'])
         && request.resource.data.uid == me()
@@ -938,7 +939,10 @@ service cloud.firestore {
       allow update: if signedIn() && resource.data.uid == me()
         && changed().hasOnly(['readAt']) && request.resource.data.readAt == request.time;
       allow create: if teaches(request.resource.data.courseId)
-        && request.resource.data.keys().hasOnly(['uid', 'type', 'courseId', 'taskId', 'sessionId', 'title', 'createdAt', 'readAt'])
+        && request.resource.data.keys().hasOnly(['uid', 'type', 'courseId', 'taskId', 'sessionId', 'title', 'body', 'createdAt', 'readAt'])
+        // The answer to a comment, which the student sees in their inbox.
+        && (!('body' in request.resource.data) || (request.resource.data.type == 'reply' && request.resource.data.body is map
+          && str(request.resource.data.body.en, 1, 1100) && str(request.resource.data.body.ar, 1, 1100)))
         && request.resource.data.uid is string
         && request.resource.data.type in ['enrolled', 'grade', 'reply']
         && request.resource.data.title is map

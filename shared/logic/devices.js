@@ -3,27 +3,33 @@
 // which sign-in a request comes from, and courses open only for the ones listed here.
 // `out` holds sign-ins an admin has ended: they can never come back, the student has to log in again.
 
-/** Browsers and apps are counted apart: lectures play only in the app, so one computer often needs both. */
-export const DEVICE_LIMIT = 2;
+/** One device at a time. The Windows player uses the browser's own sign-in (handoff), so together they are one. */
+export const DEVICE_LIMIT = 1;
 export const KINDS = ["web", "app"];
 
 const ms = (t) => (t?.toMillis ? t.toMillis() : 0);
 const REFRESH = 6 * 3_600_000; // how old "last seen" may get before it's written again
 
-/** What this device should do: { state: "in" | "full" | "out", next? }. `next` is the group to save. */
+/** What this device should do: { state: "in" | "full" | "out", next? }. `next` is { web, app } to save. */
 export function joinDevices(data, { sid, kind, id, name }, now = Date.now()) {
   if (data?.out?.includes(sid)) return { state: "out" };
-  const group = data?.[kind] || {};
-  if (group[sid] && now - ms(group[sid].seen) < REFRESH) return { state: "in" };
+  const all = listDevices(data);
+  const mine = all.find((d) => d.sid === sid);
   // The same browser or computer signing in again takes its old place.
-  const others = Object.entries(group).filter(([k, x]) => k !== sid && x.id !== id);
-  if (others.length >= DEVICE_LIMIT) return { state: "full" };
-  return { state: "in", next: { ...Object.fromEntries(others), [sid]: { id, name } } };
+  const others = all.filter((d) => d.sid !== sid && d.id !== id);
+  if (!mine && others.length >= DEVICE_LIMIT) return { state: "full" };
+  if (mine && all.length <= DEVICE_LIMIT && now - ms(mine.seen) < REFRESH) return { state: "in" };
+  // Lists from before the limit was one: the first device to open the site keeps the place.
+  const entry = { [sid]: mine ? { id: mine.id, name: mine.name } : { id, name } };
+  return { state: "in", next: { web: {}, app: {}, [mine?.kind || kind]: entry } };
 }
+
+/** Is this sign-in on the list? */
+export const isListed = (data, sid) => KINDS.some((kind) => data?.[kind]?.[sid]);
 
 /** Everything signed in, for the admin's list: newest first. */
 export const listDevices = (data) =>
-  KINDS.flatMap((kind) => Object.entries(data?.[kind] || {}).map(([sid, x]) => ({ sid, kind, name: x.name, seen: x.seen })))
+  KINDS.flatMap((kind) => Object.entries(data?.[kind] || {}).map(([sid, x]) => ({ sid, kind, id: x.id, name: x.name, seen: x.seen })))
     .sort((a, b) => ms(b.seen) - ms(a.seen));
 
 /** "Chrome · Windows", from what the browser says about itself. */

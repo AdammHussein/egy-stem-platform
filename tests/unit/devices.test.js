@@ -7,16 +7,21 @@ const NOW = 1e12;
 const x = (id, seen = NOW) => ({ id, name: id, seen: at(seen) });
 const me = (over) => ({ sid: "9", kind: "web", id: "new", name: "Chrome", ...over });
 
-test("two browsers fit, the third doesn't", () => {
-  assert.deepEqual(joinDevices(undefined, me(), NOW), { state: "in", next: { 9: { id: "new", name: "Chrome" } } });
-  assert.deepEqual(Object.keys(joinDevices({ web: { 1: x("a") } }, me(), NOW).next), ["1", "9"]);
-  assert.equal(joinDevices({ web: { 1: x("a"), 2: x("b") } }, me(), NOW).state, "full");
+test("one device fits, the second doesn't", () => {
+  assert.deepEqual(joinDevices(undefined, me(), NOW), { state: "in", next: { web: { 9: { id: "new", name: "Chrome" } }, app: {} } });
+  assert.equal(joinDevices({ web: { 1: x("a") } }, me(), NOW).state, "full");
+  assert.equal(joinDevices({ web: { 1: x("a") } }, me({ kind: "app" }), NOW).state, "full");
 });
-test("apps have their own two places", () => {
-  assert.equal(joinDevices({ web: { 1: x("a"), 2: x("b") }, app: { 3: x("c") } }, me({ kind: "app" }), NOW).state, "in");
+test("the player with the browser's own sign-in is the same device", () => {
+  const data = { web: { 9: x("browser") }, app: {} };
+  assert.deepEqual(joinDevices(data, me({ kind: "app", id: "pc" }), NOW), { state: "in" });
+  assert.deepEqual(joinDevices(data, me({ kind: "app", id: "pc" }), NOW + 7 * 3600000).next, { web: { 9: { id: "browser", name: "browser" } }, app: {} });
 });
 test("the same browser signing in again takes its old place", () => {
-  assert.deepEqual(Object.keys(joinDevices({ web: { 1: x("a"), 2: x("new") } }, me(), NOW).next), ["1", "9"]);
+  assert.deepEqual(joinDevices({ web: { 2: x("new") } }, me(), NOW).next, { web: { 9: { id: "new", name: "Chrome" } }, app: {} });
+});
+test("with two on an old list, the first to open the site stays", () => {
+  assert.deepEqual(joinDevices({ web: { 1: x("a"), 9: x("new") }, app: { 3: x("c") } }, me(), NOW).next, { web: { 9: { id: "new", name: "new" } }, app: {} });
 });
 test("an ended sign-in never comes back, even when there's room", () => {
   assert.deepEqual(joinDevices({ web: {}, app: {}, out: ["9"] }, me(), NOW), { state: "out" });

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { collection, limit, orderBy, query, where } from "firebase/firestore";
-import { MessageSquareOff, Reply, Send, Trash2 } from "lucide-react";
+import { BellRing, MessageSquareOff, Reply, Send, Trash2 } from "lucide-react";
 import { db } from "../firebase/config";
 import { addComment, deleteComment, errorMessage, setCommentsOff } from "../firebase/api";
 import { useAuth } from "../auth/AuthProvider";
@@ -16,7 +16,7 @@ import { Button, Pill, Skeleton, useToast } from "./ui";
 
 const MAX = 60;
 
-/** What the class writes under one lecture, newest first. Only for people who can open the lecture. */
+/** Students send a comment about one lecture; only the course's staff see them, under that lecture, newest first. */
 export default function Comments({ session: s }) {
   const { t, locale } = useI18n();
   const { user, profile, isStaff } = useAuth();
@@ -26,9 +26,11 @@ export default function Comments({ session: s }) {
   const [to, setTo] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [sent, setSent] = useState(false);
+  const [allow, setAllow] = useState(() => ("Notification" in window ? Notification.permission : "denied"));
   const list = useLive(
-    query(collection(db, "comments"), where("courseId", "==", s.courseId), where("sessionId", "==", s.id), orderBy("createdAt", "desc"), limit(MAX)),
-    `comments-${s.id}`
+    isStaff && query(collection(db, "comments"), where("courseId", "==", s.courseId), where("sessionId", "==", s.id), orderBy("createdAt", "desc"), limit(MAX)),
+    isStaff ? `comments-${s.id}` : null
   );
   const comments = list.data || [];
   const names = useNames(isStaff ? comments.filter((c) => !c.staff).map((c) => c.uid) : []); // classmates see first names only
@@ -49,10 +51,12 @@ export default function Comments({ session: s }) {
     if (problem) return setError(t(`comments.${problem}`));
     setBusy(true);
     setError("");
+    setSent(false);
     await run(async () => {
       await addComment({ session: s, name: profile?.name, text: clean, staff: isStaff, live: liveState(s) === "open", replyTo: to });
       setText("");
       setTo(null);
+      setSent(true);
       if (hid) setError(t("comments.hid"));
     });
     setBusy(false);
@@ -68,19 +72,22 @@ export default function Comments({ session: s }) {
           </button>
         )}
       </div>
-      {closed ? <p className="small muted">{t("comments.closed")}</p> : (
+      {!isStaff && !closed && <p className="small muted">{t("comments.private")}</p>}
+      {isStaff && allow === "default" && <div><Button size="sm" variant="secondary" onClick={() => Notification.requestPermission().then(setAllow)}><BellRing aria-hidden="true" />{t("comments.notify")}</Button></div>}
+      {closed ? <p className="small muted">{t("comments.closed")}</p> : (!isStaff || to) && (
         <form className="comment-form" onSubmit={send}>
           {to && <p className="tiny muted row" style={{ gap: 6 }}>{t("comments.replyTo", { name: names[to.uid]?.name || to.name })}<button type="button" className="link" onClick={() => setTo(null)}>{t("common.cancel")}</button></p>}
           <textarea
             className="textarea" rows="2" dir="auto" maxLength={500} value={text} placeholder={t(isStaff ? "comments.staffHint" : "comments.hint")} aria-label={t("comments.write")}
-            onChange={(e) => { setText(e.target.value); setError(""); }}
+            onChange={(e) => { setText(e.target.value); setError(""); setSent(false); }}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form.requestSubmit(); } }}
           />
           <Button type="submit" size="sm" loading={busy} disabled={!text.trim()} aria-label={t("comments.send")}>{!busy && <Send aria-hidden="true" />}</Button>
           {error && <small className="err" role="alert">{error}</small>}
         </form>
       )}
-      {list.loading ? <Skeleton h={80} /> : comments.length === 0 ? <p className="small muted">{t("comments.empty")}</p> : (
+      {sent && !error && <p className="small" role="status">{t(isStaff ? "comments.replySent" : "comments.sent")}</p>}
+      {!isStaff ? null : list.loading ? <Skeleton h={80} /> : comments.length === 0 ? <p className="small muted">{t("comments.empty")}</p> : (
         <ul>
           {comments.map((c) => (
             <li key={c.id} data-staff={c.staff}>

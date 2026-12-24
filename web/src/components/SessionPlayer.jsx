@@ -14,7 +14,7 @@ import ChargeCard from "./ChargeCard";
 import { attendanceOpen, isYoutubeVideo, liveState, recordingReady } from "../lib/live";
 import { useCharge } from "../lib/useCharge";
 import { useNow } from "../lib/useNow";
-import { desktop, device, playerLink, protectedApp } from "../lib/desktop";
+import { desktop, device, openInPlayer, playerLink, protectedApp } from "../lib/desktop";
 import { useCourseData } from "../lib/course";
 import { touchActivity } from "../lib/activity";
 import { react } from "../lib/zaki";
@@ -225,7 +225,7 @@ export function OpenInPlayer({ sessionId }) {
       <span className="row" style={{ gap: 12 }}><Monitor aria-hidden="true" /> <strong>{t("app.onlyTitle")}</strong></span>
       <p style={{ maxWidth: "60ch" }}>{t("app.onlyBody")}</p>
       <div className="row">
-        <a className="btn primary" href={playerLink(sessionId)}><MonitorPlay aria-hidden="true" />{t("app.open")}</a>
+        <button type="button" className="btn primary" onClick={() => openInPlayer(sessionId)}><MonitorPlay aria-hidden="true" />{t("app.open")}</button>
         <a className="btn secondary" href={PLAYER_DOWNLOAD_URL}><Download aria-hidden="true" />{t("app.download")}</a>
       </div>
       <p className="small muted" style={{ maxWidth: "60ch" }}>{t("app.installHint")}</p>

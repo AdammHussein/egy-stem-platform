@@ -125,9 +125,31 @@ async function suggest(env, fs, uid, body) {
   return { ...s, provider: PROVIDER };
 }
 
-const ROUTES = { "/ask": ask, "/suggest": suggest };
+/**
+ * "Open in the player": the website leaves its own sign-in here for a minute and puts only a one-time code in the
+ * egystem:// link, so the player never asks for a password and no lasting secret appears in a link.
+ */
+async function handoff(env, fs, uid, { session }) {
+  const text = JSON.stringify(session || null);
+  if (session?.uid !== uid || typeof session?.stsTokenManager?.refreshToken !== "string" || text.length > 20_000) throw new HttpError(400, "bad-request");
+  if (!(await fs.get(`users/${uid}`))) throw new HttpError(403, "no-account"); // also proves the token is real
+  const slot = await env.LIMITS.take(`handoff:${uid}`, 20, 300);
+  if (slot !== "ok") throw new HttpError(429, slot);
+  const code = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  await env.HANDOFFS.hold(code, text);
+  return { code };
+}
 
-/** env: AI, AI_MODEL, AI_BACKUP_MODEL?, LIMITS.take(key, perMinute, perDay), ALLOWED_ORIGINS, FIREBASE_PROJECT_ID, FIRESTORE_URL? */
+async function claim(env, { code }) {
+  if (!/^[0-9a-f]{32}$/.test(code || "")) throw new HttpError(400, "bad-request");
+  const text = await env.HANDOFFS.claim(code);
+  if (!text) throw new HttpError(404, "expired");
+  return { session: JSON.parse(text) };
+}
+
+const ROUTES = { "/ask": ask, "/suggest": suggest, "/handoff": handoff };
+
+/** env: AI, AI_MODEL, AI_BACKUP_MODEL?, LIMITS.take(key, perMinute, perDay), HANDOFFS.hold(code, text) and claim(code), ALLOWED_ORIGINS, FIREBASE_PROJECT_ID, FIRESTORE_URL? */
 export async function handle(request, env) {
   const origin = request.headers.get("Origin") || "";
   const allowed = env.ALLOWED_ORIGINS.split(",").includes(origin);
@@ -140,10 +162,12 @@ export async function handle(request, env) {
   const reply = (status, data) => new Response(JSON.stringify(data), { status, headers });
   if (request.method === "OPTIONS") return new Response(null, { status: allowed ? 204 : 403, headers });
 
-  const route = ROUTES[new URL(request.url).pathname];
-  if (!route || request.method !== "POST") return reply(404, { error: "not-found" });
+  const { pathname } = new URL(request.url);
+  const route = ROUTES[pathname];
+  if ((!route && pathname !== "/claim") || request.method !== "POST") return reply(404, { error: "not-found" });
   if (!allowed) return reply(403, { error: "origin" });
   try {
+    if (!route) return reply(200, await claim(env, (await request.json().catch(() => null)) || {}));
     const token = (request.headers.get("Authorization") || "").replace(/^Bearer /, "");
     const uid = uidOf(token);
     const body = await request.json().catch(() => null);

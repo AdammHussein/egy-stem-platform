@@ -40,12 +40,12 @@ beforeEach(async () => {
 });
 
 describe("comments", () => {
-  test("the class and its staff write and read them; outsiders don't", async () => {
+  test("students write them, only the course's staff read them", async () => {
     await assertSucceeds(addDoc(collection(as("alice"), "comments"), comment("alice")));
     await assertSucceeds(addDoc(collection(as("teach"), "comments"), comment("teach", { name: "Teach Hassan", staff: true })));
     const list = (db) => getDocs(query(collection(db, "comments"), where("courseId", "==", "arduino"), where("sessionId", "==", "s1"), orderBy("createdAt", "desc")));
-    for (const db of [as("alice"), as("teach"), admin()]) await assertSucceeds(list(db));
-    for (const db of [as("bob"), as("teach2")]) await assertFails(list(db));
+    for (const db of [as("teach"), admin()]) await assertSucceeds(list(db));
+    for (const db of [as("alice"), as("amy"), as("bob"), as("teach2")]) await assertFails(list(db));
     await assertFails(addDoc(collection(as("bob"), "comments"), comment("bob", { name: "Bob" })));
   });
   test("nobody can pose as staff or as someone else, or show a full name", async () => {
@@ -70,6 +70,8 @@ describe("comments", () => {
   test("a reply tells the student; the seen mark is each staff member's own", async () => {
     const note = { uid: "alice", type: "reply", courseId: "arduino", sessionId: "s1", title: { en: "r", ar: "r" }, createdAt: ts(), readAt: null };
     await assertSucceeds(addDoc(collection(as("teach"), "notifications"), note));
+    await assertSucceeds(addDoc(collection(as("teach"), "notifications"), { ...note, body: { en: "Yes", ar: "Yes" } }));
+    await assertFails(addDoc(collection(as("teach"), "notifications"), { ...note, type: "grade", body: { en: "Yes", ar: "Yes" } }));
     await assertFails(addDoc(collection(as("amy"), "notifications"), note));
     await assertSucceeds(setDoc(doc(as("teach"), "staffSeen/teach"), { commentsAt: ts() }));
     await assertFails(setDoc(doc(as("alice"), "staffSeen/alice"), { commentsAt: ts() }));

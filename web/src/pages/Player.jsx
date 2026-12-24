@@ -11,7 +11,6 @@ import { Empty, PageSkeleton } from "../components/ui";
 import Comments from "../components/Comments";
 import SessionPlayer from "../components/SessionPlayer";
 import { useCourseData } from "../lib/course";
-import { LoginForm } from "./Login";
 import "../styles/player.css";
 
 function PlayerSession({ sessionId }) {
@@ -38,7 +37,8 @@ function PlayerSession({ sessionId }) {
   );
 }
 
-/** What the Windows app shows: the video, and the lecture's comments when opened. The website opens a lecture here. */
+/** What the Windows app shows: the video, and the lecture's comments when opened. The website opens a lecture here,
+ * already signed in (auth/handoff.js), so there is no login page. */
 function Player() {
   const { sessionId } = useParams();
   const { t } = useI18n();
@@ -47,9 +47,7 @@ function Player() {
     <div className="player-page">
       {loading ? (
         <PageSkeleton />
-      ) : !user ? (
-        <LoginForm intro={t("app.loginIntro")} />
-      ) : sessionId ? (
+      ) : user && sessionId ? (
         <PlayerSession sessionId={sessionId} />
       ) : (
         <Empty

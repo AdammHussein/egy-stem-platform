@@ -74,7 +74,7 @@ npm test
 | A student cannot modify `role`, grades or enrollments | `tests/rules` (users, grades and enrollments suites) |
 | A grade is invisible until published | `tests/rules` "grades: invisible until published" |
 | An AI score is never published without approval | `tests/rules` (suggestions) and `tests/worker` "no grade is written" |
-| A third device is rejected | `tests/rules` "a student is signed in on two browsers and two apps at most" |
+| A second device is rejected | `tests/rules` "a student is signed in on one device at a time" |
 | Removing the watermark pauses the video | `web` "watermark tamper protection" |
 | Video cost is under $200/year at 12,000 h | `npm run cost`: about **$8/year** (R2 storage only; egress is free) |
 
@@ -112,7 +112,7 @@ The link is stored in `liveLinks/{sessionId}`, which only enrolled students and 
 
 ## Windows Player
 
-`desktop/` is the EGY STEM Player, and it is only a video player: play, seek, speed, sound and full screen. Clicking a lecture on the website opens it there through an `egystem://watch/{sessionId}` link, which loads the site's `/player/{sessionId}` page. Windows leaves the window out of screenshots, screen recordings and screen shares (`setContentProtection`, Windows 10 2004+ and 11), and the video pauses while a known recording program runs (OBS, Bandicam, Camtasia and others). Students log in once with their normal account.
+`desktop/` is the EGY STEM Player, and it is only a video player: play, seek, speed, sound and full screen. Clicking a lecture on the website opens it there through an `egystem://watch/{sessionId}` link, which loads the site's `/player/{sessionId}` page. Windows leaves the window out of screenshots, screen recordings and screen shares (`setContentProtection`, Windows 10 2004+ and 11), and the video pauses while a known recording program runs (OBS, Bandicam, Camtasia and others). Students do not log in there: it opens with the website's sign-in (`web/src/auth/handoff.js`).
 
 ```powershell
 npm --prefix desktop install; npm --prefix desktop start

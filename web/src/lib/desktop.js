@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { handoffCode } from "../auth/handoff";
 
 /**
  * Bridge exposed by the EGY STEM Desktop Player (desktop/preload.js). null in a normal browser.
@@ -22,9 +23,11 @@ export const protectedApp = Boolean(desktop) || device === "app";
 /** Opens a session in the installed player or Android app (both register the egystem:// link type). */
 export const playerLink = (sessionId) => `egystem://watch/${sessionId}`;
 
-/** Asks Windows to open the session in the player. Does nothing elsewhere, or inside the player. */
-export function openInPlayer(sessionId) {
-  if (!desktop && /Windows NT/.test(navigator.userAgent)) window.location.assign(playerLink(sessionId));
+/** Asks Windows to open the session in the player, already signed in. Does nothing elsewhere, or inside the player. */
+export async function openInPlayer(sessionId) {
+  if (desktop || !/Windows NT/.test(navigator.userAgent)) return;
+  const code = await handoffCode().catch(() => ""); // without it the player uses its sign-in from last time
+  window.location.assign(playerLink(code ? `${sessionId}--${code}` : sessionId));
 }
 
 /** Names of screen-recording programs the Desktop Player sees running ([] when none, or in a browser). */
