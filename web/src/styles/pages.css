@@ -284,3 +284,7 @@ details.panel > summary { cursor: pointer; }
 .quiz-clock { display: inline-flex; align-items: center; gap: 6px; }
 .quiz-clock svg { width: 18px; height: 18px; }
 .quiz-clock[data-low="true"] { color: var(--danger); }
+.pic-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.pic-row button { padding: 0; border: 2px solid var(--border); border-radius: 10px; overflow: hidden; background: none; cursor: pointer; }
+.pic-row button:hover { border-color: var(--accent, #0b5fd0); }
+.pic-row img { display: block; width: 120px; height: 75px; object-fit: cover; }

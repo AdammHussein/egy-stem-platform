@@ -226,7 +226,7 @@ describe("must-pass quizzes and handouts", () => {
       return b.commit();
     };
     for (const u of ["alice", "teach2"]) await assertFails(save(as(u)));
-    await assertFails(save(as("teach"), { size: 4_000_000 }));
+    await assertFails(save(as("teach"), { size: 6_000_000 }));
     await assertFails(save(as("teach"), {}, "s2_5"));
     await assertFails(save(as("teach"), {}, "s1_1"));
     await assertSucceeds(save(as("teach")));

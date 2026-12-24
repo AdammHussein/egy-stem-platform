@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { dateVars, fill, fromDay, missingTasks, nextLives, scoreVars, toDay, reminderText, studentCode, templateVars, whatsappText } from "../../shared/logic/outreach.js";
+import { TYPED_VARS, dateVars, fill, fromDay, missingTasks, nextLives, scoreVars, toDay, reminderText, studentCode, templateVars, whatsappText } from "../../shared/logic/outreach.js";
 import { can, fromTime, offDuty, toTime } from "../../shared/logic/staff.js";
 
 test("student codes", () => {
@@ -51,7 +51,7 @@ test("an email pasted from Gmail gets its own pictures and links back", async ()
 });
 test("ready templates: only known variables, both channels, and an edited copy replaces its original", async () => {
   const { STARTERS, withStarters } = await import("../../web/src/lib/starterTemplates.js");
-  const vars = { Name: "M", NameAr: "م", SCODE: "EG26-0001", Course: "C", Email: "e", Score: "1", Max: "250", ...dateVars({ start: 1, live: 1, now: 1 }) };
+  const vars = { Name: "M", NameAr: "م", SCODE: "EG26-0001", Course: "C", Email: "e", ...scoreVars({ manual: { published: true }, score: PUBLISHED }), ...Object.fromEntries(TYPED_VARS.map((k) => [k, "x"])), ...dateVars({ start: 1, live: 1, now: 1 }) };
   for (const s of STARTERS) assert.deepEqual([...fill(s.subject, vars).missing, ...fill(s.body, vars).missing], [], s.id);
   assert.ok(STARTERS.filter((s) => s.channel === "whatsapp").length >= 3);
   const all = withStarters([{ id: "wa-live", channel: "whatsapp", name: "Mine", body: "x" }]);
@@ -70,8 +70,18 @@ test("dates come from the next live class, never one that has passed", () => {
   assert.equal(dateVars({ now }).Start, "");
   assert.equal(toDay(fromDay("2027-01-09")), "2027-01-09");
 });
+const part = (got, max) => ({ got, max });
+const PUBLISHED = { total: 231, max: 250, parts: { sessions: part(76, 80), tasks: part(46, 50), quizzes: part(53, 60), workshop: part(0, 0), project: part(26, 30) } };
+test("every picture and ring an email points to is on the site", async () => {
+  const { existsSync } = await import("node:fs");
+  const { EMAILS, PICTURES, SITE } = await import("../../web/src/lib/emailTemplates.js");
+  const has = (p) => existsSync(new URL(`../../web/public/${p}`, import.meta.url));
+  const used = EMAILS.flatMap((e) => [...e.body.matchAll(/(?:src|background)="([^"]+\.png)"/g)].map((m) => m[1])).concat(PICTURES.map((p) => p.src)).filter((u) => u.startsWith(SITE));
+  for (const u of new Set(used)) for (const n of u.includes("{{Ring}}") ? Array.from({ length: 21 }, (_, i) => i * 5) : [0]) assert.ok(has(u.slice(SITE.length + 1).replace("{{Ring}}", n)), u);
+});
 test("a score goes out only once it is published", () => {
-  const score = { total: 231, max: 250 };
-  assert.deepEqual(scoreVars({ score, manual: { published: true } }), { Score: "231", Max: "250" });
-  for (const book of [undefined, { score, manual: null }, { score, manual: { published: false } }]) assert.equal(scoreVars(book).Score, "");
+  const score = PUBLISHED;
+  const v = scoreVars({ score, manual: { published: true } });
+  assert.deepEqual([v.Score, v.Max, v.Ring, v.Sessions, v.SessionsPct, v.WorkshopPct], ["231", "250", "90", "76/80", "95", "1"]);
+  for (const book of [undefined, { score, manual: null }, { score, manual: { published: false } }]) assert.deepEqual(Object.values(scoreVars(book)).filter(Boolean), []);
 });

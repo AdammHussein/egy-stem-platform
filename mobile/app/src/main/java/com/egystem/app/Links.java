@@ -31,6 +31,11 @@ final class Links {
         return url != null && (url.startsWith(appUrl) || url.equals(appUrl.substring(0, appUrl.length() - 1)));
     }
 
+    /** What the website may save on the phone: PDFs and pictures. */
+    static boolean canSave(String type) {
+        return "application/pdf".equals(type) || "image/jpeg".equals(type) || "image/png".equals(type);
+    }
+
     /** https only, and never YouTube: a protected video must not reopen where it can be recorded. */
     static boolean canOpenExternally(String url) {
         try {

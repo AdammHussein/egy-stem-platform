@@ -86,14 +86,14 @@ async function pdfText(buffer) {
   return out;
 }
 
-/** The text of a .docx, .pdf or .txt. Throws Error("type" | "size" | "unreadable" | "scanned"). */
+/** The text of a .docx, .pdf, .txt or .md. Throws Error("type" | "size" | "unreadable" | "scanned"). */
 export async function readQuizFile(file) {
-  const kind = /\.(docx|pdf|txt)$/i.exec(file.name)?.[1].toLowerCase();
+  const kind = /\.(docx|pdf|txt|md)$/i.exec(file.name)?.[1].toLowerCase();
   if (!kind) throw new Error("type");
   if (file.size > 15 * 1024 * 1024) throw new Error("size");
   let text;
   try {
-    if (kind === "txt") text = await file.text();
+    if (kind === "txt" || kind === "md") text = await file.text();
     else if (kind === "pdf") text = await pdfText(await file.arrayBuffer());
     else {
       const parts = await unzip(await file.arrayBuffer(), ["word/document.xml", "word/numbering.xml"]);

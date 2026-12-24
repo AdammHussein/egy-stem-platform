@@ -1,9 +1,9 @@
 // Course certificates, drawn in the browser: no paid service, and no student name leaves for another site.
 const W = 2000;
 const H = 1414;
-const NAVY = "#14294a";
-const BLUE = "#0b5fd0";
-const LIT = "#ffcf3f";
+const DEEP = "#363b59";
+const SKY = "#00aeef";
+const LINES = "#cfdde2";
 const HEAD = '"Readex Pro Variable", "IBM Plex Sans Arabic", "Segoe UI", sans-serif';
 
 const picture = (src) => new Promise((ok, fail) => {
@@ -13,68 +13,93 @@ const picture = (src) => new Promise((ok, fail) => {
   img.src = src;
 });
 
-function chip(c, x, y, s) {
-  c.strokeStyle = "#7f93b2";
-  c.lineWidth = s * 0.08;
-  for (const i of [-1, 0, 1]) {
+// The circuit lines behind the team's own certificates: [points..., end]. A ring closes each one.
+const TRACES = [
+  [[104, 0], [104, 85], [212, 200], [212, 420]], [[348, 60], [348, 200], [440, 300]], [[0, 880], [64, 815], [64, 470], [180, 340]], [[330, 200], [330, 520], [420, 620], [420, 760]],
+  [[104, 340], [104, 980]], [[330, 1040], [330, 1130], [390, 1250], [390, 1414]], [[540, 880], [640, 1000], [640, 1150]], [[216, 1414], [216, 1230], [300, 1150]],
+  [[660, 72], [790, 72], [910, 190], [1060, 190]], [[660, 300], [710, 300], [1030, 300], [1140, 400], [1300, 400]], [[2000, 30], [1770, 185]], [[2000, 170], [1960, 170], [1860, 265], [1700, 265]],
+  [[2000, 495], [1750, 495], [1600, 345], [1320, 345]], [[1040, 72], [1650, 72]], [[660, 940], [735, 940], [830, 1058], [1000, 1058], [1060, 1106], [1320, 1106], [1385, 1035]], [[845, 1020], [990, 1020], [1070, 1125], [1280, 1125]],
+  [[2000, 620], [1900, 620], [1840, 560], [1800, 540]], [[1440, 450], [1800, 450]],
+];
+function circuit(c) {
+  c.save();
+  c.strokeStyle = LINES;
+  c.fillStyle = LINES;
+  c.lineWidth = 3;
+  for (const points of TRACES) {
     c.beginPath();
-    c.moveTo(x + i * s * 0.26, y - s * 0.5);
-    c.lineTo(x + i * s * 0.26, y + s * 0.5);
+    points.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
     c.stroke();
+    const [x, y] = points.at(-1);
+    c.beginPath(); c.arc(x, y, 12, 0, 7); c.stroke();
+    c.beginPath(); c.arc(x, y, 7, 0, 7); c.fill();
   }
-  c.fillStyle = "#0a1424";
-  c.beginPath();
-  c.roundRect(x - s * 0.45, y - s * 0.3, s * 0.9, s * 0.6, s * 0.08);
-  c.fill();
-  c.stroke();
+  for (const [x, y, n, h] of [[1525, 32, 9, 28], [1050, 432, 9, 28], [770, 990, 7, 32], [30, 1230, 1, 28]]) {
+    for (let i = 0; i < n; i++) { c.beginPath(); c.moveTo(x + i * 38, y); c.lineTo(x + 18 + i * 38, y); c.lineTo(x + 18 + h + i * 38, y - h); c.lineTo(x + h + i * 38, y - h); c.fill(); }
+  }
+  c.restore();
 }
 
-/** Draws one certificate. { name, course, code, date } are ready to print. Returns a canvas. */
+/** Draws one certificate in the look of the team's own design. { name, course, code, date } are ready to print. Returns a canvas. */
 export async function drawCertificate({ name, course, code, date }) {
   await Promise.all([400, 600].map((w) => document.fonts.load(`${w} 40px "Readex Pro Variable"`, "Aأ")));
-  const logo = await picture(`${import.meta.env.BASE_URL}logo-wide.png`);
+  const [logo, badges] = await Promise.all(["logo-wide.png", "stem-badges-dark.webp"].map((f) => picture(import.meta.env.BASE_URL + f)));
   const canvas = Object.assign(document.createElement("canvas"), { width: W, height: H });
   const c = canvas.getContext("2d");
-  // The circuit board frame, with the white sheet on it
-  c.fillStyle = NAVY;
-  c.fillRect(0, 0, W, H);
-  c.fillStyle = "rgba(255,255,255,0.12)";
-  for (let y = 22; y < H; y += 44) for (let x = 22; x < W; x += 44) { c.beginPath(); c.arc(x, y, 3, 0, 7); c.fill(); }
   c.fillStyle = "#fff";
-  c.beginPath();
-  c.roundRect(90, 90, W - 180, H - 180, 36);
-  c.fill();
-  c.strokeStyle = LIT;
-  c.lineWidth = 6;
-  c.stroke();
-  for (const [x, y] of [[45, 45], [W - 45, 45], [45, H - 45], [W - 45, H - 45]]) chip(c, x, y, 56);
+  c.fillRect(0, 0, W, H);
+  circuit(c);
+  // The logos stand on their side in the left column, as on the printed certificate
+  const upright = (img, x, bottom, length) => {
+    c.save();
+    c.translate(x, bottom);
+    c.rotate(-Math.PI / 2);
+    c.drawImage(img, 0, 0, length, (length * img.height) / img.width);
+    c.restore();
+  };
+  upright(logo, 110, 1290, 1130);
+  upright(badges, 385, 1130, 880);
+  const shade = c.createLinearGradient(640, 0, 668, 0);
+  shade.addColorStop(0, DEEP); shade.addColorStop(0.45, DEEP); shade.addColorStop(1, "rgba(54,59,89,0)");
+  c.fillStyle = shade;
+  c.fillRect(652, 0, 16, H);
 
-  const lw = 560;
-  c.drawImage(logo, (W - lw) / 2, 160, lw, (lw * logo.height) / logo.width);
-  c.textAlign = "center";
-  const line = (text, y, size, weight, color, max = 1560) => {
+  const X = 742;
+  const line = (text, y, size, weight, color, { narrow = 1, max = 1190, font = HEAD, italic = "" } = {}) => {
     let s = size;
-    do c.font = `${weight} ${s}px ${HEAD}`; while (c.measureText(text).width > max && --s > 24);
+    do c.font = `${italic} ${weight} ${s}px ${font}`; while (c.measureText(text).width * narrow > max && --s > 24);
+    c.save();
+    c.translate(X, y);
+    c.scale(narrow, 1);
     c.fillStyle = color;
-    c.fillText(text, W / 2, y);
+    c.fillText(text, 0, 0);
+    c.restore();
   };
-  line("Certificate of Completion", 480, 84, 600, "#0f1b2d");
-  line("This certifies that", 590, 38, 400, "#475569");
-  line(name, 745, 112, 600, BLUE);
-  line("has successfully completed the course", 860, 38, 400, "#475569");
-  line(course, 965, 64, 600, "#0f1b2d");
-  // A lit path, as on the site: the student reached the battery
-  const n = 8, step = 74, x0 = W / 2 - ((n - 1) * step) / 2;
-  c.lineWidth = 5;
-  c.strokeStyle = LIT;
-  c.beginPath(); c.moveTo(x0, 1060); c.lineTo(x0 + (n - 1) * step, 1060); c.stroke();
-  for (let i = 0; i < n; i++) { c.beginPath(); c.arc(x0 + i * step, 1060, 17, 0, 7); c.fillStyle = LIT; c.fill(); c.strokeStyle = "#c08f00"; c.lineWidth = 3; c.stroke(); }
-  const fact = (label, value, x) => {
-    c.font = `400 30px ${HEAD}`; c.fillStyle = "#475569"; c.fillText(label, x, 1180);
-    c.font = `600 40px ${HEAD}`; c.fillStyle = "#0f1b2d"; c.fillText(value, x, 1236);
-  };
-  fact("Date", date, code ? W / 2 - 330 : W / 2);
-  if (code) fact("Student code", code, W / 2 + 330);
+  c.textAlign = "left";
+  line("CERTIFICATE", 262, 196, 700, DEEP, { narrow: 0.68 });
+  line("OF APPRECIATION", 396, 84, 700, SKY, { narrow: 0.68 });
+  line("This is to certify that", 480, 38, 600, DEEP);
+  // Arabic names have no slanted letters
+  line(name, 690, 138, 400, DEEP, /[\u0600-\u06ff]/.test(name) ? {} : { font: '"Segoe Script", "Brush Script MT", "Snell Roundhand", Georgia, serif', italic: "italic" });
+  line("has successfully completed training in EGY STEM", 830, 42, 400, "#2b2f3a");
+  line("robotics and programming course", 890, 42, 400, "#2b2f3a");
+  line(course, 965, 56, 600, "#2b2f3a");
+  c.textAlign = "right";
+  c.fillStyle = DEEP;
+  c.font = `600 40px ${HEAD}`;
+  c.fillText(date, 1900, 1175);
+  if (code) { c.font = `400 32px ${HEAD}`; c.fillStyle = "#475569"; c.fillText(`Student code ${code}`, 1900, 1110); }
+  // The name of the team, faint along the bottom
+  c.save();
+  c.globalAlpha = 0.16;
+  c.textAlign = "left";
+  c.fillStyle = "#0b6f9c";
+  c.font = `700 210px ${HEAD}`;
+  const wide = c.measureText("EGY STEM").width;
+  c.translate(712, 1370);
+  c.scale(1230 / wide, 1);
+  c.fillText("EGY STEM", 0, 0);
+  c.restore();
   return canvas;
 }
 

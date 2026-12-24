@@ -85,4 +85,4 @@ Don't promise that recording is impossible.
 - **Must-pass quizzes** are marked by the Firestore rules against the answer key, not by the student's page. Until `quizPasses/{quizId}_{uid}` exists, the rules refuse the lecture's link and handouts. The AES key endpoint (`functions/`, not deployed) doesn't check this yet.
 - **Mixed order** is worked out in the browser from the student's own id. It makes copying from a neighbour harder, but a student who reads the page's data can see the original order.
 - **Right answers** open only after the closing time, only when the instructor chose so, and only to students who took the quiz.
-- **Handouts** can be downloaded and shared by any enrolled student: a PDF can't be protected like the video. Each one takes up to 3 MB of the database's free 1 GB, and every student who opens it counts toward the free 10 GB of downloads a month.
+- **Handouts** can be downloaded and shared by any enrolled student: a PDF can't be protected like the video. Each one takes up to 5 MB of the database's free 1 GB, and every student who opens it counts toward the free 10 GB of downloads a month.

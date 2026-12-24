@@ -11,10 +11,12 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.TextUtils;
+import android.util.Base64;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -24,6 +26,10 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import android.widget.Toast;
+
+import java.io.IOException;
+import java.io.OutputStream;
 
 /**
  * EGY STEM for Android: the same platform and accounts as the website, in a window that Android itself
@@ -32,12 +38,14 @@ import android.widget.FrameLayout;
  */
 public class MainActivity extends Activity {
     private static final int PICK_FILE = 1;
+    private static final int SAVE_FILE = 2;
 
     private FrameLayout root;
     private WebView web;
     private View fullscreen;
     private WebChromeClient.CustomViewCallback fullscreenDone;
     private ValueCallback<Uri[]> fileDone;
+    private byte[] toSave;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -70,6 +78,7 @@ public class MainActivity extends Activity {
         s.setUserAgentString(s.getUserAgentString() + " EGYSTEMApp/" + BuildConfig.VERSION_NAME);
         w.setWebViewClient(new Pages());
         w.setWebChromeClient(new Chrome());
+        w.addJavascriptInterface(new Files(), "EgyFiles");
         return w;
     }
 
@@ -149,6 +158,18 @@ public class MainActivity extends Activity {
             fileDone.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
             fileDone = null;
         }
+        if (request == SAVE_FILE) {
+            byte[] bytes = toSave;
+            toSave = null;
+            if (result != RESULT_OK || data == null || data.getData() == null || bytes == null) return;
+            try (OutputStream out = getContentResolver().openOutputStream(data.getData())) {
+                if (out == null) throw new IOException("no stream");
+                out.write(bytes);
+                Toast.makeText(this, R.string.saved, Toast.LENGTH_SHORT).show();
+            } catch (IOException | SecurityException e) {
+                Toast.makeText(this, R.string.not_saved, Toast.LENGTH_LONG).show();
+            }
+        }
     }
 
     private void closeFullscreen() {
@@ -189,6 +210,33 @@ public class MainActivity extends Activity {
         public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
             recreate(); // low memory ended the page: open again instead of crashing
             return true;
+        }
+    }
+
+    /**
+     * Lets the website save a handout or a certificate. A page can only open Android's own "save as" screen:
+     * the student chooses the place, or cancels. Videos never pass through here.
+     */
+    private final class Files {
+        @JavascriptInterface
+        public void save(String name, String type, String base64) {
+            if (!Links.canSave(type)) return;
+            final byte[] bytes;
+            try {
+                bytes = Base64.decode(base64, Base64.DEFAULT);
+            } catch (IllegalArgumentException e) {
+                return;
+            }
+            runOnUiThread(() -> {
+                Intent ask = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type).putExtra(Intent.EXTRA_TITLE, name);
+                toSave = bytes;
+                try {
+                    startActivityForResult(ask, SAVE_FILE);
+                } catch (ActivityNotFoundException e) {
+                    toSave = null;
+                    Toast.makeText(MainActivity.this, R.string.not_saved, Toast.LENGTH_LONG).show();
+                }
+            });
         }
     }
 

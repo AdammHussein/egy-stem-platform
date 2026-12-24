@@ -1,10 +1,11 @@
 import { Bytes, collection, doc, getDoc, increment, query, serverTimestamp, where, writeBatch } from "firebase/firestore";
 import { db } from "../firebase/config";
 import { PART_BYTES } from "../../../shared/logic/certificates.js";
-import { MAX_PDF, isPdf } from "./submissionFiles";
+import { isPdf } from "./submissionFiles";
 
 // PDFs that go with a lecture, kept in the database like the students' own files (submissionFiles.js).
 export const MAX_HANDOUTS = 5;
+const MAX_BYTES = 5 * 1024 * 1024; // firestore.rules use the same number
 export const handoutsOf = (s) => query(collection(db, "handouts"), where("courseId", "==", s.courseId), where("sessionId", "==", s.id));
 const part = (id, i) => doc(db, "handoutFiles", `${id}_${i}`);
 
@@ -13,7 +14,7 @@ export async function addHandout(session, file, list) {
   const slot = [0, 1, 2, 3, 4].find((s) => !list.some((h) => h.id === `${session.id}_${s}`));
   if (slot === undefined) throw new Error("many");
   if (!isPdf(file)) throw new Error("type");
-  if (file.size > MAX_PDF) throw new Error("size");
+  if (file.size > MAX_BYTES) throw new Error("size");
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (String.fromCharCode(...bytes.subarray(0, 5)) !== "%PDF-") throw new Error("unreadable");
   const id = `${session.id}_${slot}`;

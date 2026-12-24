@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { collection, deleteDoc, doc, limit, orderBy, query, setDoc } from "firebase/firestore";
 import { Copy, FileText, History, Mail, Megaphone, MessageCircle, Send } from "lucide-react";
@@ -12,17 +12,18 @@ import { loadStudentRecords } from "../../lib/records";
 import { useLive } from "../../lib/useFirestore";
 import { useNames } from "../../lib/useNames";
 import { toMillis } from "../../lib/data";
-import { RESET_EMAIL, RESET_PAGE, SITE } from "../../lib/emailTemplates";
+import { PICTURES, RESET_EMAIL, RESET_PAGE, SITE, pictureCode } from "../../lib/emailTemplates";
 import { STARTERS, withStarters } from "../../lib/starterTemplates";
 import { Button, Empty, Field, Notice, Pill, Skeleton, Tabs, useToast } from "../../components/ui";
 import { certificateGap } from "../../../../shared/logic/certificates.js";
 import { AnnouncementForm, AnnouncementList } from "../teach/CommsTab";
-import { certificateFacts, cleanEmailHtml, dateVars, fill, fromDay, nextLives, plainText, scoreVars, templateVars, toDay, whatsappText } from "../../../../shared/logic/outreach.js";
+import { TYPED_VARS, certificateFacts, cleanEmailHtml, dateVars, fill, fromDay, nextLives, plainText, scoreVars, templateVars, toDay, whatsappText } from "../../../../shared/logic/outreach.js";
 
 const nameOf = (r) => r.nameEn || r.name;
 const uses = (tpl, ...names) => names.some((n) => new RegExp(`\\{\\{\\s*${n}\\s*\\}\\}`, "i").test(tpl.subject + tpl.body));
+const SCORE_VAR = /^(Max|Ring|(Sessions|Tasks|Quizzes|Workshop|Project)(Pct)?)$/;
 /** What is missing, in words: both date variables of a pair read as one thing. */
-const missingNames = (list, t) => [...new Set(list.map((k) => (["Start", "StartAr", "Live", "LiveAr", "SCODE", "Course", "Score", "Max"].includes(k) ? t(`out.var.${k.replace(/Ar$/, "").replace("Max", "Score")}`) : k)))].join(t("common.comma"));
+const missingNames = (list, t) => [...new Set(list.map((k) => (["Start", "StartAr", "Live", "LiveAr", "SCODE", "Course", "Score", ...TYPED_VARS].includes(k) || SCORE_VAR.test(k) ? t(`out.var.${k.replace(/Ar$/, "").replace(SCORE_VAR, "Score")}`) : k)))].join(t("common.comma"));
 
 /** Templates whose picture is "cid:certificate" carry the student's own certificate. */
 const hasCertificate = (body) => body.includes("cid:certificate");
@@ -78,6 +79,7 @@ function SendTab({ courses, templates, url, goTo }) {
   const [book, setBook] = useState({ courseId: "", scores: {} });
   const [fresh, setFresh] = useState(false);
   const [startDay, setStartDay] = useState("");
+  const [typed, setTyped] = useState({});
   const [now] = useState(Date.now);
   const [testing, setTesting] = useState(false);
   const sessions = useLive(collection(db, "sessions"), "a-all-sessions");
@@ -126,7 +128,7 @@ function SendTab({ courses, templates, url, goTo }) {
   const lives = nextLives((sessions.data || []).map((s) => ({ courseId: s.courseId, liveAt: toMillis(s.liveAt) })), now);
   const build = (r) => {
     const course = courseId || r.courseIds[0];
-    const vars = { ...templateVars(r, titleOf(course)), ...dateVars({ start: fromDay(startDay) || lives[course], live: lives[course], now }), ...(oneCourse ? scoreVars(book.scores[r.uid]) : {}) };
+    const vars = { ...templateVars(r, titleOf(course)), ...dateVars({ start: fromDay(startDay) || lives[course], live: lives[course], now }), ...(oneCourse ? scoreVars(book.scores[r.uid]) : {}), ...typed };
     const subject = fill(tpl.subject, vars);
     const body = fill(tpl.body, vars, { html: email });
     return { subject: subject.text, body: body.text, missing: [...new Set([...(email ? subject.missing : []), ...body.missing])] };
@@ -231,6 +233,11 @@ function SendTab({ courses, templates, url, goTo }) {
               <input className="input" type="date" value={startDay || toDay(lives[courseId || sample?.courseIds[0]])} onChange={(e) => setStartDay(e.target.value)} />
             </Field>
           )}
+          {TYPED_VARS.filter((k) => uses(tpl, k)).map((k) => (
+            <Field key={k} label={t(`out.var.${k}`)} hint={t(`out.eg.${k}`)}>
+              <input className="input" dir="auto" maxLength={80} value={typed[k] || ""} onChange={(e) => setTyped((x) => ({ ...x, [k]: e.target.value }))} />
+            </Field>
+          ))}
         </div>
         {hasCertificate(tpl.body) && <Notice>{t(usesOwn ? "cert.using" : "out.certificate")}</Notice>}
         <label className="check"><input type="checkbox" checked={fresh} onChange={(e) => setFresh(e.target.checked)} /><span>{t("out.onlyNew")}</span></label>
@@ -280,7 +287,7 @@ function SendTab({ courses, templates, url, goTo }) {
   );
 }
 
-const SAMPLE = { Name: "Mariam Ali", NameAr: "مريم علي", SCODE: "EG26-0001", Course: "Arduino", Email: "mariam@example.com", Score: "231", Max: "250", ...dateVars({ start: Date.now() + 7 * 86400000, live: Date.now() + 86400000, now: Date.now() }) };
+const SAMPLE = { Name: "Mariam Ali", NameAr: "مريم علي", SCODE: "EG26-0001", Course: "Arduino", Email: "mariam@example.com", ...scoreVars({ manual: { published: true }, score: { total: 231, max: 250, parts: { sessions: { got: 76, max: 80 }, tasks: { got: 46, max: 50 }, quizzes: { got: 53, max: 60 }, workshop: { got: 30, max: 30 }, project: { got: 26, max: 30 } } } }), NewCourse: "Arduino Level 2", StartsOn: "8 / 1", Discount: "20%", Coupon: "FRIENDS", Until: "31 / 1", ...dateVars({ start: Date.now() + 7 * 86400000, live: Date.now() + 86400000, now: Date.now() }) };
 const SAMPLE_CERTIFICATE = certificateFacts({ nameEn: SAMPLE.Name, code: SAMPLE.SCODE }, { title: { en: SAMPLE.Course } }, Date.now());
 
 function TemplatesTab({ templates }) {
@@ -288,7 +295,16 @@ function TemplatesTab({ templates }) {
   const toast = useToast();
   const [f, setF] = useState(null);
   const [busy, setBusy] = useState(false);
+  const code = useRef(null);
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
+  // Puts a ready picture where the cursor is in the code.
+  const insert = (p) => {
+    const el = code.current;
+    const at = el.selectionStart;
+    const tag = pictureCode(p.src, p.name);
+    setF((x) => ({ ...x, body: x.body.slice(0, at) + tag + x.body.slice(at) }));
+    requestAnimationFrame(() => { el.focus(); el.setSelectionRange(at, at + tag.length); });
+  };
   const remove = (x) => t(STARTERS.some((s) => s.id === x.id) ? "out.reset" : "teach.delete");
   const save = async (e) => {
     e.preventDefault();
@@ -322,8 +338,14 @@ function TemplatesTab({ templates }) {
           </div>
           {email && <Field label={t("out.subject")}><input className="input" dir="auto" required maxLength={200} value={f.subject} onChange={set("subject")} /></Field>}
           <Field label={email ? t("out.html") : t("teach.body")} hint={email ? t("out.htmlHint") : t("out.waHint")}>
-            <textarea className={`textarea ${email ? "code" : ""}`} dir={email ? "ltr" : "auto"} spellCheck={!email} required maxLength={200000} value={f.body} onChange={set("body")} />
+            <textarea ref={code} className={`textarea ${email ? "code" : ""}`} dir={email ? "ltr" : "auto"} spellCheck={!email} required maxLength={200000} value={f.body} onChange={set("body")} />
           </Field>
+          {email && (
+            <div className="stack" style={{ gap: 8 }}>
+              <span className="small">{t("out.pictures")}</span>
+              <div className="pic-row">{PICTURES.map((p) => <button key={p.id} type="button" title={p.name} aria-label={p.name} onClick={() => insert(p)}><img src={`${import.meta.env.BASE_URL}mail/${p.id}.png`} alt="" loading="lazy" width="120" height="75" /></button>)}</div>
+            </div>
+          )}
           <p className="small muted">{t("out.vars")} <span dir="ltr">{Object.keys(SAMPLE).map((k) => <code key={k}>{`{{${k}}}`} </code>)}</span></p>
           {unknown.length > 0 && <Notice tone="warn">{t("out.unknown", { what: unknown.join(", ") })}</Notice>}
           <div className="row">

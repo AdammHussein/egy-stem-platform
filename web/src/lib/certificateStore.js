@@ -2,6 +2,7 @@ import { Bytes, deleteField, doc, getDoc, serverTimestamp, setDoc, writeBatch } 
 import { auth, db } from "../firebase/config";
 import { MAX_PDF_BYTES, PART_BYTES } from "../../../shared/logic/certificates.js";
 import { base64, jpegPdf } from "./certificate";
+import { saveFile } from "./saveFile";
 
 // The team's own certificates live in the database, readable only by their student and admins (firestore.rules).
 // Never put them in the repository: it is public.
@@ -88,6 +89,6 @@ export const certificateAttachment = async (c) => ({ pdf: base64(await certifica
 
 export async function downloadCertificate(c) {
   const url = URL.createObjectURL(new Blob([await certificatePdf(c)], { type: "application/pdf" }));
-  Object.assign(document.createElement("a"), { href: url, download: "EGY-STEM-Certificate.pdf" }).click();
+  await saveFile(url, "EGY-STEM-Certificate.pdf");
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }

@@ -5,6 +5,7 @@ import { useI18n } from "../i18n/I18nProvider";
 import { MAX_FILES, fileProblem, openSubmissionFile } from "../lib/submissionFiles";
 import { useNoStrayDrops } from "../lib/useNoStrayDrops";
 import { device } from "../lib/desktop";
+import { canSave, saveFile } from "../lib/saveFile";
 import PdfPages from "./PdfPages";
 import { Button, useToast } from "./ui";
 
@@ -56,7 +57,7 @@ export function FilePicker({ value, onChange }) {
   );
 }
 
-// Phones can't show a PDF inside a page, so there it is drawn page by page. The Android app can't save files either.
+// Phones can't show a PDF inside a page, so there it is drawn page by page.
 const showsPdf = typeof navigator === "undefined" || (navigator.pdfViewerEnabled !== false && device === "computer");
 
 /** One stored file: load() gives a link to it in this browser. children: more buttons. */
@@ -88,7 +89,7 @@ export function OneFile({ f, load, children }) {
       setBusy(false);
     }
   };
-  const save = () => withUrl((u) => Object.assign(document.createElement("a"), { href: u, download: picture ? f.name.replace(/\.\w+$/, "") + ".jpg" : f.name }).click());
+  const save = () => withUrl((u) => saveFile(u, picture ? f.name.replace(/\.\w+$/, "") + ".jpg" : f.name).catch((err) => toast(errorMessage(err, t))));
   return (
     <li>
       {picture && url && <a href={url} target="_blank" rel="noreferrer"><img src={url} alt={f.name} /></a>}
@@ -98,7 +99,7 @@ export function OneFile({ f, load, children }) {
           {t(open ? "files.close" : "files.open")}
         </Button>
       )}
-      {device !== "app" && <button type="button" className="icon-btn" disabled={busy} aria-label={`${t("files.download")}: ${f.name}`} onClick={save}><Download aria-hidden="true" /></button>}
+      {canSave() && <Button type="button" size="sm" variant="secondary" disabled={busy} aria-label={`${t("files.download")}: ${f.name}`} onClick={save}><Download aria-hidden="true" />{t("files.download")}</Button>}
       {children}
       {open && url && (
         <div className="file-view">

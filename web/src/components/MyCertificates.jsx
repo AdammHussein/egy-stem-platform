@@ -3,7 +3,7 @@ import { collection, query, where } from "firebase/firestore";
 import { Download } from "lucide-react";
 import { db } from "../firebase/config";
 import { useI18n } from "../i18n/I18nProvider";
-import { device } from "../lib/desktop";
+import { canSave } from "../lib/saveFile";
 import { useLive } from "../lib/useFirestore";
 import { certificateGap } from "../../../shared/logic/certificates.js";
 import { Button, useToast } from "./ui";
@@ -32,8 +32,7 @@ export default function MyCertificates({ uid, courseName }) {
       {ready.map((c) => (
         <div key={c.id} className="row-between">
           <strong>{courseName(c.courseId)}</strong>
-          {/* The Android app can't save files */}
-          {device === "app" ? <span className="small muted">{t("cert.inBrowser")}</span> : <Button loading={busy === c.id} onClick={() => get(c)}><Download aria-hidden="true" />{t("cert.download")}</Button>}
+          {!canSave() ? <span className="small muted">{t("cert.inBrowser")}</span> : <Button loading={busy === c.id} onClick={() => get(c)}><Download aria-hidden="true" />{t("cert.download")}</Button>}
         </div>
       ))}
     </section>

@@ -426,8 +426,8 @@ service cloud.firestore {
         && handoutId.matches('^' + request.resource.data.sessionId + '_[0-4]$')
         && get(docPath('sessions', request.resource.data.sessionId)).data.courseId == request.resource.data.courseId
         && str(request.resource.data.name, 1, 120)
-        && request.resource.data.size is int && request.resource.data.size > 0 && request.resource.data.size <= 3145728
-        && request.resource.data.parts is int && request.resource.data.parts >= 1 && request.resource.data.parts <= 4
+        && request.resource.data.size is int && request.resource.data.size > 0 && request.resource.data.size <= 5242880
+        && request.resource.data.parts is int && request.resource.data.parts >= 1 && request.resource.data.parts <= 6
         && request.resource.data.createdAt == request.time;
       allow update: if false;
       allow delete: if edits(resource.data.courseId, 'content');
@@ -436,7 +436,7 @@ service cloud.firestore {
       allow read: if signedIn() && (teaches(resource.data.courseId) || opened(resource.data.courseId, resource.data.sessionId));
       allow create: if edits(request.resource.data.courseId, 'content')
         && request.resource.data.keys().hasOnly(['sessionId', 'courseId', 'data'])
-        && partId.matches('^' + request.resource.data.sessionId + '_[0-4]_[0-3]$')
+        && partId.matches('^' + request.resource.data.sessionId + '_[0-4]_[0-5]$')
         && get(docPath('sessions', request.resource.data.sessionId)).data.courseId == request.resource.data.courseId
         && request.resource.data.data is bytes && request.resource.data.data.size() <= 900000;
       allow update: if false;

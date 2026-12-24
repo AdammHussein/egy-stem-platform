@@ -36,7 +36,23 @@ export const dateVars = ({ start, live, now }) => ({
 });
 
 /** A student's final score, only once their instructor has published it. book: one row of lib/gradebook.js. */
-export const scoreVars = (book) => (book?.manual?.published ? { Score: String(book.score.total), Max: String(book.score.max) } : { Score: "", Max: "" });
+export function scoreVars(book) {
+  const { total, max, parts } = (book?.manual?.published && book.score) || {};
+  const pct = (got, of) => Math.max(1, Math.min(100, Math.round((got / of) * 100) || 0));
+  const out = { Score: total === undefined ? "" : String(total), Max: total === undefined ? "" : String(max) };
+  // The score ring comes as pictures in steps of 5 (web/public/mail/ring-*.png)
+  out.Ring = total === undefined ? "" : String(Math.round(pct(total, max) / 5) * 5);
+  for (const [key, name] of PARTS) {
+    const p = parts?.[key];
+    out[name] = p ? `${p.got}/${p.max}` : "";
+    out[`${name}Pct`] = p ? String(pct(p.got, p.max)) : "";
+  }
+  return out;
+}
+const PARTS = [["sessions", "Sessions"], ["tasks", "Tasks"], ["quizzes", "Quizzes"], ["workshop", "Workshop"], ["project", "Project"]];
+
+/** Variables nobody can look up, so whoever sends the message types them once for everybody. */
+export const TYPED_VARS = ["NewCourse", "StartsOn", "Discount", "Coupon", "Until"];
 
 /** What the certificate says. The name is the student's English one when they gave it. */
 export const certificateFacts = (r, course, now) => ({
