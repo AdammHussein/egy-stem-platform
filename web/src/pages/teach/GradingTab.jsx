@@ -12,7 +12,8 @@ import { saveGrade } from "./grading";
 import { suggestGrade } from "../../lib/assistant";
 import { isFilesOnly } from "../../../../shared/logic/grading.js";
 
-function GradeForm({ task, uid, submission, grade, suggestion }) {
+/** asMentor: saves a draft only. onSaved: called after each save. */
+export function GradeForm({ task, uid, submission, grade, suggestion, asMentor = false, onSaved }) {
   const { t } = useI18n();
   const toast = useToast();
   const [score, setScore] = useState(grade?.score ?? "");
@@ -41,9 +42,10 @@ function GradeForm({ task, uid, submission, grade, suggestion }) {
     if (score === "" || !(n >= 0 && n <= task.maxScore)) return toast(`0 – ${task.maxScore}`);
     setBusy(true);
     try {
-      await saveGrade({ task, uid, score: n, bonus, feedback, published, suggestion: fromAi, hasSubmission: !!submission, notify: !grade?.published });
+      await saveGrade({ task, uid, score: n, bonus, feedback, published, suggestion: fromAi, hasSubmission: !!submission && !asMentor, notify: !grade?.published, asMentor });
       setFromAi(null);
       toast(t("dash.saved"));
+      onSaved?.();
     } catch {
       toast(t("err.generic"));
     } finally {
@@ -94,10 +96,12 @@ function GradeForm({ task, uid, submission, grade, suggestion }) {
         </Field>
       </div>
       <div className="row-between">
-        <label className="check small">
-          <input type="checkbox" checked={published} onChange={(e) => setPublished(e.target.checked)} />
-          <span>{t("teach.publish")}</span>
-        </label>
+        {asMentor ? <span className="small muted">{t("mentor.draftNote")}</span> : (
+          <label className="check small">
+            <input type="checkbox" checked={published} onChange={(e) => setPublished(e.target.checked)} />
+            <span>{t("teach.publish")}</span>
+          </label>
+        )}
         <Button type="submit" size="sm" loading={busy}>{t("teach.saveGrade")}</Button>
       </div>
     </form>
@@ -108,6 +112,7 @@ export default function GradingTab({ courseId }) {
   const { t, fmtDate } = useI18n();
   const toast = useToast();
   const [asking, setAsking] = useState(false);
+  const [publishing, setPublishing] = useState(false);
   const tasks = useLive(query(collection(db, "tasks"), where("courseId", "==", courseId), orderBy("dueAt")), `tasks-${courseId}`);
   const [taskId, setTaskId] = useState("");
   const { students } = useStudents(courseId);
@@ -149,6 +154,20 @@ export default function GradingTab({ courseId }) {
     }
   };
 
+  const drafts = rows.filter((r) => r.grade && !r.grade.published && r.sub && toMillis(r.sub.submittedAt) <= toMillis(r.grade.updatedAt));
+  const publishAll = async () => {
+    if (!window.confirm(t("teach.publishAllSure", { n: drafts.length }))) return;
+    setPublishing(true);
+    try {
+      for (const { uid, grade: g } of drafts) await saveGrade({ task, uid, score: g.score, bonus: g.bonus, feedback: g.feedback, published: true, hasSubmission: true, notify: true });
+      toast(t("admin.done"));
+    } catch {
+      toast(t("err.generic"));
+    } finally {
+      setPublishing(false);
+    }
+  };
+
   return (
     <div className="stack">
       <Field label={t("teach.allTasks")}>
@@ -166,6 +185,7 @@ export default function GradingTab({ courseId }) {
           <span className="small muted">{t("teach.suggestHint")}</span>
         </div>
       )}
+      {task && drafts.length > 0 && <div><Button size="sm" loading={publishing} onClick={publishAll}>{t("teach.publishAll", { n: drafts.length })}</Button></div>}
       {task && byHand > 0 && <p className="small muted">{t("teach.aiByHand", { n: byHand })}</p>}
       {!task ? (
         <Empty icon={ClipboardCheck}>{t("teach.allTasks")}</Empty>
@@ -189,7 +209,7 @@ export default function GradingTab({ courseId }) {
                   {sub?.late && <Pill tone="warn">{t("status.late")}</Pill>}
                   {grade ? (
                     <Pill tone={grade.published ? "ok" : ""}>
-                      <span className="num">{grade.score}/{grade.maxScore}</span> · {grade.published ? t("teach.published") : t("teach.draft")}
+                      <span className="num">{grade.score}/{grade.maxScore}</span> · {grade.published ? t("teach.published") : t(grade.source === "mentor" ? "teach.byMentor" : "teach.draft")}
                     </Pill>
                   ) : sub ? (
                     <Pill tone="info">{t("status.submitted")}</Pill>

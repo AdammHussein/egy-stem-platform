@@ -4,9 +4,10 @@ import { auth, db } from "../../firebase/config";
 /**
  * Writes grades/{taskId}_{uid} as the signed-in instructor. When approving an AI suggestion,
  * the same batch marks it approved. The AI never writes grades itself.
+ * asMentor: a draft by the student's mentor, which an instructor publishes later (the rules allow nothing else).
  * hasSubmission: also locks (or unlocks) the student's submission. notify: tell the student it's ready.
  */
-export async function saveGrade({ task, uid, score, bonus, feedback, published, suggestion, hasSubmission, notify }) {
+export async function saveGrade({ task, uid, score, bonus, feedback, published, suggestion, hasSubmission, notify, asMentor }) {
   const me = auth.currentUser.uid;
   const batch = writeBatch(db);
   batch.set(
@@ -22,7 +23,7 @@ export async function saveGrade({ task, uid, score, bonus, feedback, published, 
       feedback: (feedback || "").slice(0, 3000),
       published: !!published,
       gradedBy: me,
-      source: suggestion ? "ai-approved" : "instructor",
+      source: asMentor ? "mentor" : suggestion ? "ai-approved" : "instructor",
       ...(suggestion ? { suggestionId: suggestion.id } : {}),
       updatedAt: serverTimestamp(),
     },

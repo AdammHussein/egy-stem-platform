@@ -1,5 +1,5 @@
 // Staff permissions and work hours. firestore.rules enforce the same logic; this copy is for the screens.
-export const PERMS = { instructor: ["content", "grades", "attendance", "messages"], mentor: ["grades", "attendance", "messages"], admin: [] };
+export const PERMS = { instructor: ["content", "grades", "attendance", "messages"], mentor: ["correct", "grades", "attendance", "messages"], admin: [] };
 
 /** A missing switch means on; admins always have everything. */
 export const can = (role, perms, p) => role === "admin" || perms?.[p] !== false;

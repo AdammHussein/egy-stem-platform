@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { collection, doc, getDoc, getDocs, query, where } from "firebase/firestore";
 import { MessageCircle, Users } from "lucide-react";
 import { db } from "../firebase/config";
@@ -8,57 +8,83 @@ import { useLive } from "../lib/useFirestore";
 import { useNow } from "../lib/useNow";
 import { isEnrollmentActive, toMillis, whatsappLink } from "../lib/data";
 import { loadStudentBook } from "../lib/gradebook";
-import { Empty, Notice, PageSkeleton, Skeleton } from "../components/ui";
+import { taskState } from "../../../shared/logic/mentor.js";
+import { Button, Empty, Notice, PageSkeleton, Pill, Skeleton } from "../components/ui";
 import CourseReport, { Total } from "../components/CourseReport";
+import MentorAssistant from "../components/MentorAssistant";
 import RemindButton from "../components/RemindButton";
+import { GradeForm } from "./teach/GradingTab";
 
-async function loadStudent(uid, courseId, { showGrades, showAttendance, talks }) {
+const keyOf = (s) => `${s.uid}-${s.courseId}`;
+const TONES = { late: "bad", toGrade: "warn", in: "info", draft: "info", published: "ok", open: "" };
+
+/** One student in one course, with only what this mentor may see. null = not in the course any more. */
+async function loadStudent({ uid, courseId }, { showGrades, showAttendance, talks, corrects }) {
   const enrollment = await getDoc(doc(db, "enrollments", `${uid}_${courseId}`));
   if (!isEnrollmentActive(enrollment.data())) return null;
-  const inCourse = (name, ...more) => (talks ? getDocs(query(collection(db, name), where("courseId", "==", courseId), ...more)).then((s) => s.docs.map((d) => ({ id: d.id, ...d.data() }))) : []);
-  const [user, contact, code, book, tasks, submissions] = await Promise.all([
+  const inCourse = (allowed, name, ...more) => (allowed ? getDocs(query(collection(db, name), where("courseId", "==", courseId), ...more)).then((s) => s.docs.map((d) => ({ id: d.id, ...d.data() }))) : []);
+  const theirs = where("uid", "==", uid);
+  const [user, contact, code, book, tasks, submissions, drafts] = await Promise.all([
     getDoc(doc(db, "users", uid)), talks ? getDoc(doc(db, "contacts", uid)) : null, getDoc(doc(db, "studentIds", uid)),
-    loadStudentBook(courseId, uid, { showGrades, showAttendance }), inCourse("tasks"), inCourse("submissions", where("uid", "==", uid)),
+    loadStudentBook(courseId, uid, { showGrades, showAttendance }), inCourse(talks || corrects, "tasks"), inCourse(talks || corrects, "submissions", theirs), inCourse(corrects, "grades", theirs, where("published", "==", false)),
   ]);
+  const count = (...states) => book.cells.filter((c) => states.includes(c.status)).length;
+  const title = book.course?.title;
   return {
-    uid, name: user.data()?.name || uid.slice(0, 6), locale: user.data()?.locale || "ar", code: code.data()?.code || "", whatsapp: contact?.data()?.whatsapp || null, book,
-    tasks: tasks.map((x) => ({ id: x.id, title: x.title, dueAt: toMillis(x.dueAt) })), submittedIds: submissions.map((x) => x.taskId),
+    uid, courseId, name: user.data()?.name || uid.slice(0, 6), locale: user.data()?.locale || "ar", code: code.data()?.code || "", whatsapp: contact?.data()?.whatsapp || null, book,
+    courseTitle: title, submittedIds: submissions.map((x) => x.taskId),
+    attendance: showAttendance ? { came: count("present", "partial"), missed: count("absent", "recording") } : null,
+    score: showGrades && showAttendance ? { total: book.score.total, max: book.score.max } : null,
+    tasks: tasks.map((x) => {
+      const submission = submissions.find((y) => y.taskId === x.id);
+      const grade = [...book.grades, ...drafts].find((g) => g.taskId === x.id);
+      const facts = { dueAt: toMillis(x.dueAt), submittedAt: toMillis(submission?.submittedAt) || null };
+      const state = taskState({ ...facts, grade: submission?.status === "graded" ? { published: true } : grade && { published: grade.published, updatedAt: toMillis(grade.updatedAt) }, now: Date.now() });
+      // Without the correcting switch a mentor can't see drafts, so handed in is all that can be said.
+      return { id: x.id, title: x.title, ...facts, state: !corrects && submission && state !== "published" ? "in" : state, task: x, submission, grade };
+    }).sort((a, b) => a.dueAt - b.dueAt),
   };
 }
 
-/** Read only: the students given to this mentor, with their attendance and published scores. */
-function Student({ uid, courseId }) {
+function Task({ x, uid, onSaved }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const canCorrect = x.submission && ["toGrade", "draft"].includes(x.state);
+  return (
+    <li>
+      <div className="row-between">
+        <span className="stack" style={{ gap: 2 }}><strong dir="auto">{x.title}</strong><span><Pill tone={TONES[x.state]} icon={false}>{t(`mentor.state.${x.state}`)}</Pill></span></span>
+        {canCorrect && <Button size="sm" variant={x.state === "toGrade" ? "primary" : "secondary"} aria-expanded={open} onClick={() => setOpen(!open)}>{t(open ? "files.close" : x.state === "draft" ? "teach.edit" : "mentor.correct")}</Button>}
+        {x.state === "published" && x.grade && <span className="num" dir="ltr">{x.grade.score} / {x.grade.maxScore}</span>}
+      </div>
+      {open && canCorrect && <div style={{ paddingBlockStart: 14 }}><GradeForm asMentor task={x.task} uid={uid} submission={x.submission} grade={x.grade} onSaved={() => { setOpen(false); onSaved(); }} /></div>}
+    </li>
+  );
+}
+
+/** One student given to this mentor: their tasks, attendance and published scores. */
+function Student({ s, now, onSaved }) {
   const { t, L } = useI18n();
   const { can } = useAuth();
-  const now = useNow();
-  const [showGrades, showAttendance, talks] = [can("grades"), can("attendance"), can("messages")];
-  const [s, setS] = useState(undefined);
-  useEffect(() => {
-    let live = true;
-    loadStudent(uid, courseId, { showGrades, showAttendance, talks }).then((x) => live && setS(x), () => live && setS("error"));
-    return () => {
-      live = false;
-    };
-  }, [uid, courseId, showGrades, showAttendance, talks]);
-
-  if (s === undefined) return <Skeleton h={72} />;
-  if (s === null) return null;
-  if (s === "error") return <Notice tone="bad">{t("err.generic")}</Notice>;
-  const missed = s.book.cells.filter((c) => ["absent", "recording"].includes(c.status)).length;
-  const came = s.book.cells.filter((c) => ["present", "partial"].includes(c.status)).length;
+  const [showGrades, showAttendance] = [can("grades"), can("attendance")];
+  const waiting = s.tasks.filter((x) => x.state === "toGrade").length;
   return (
-    <details className="panel mentee">
+    <details className="panel mentee" id={keyOf(s)}>
       <summary>
         <span className="stack" style={{ gap: 2 }}>
           <strong dir="auto">{s.name}</strong>
-          <span className="tiny muted">{s.code && <><bdi className="num">{s.code}</bdi> · </>}{L(s.book.course?.title) || courseId}{showAttendance && <> · {t("mentor.summary", { came, missed })}</>}</span>
+          <span className="tiny muted">{s.code && <><bdi className="num">{s.code}</bdi> · </>}{L(s.courseTitle) || s.courseId}{s.attendance && <> · {t("mentor.summary", s.attendance)}</>}</span>
         </span>
-        {showGrades && showAttendance && <Total score={s.book.score} />}
+        <span className="row">
+          {waiting > 0 && <Pill tone="warn" icon={false}>{t("mentor.ai.toGrade", { n: waiting })}</Pill>}
+          {s.score && <Total score={s.book.score} />}
+        </span>
       </summary>
       <div className="stack" style={{ paddingBlockStart: 16 }}>
         {s.whatsapp && (
-          <div className="row"><RemindButton student={s} courseId={courseId} courseTitle={s.book.course?.title} tasks={s.tasks} submittedIds={s.submittedIds} now={now} /><a className="btn ghost sm" href={whatsappLink(s.whatsapp)} target="_blank" rel="noreferrer"><MessageCircle aria-hidden="true" /><span dir="ltr">{s.whatsapp}</span></a></div>
+          <div className="row"><RemindButton student={s} courseId={s.courseId} courseTitle={s.courseTitle} tasks={s.tasks} submittedIds={s.submittedIds} now={now} /><a className="btn ghost sm" href={whatsappLink(s.whatsapp)} target="_blank" rel="noreferrer"><MessageCircle aria-hidden="true" /><span dir="ltr">{s.whatsapp}</span></a></div>
         )}
+        {s.tasks.length > 0 && <><h3 className="small">{t("mentor.tasks")}</h3><ul className="mentor-tasks">{s.tasks.map((x) => <Task key={x.id} x={x} uid={s.uid} onSaved={onSaved} />)}</ul></>}
         <CourseReport book={s.book} showGrades={showGrades} showAttendance={showAttendance} />
       </div>
     </details>
@@ -67,16 +93,45 @@ function Student({ uid, courseId }) {
 
 export default function Mentor() {
   const { t } = useI18n();
-  const { user } = useAuth();
+  const { user, can } = useAuth();
+  const now = useNow();
   const mine = useLive(query(collection(db, "mentoring"), where("mentorUids", "array-contains", user.uid)), `mentees-${user.uid}`);
-  if (mine.loading) return <PageSkeleton />;
   const pairs = (mine.data || []).flatMap((m) => Object.entries(m.mentors).filter(([, uid]) => uid === user.uid).map(([courseId]) => ({ uid: m.id, courseId })));
+  const [loaded, setLoaded] = useState({}); // key -> student | null | "error"
+  const may = { showGrades: can("grades"), showAttendance: can("attendance"), talks: can("messages"), corrects: can("correct") };
+  const wanted = JSON.stringify([pairs, may]);
+  const latest = useRef("");
+  const load = (p) => loadStudent(p, may).catch(() => "error").then((s) => latest.current === wanted && setLoaded((x) => ({ ...x, [keyOf(p)]: s })));
+  useEffect(() => {
+    latest.current = wanted;
+    JSON.parse(wanted)[0].forEach(load);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wanted]);
+
+  if (mine.loading) return <PageSkeleton />;
+  const students = pairs.map((p) => loaded[keyOf(p)]).filter((s) => s && s !== "error").map((s) => ({ ...s, course: s.courseTitle?.en || s.courseTitle?.ar || s.courseId }));
+  const ready = pairs.every((p) => keyOf(p) in loaded);
+  const show = (s) => {
+    const el = document.getElementById(keyOf(s));
+    if (!el) return;
+    el.open = true;
+    el.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
   return (
     <div className="container page">
       <div className="page-head"><h1>{t("mentor.title")}</h1></div>
       {pairs.length === 0 ? <Empty icon={Users}>{t("mentor.none")}</Empty> : (
-        <div className="stack">{pairs.map((p) => <Student key={`${p.uid}-${p.courseId}`} {...p} />)}</div>
+        <div className="stack">
+          {pairs.map((p) => {
+            const s = loaded[keyOf(p)];
+            if (s === undefined) return <Skeleton key={keyOf(p)} h={72} />;
+            if (s === null) return null;
+            if (s === "error") return <Notice key={keyOf(p)} tone="bad">{t("err.generic")}</Notice>;
+            return <Student key={keyOf(p)} s={s} now={now} onSaved={() => load(p)} />;
+          })}
+        </div>
       )}
+      {ready && students.length > 0 && <MentorAssistant students={students} now={now} onOpen={show} />}
     </div>
   );
 }

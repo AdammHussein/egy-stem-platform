@@ -288,3 +288,13 @@ details.panel > summary { cursor: pointer; }
 .pic-row button { padding: 0; border: 2px solid var(--border); border-radius: 10px; overflow: hidden; background: none; cursor: pointer; }
 .pic-row button:hover { border-color: var(--accent, #0b5fd0); }
 .pic-row img { display: block; width: 120px; height: 75px; object-fit: cover; }
+.mentor-tasks { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.mentor-tasks > li { border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; }
+.ai-tip { position: fixed; inset-block-end: 84px; inset-inline-end: 20px; z-index: 40; display: flex; align-items: center; gap: 8px; max-width: min(340px, calc(100vw - 40px)); padding: 10px 8px 10px 16px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-2); font-size: 0.9375rem; }
+.ai-tip .link { background: none; border: 0; padding: 4px 0; font: inherit; font-weight: 600; text-align: start; cursor: pointer; }
+[dir="rtl"] .ai-tip { padding: 10px 16px 10px 8px; }
+.ai-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.ai-todo { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; width: 100%; }
+.ai-todo li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 12px; font-size: 0.875rem; }
+.ai-todo li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.mentee { scroll-margin-block-start: 90px; }

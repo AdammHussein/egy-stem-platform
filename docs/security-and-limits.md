@@ -66,6 +66,8 @@ Lectures are YouTube links played in the **Windows player and the Android app**,
 - AI grading suggestions go to `aiSuggestions` as `pending`. They become a grade only when an instructor writes the grade.
 - Data about children is kept to a minimum: name, age group, language, and a parent's name and phone for consent. AI logs strip phone numbers and emails before saving.
 - The AI Worker holds no key or password. It reads the database with the student's own sign-in, so the same rules apply. Questions go to Cloudflare Workers AI with phone numbers and emails removed.
+- A mentor's assistant answers questions about students from the page's own records. Only advice and wording go to Workers AI, with students as [S1], [S2]: names, codes and numbers are replaced in the browser. A name it doesn't recognise as one of the mentor's students is sent as typed. These chats are not saved.
+- A mentor can score only their own students' work, only as a draft. The rules refuse anything a mentor tries to publish.
 - The Firebase service-account key gives full control of the database. Keep it out of the repository and revoke it after use.
 
 ## What to tell students and parents

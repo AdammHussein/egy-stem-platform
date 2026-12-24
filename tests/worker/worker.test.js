@@ -43,13 +43,15 @@ before(async () => {
     method: "PUT", body: JSON.stringify({ rules: { files: [{ name: "firestore.rules", content: readFileSync("firestore.rules", "utf8") }] } }),
   });
   assert.equal(r.status, 200);
+  // Left over when the same emulator runs these tests twice
+  for (const name of ["aiLogs", "aiFlags"]) for (const d of (await db.collection(name).where("courseId", "==", "wcourse").get()).docs) await d.ref.delete();
   const user = (id, ageGroup) => db.doc(`users/${id}`).set({ name: id, locale: "en", ageGroup, createdAt: Timestamp.now() });
   const enroll = (id) => db.doc(`enrollments/${id}_wcourse`).set({ uid: id, courseId: "wcourse", active: true, expiresAt: null });
   await Promise.all([
     user("wkid", "8-12"), user("wminor", "13-17"), user("wadult", "18+"), user("wout", "18+"), user("wteach", "18+"),
     enroll("wkid"), enroll("wminor"), enroll("wadult"),
     db.doc("consents/wkid").set({ status: "verified" }),
-    db.doc("roles/wteach").set({ role: "instructor", disabled: false }),
+    db.doc("roles/wteach").set({ role: "instructor", disabled: false }), user("wment", "18+"), db.doc("roles/wment").set({ role: "mentor", disabled: false }),
     db.doc("courses/wcourse").set({ title: { en: "Arduino", ar: "أردوينو" }, published: true, instructorIds: ["wteach"] }),
     db.doc("courseMaterials/wm1").set({ courseId: "wcourse", title: "LEDs", text: "An LED needs a resistor so it doesn't burn out." }),
     db.doc("tasks/wt").set({ courseId: "wcourse", title: "Blink", description: "Blink an LED", maxScore: 10, dueAt: Timestamp.now(), links: [] }),
@@ -63,6 +65,25 @@ beforeEach(() => {
   model = says("[[COURSE]] Because the resistor limits the current.");
 });
 after(() => admin.app().delete());
+
+describe("mentor", () => {
+  const q = { courseId: "wcourse", question: "How do I help [S1] with the resistor? 01012345678", locale: "en", records: ["[S1] late: Blink"], history: [{ role: "me", text: "hi" }] };
+  test("a mentor gets advice with the records and the course material, and nothing is saved", async () => {
+    model = says("**Ask** [S1] what stopped them.");
+    const r = await post("/mentor", q, { uid: "wment" });
+    assert.deepEqual([r.status, r.body.answer], [200, "Ask [S1] what stopped them."]);
+    const sent = calls[0].messages.map((m) => m.content).join("\n");
+    assert.match(sent, /late: Blink/);
+    assert.match(sent, /burn out/);
+    assert.doesNotMatch(sent, /01012345678/);
+    assert.equal((await logs("wment")).length, 0);
+  });
+  test("students and instructors can't use it, and it has a limit", async () => {
+    for (const uid of ["wkid", "wteach", "wout"]) assert.equal((await post("/mentor", q, { uid })).status, 403, uid);
+    for (let i = 0; i < 6; i++) assert.equal((await post("/mentor", q, { uid: "wment" })).status, 200);
+    assert.equal((await post("/mentor", q, { uid: "wment" })).status, 429);
+  });
+});
 
 describe("ask", () => {
   const q = { courseId: "wcourse", question: "Why does an LED need a resistor?", locale: "en" };

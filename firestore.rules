@@ -59,7 +59,7 @@ service cloud.firestore {
             && me() in course(courseId).get('instructorIds', []));
     }
 
-    // Per-person switches an admin sets: roles/{uid}.perms = { content, grades, attendance, messages }.
+    // Per-person switches an admin sets: roles/{uid}.perms = { content, grades, attendance, messages, correct }.
     // A missing switch means on. Admins always have everything.
     function can(p) {
       return isAdmin() || !hasRoleDoc() || roleDoc().get('perms', {}).get(p, true) == true;
@@ -115,9 +115,9 @@ service cloud.firestore {
     // An admin can't change their own record, so nobody can lock the last admin out by mistake.
     match /roles/{userId} {
       function validPerms(p) {
-        return p is map && p.keys().hasOnly(['content', 'grades', 'attendance', 'messages'])
+        return p is map && p.keys().hasOnly(['content', 'grades', 'attendance', 'messages', 'correct'])
           && p.get('content', true) is bool && p.get('grades', true) is bool
-          && p.get('attendance', true) is bool && p.get('messages', true) is bool;
+          && p.get('attendance', true) is bool && p.get('messages', true) is bool && p.get('correct', true) is bool;
       }
       function validHours(h) {
         return h == null || (h is map && h.keys().hasAll(['days', 'from', 'to', 'lock']) && h.keys().hasOnly(['days', 'from', 'to', 'lock'])
@@ -541,7 +541,7 @@ service cloud.firestore {
 
     // AI grounding material (notes/transcripts) - visible to enrolled students and course staff.
     match /courseMaterials/{materialId} {
-      allow read: if teaches(resource.data.courseId) || enrolled(resource.data.courseId);
+      allow read: if teaches(resource.data.courseId) || enrolled(resource.data.courseId) || isMentor(); // their assistant explains lessons too
       allow create: if edits(request.resource.data.courseId, 'content');
       allow update: if edits(resource.data.courseId, 'content') && edits(request.resource.data.courseId, 'content');
       allow delete: if edits(resource.data.courseId, 'content');
@@ -624,7 +624,7 @@ service cloud.firestore {
     }
     match /tasks/{taskId} {
       // Mentors read tasks to remind their students of what is missing, and to follow their scores.
-      allow read: if teaches(resource.data.courseId) || enrolled(resource.data.courseId) || (isMentor() && (can('messages') || can('grades')));
+      allow read: if teaches(resource.data.courseId) || enrolled(resource.data.courseId) || (isMentor() && (can('messages') || can('grades') || can('correct')));
       allow create: if edits(request.resource.data.courseId, 'content') && validTask(request.resource.data);
       allow update: if edits(resource.data.courseId, 'content')
         && request.resource.data.courseId == resource.data.courseId
@@ -649,7 +649,7 @@ service cloud.firestore {
     }
     match /submissions/{submissionId} {
       allow read: if signedIn() && (resource.data.uid == me() || teaches(resource.data.courseId)
-        || (mentors(resource.data.uid, resource.data.courseId) && can('messages')));
+        || (mentors(resource.data.uid, resource.data.courseId) && (can('messages') || can('correct'))));
 
       allow create: if signedIn()
         && submissionId == request.resource.data.taskId + '_' + me()
@@ -687,7 +687,7 @@ service cloud.firestore {
         return !exists(p) || get(p).data.status == 'submitted';
       }
       allow read: if signedIn() && (resource.data.uid == me() || teaches(resource.data.courseId)
-        || (mentors(resource.data.uid, resource.data.courseId) && can('messages')));
+        || (mentors(resource.data.uid, resource.data.courseId) && (can('messages') || can('correct'))));
       allow create, update: if signedIn()
         && request.resource.data.keys().hasOnly(['uid', 'taskId', 'courseId', 'data'])
         && request.resource.data.uid == me()
@@ -810,14 +810,20 @@ service cloud.firestore {
         && d.published is bool
         && d.gradedBy == me()
         && d.updatedAt == request.time
-        && d.source in ['instructor', 'ai-approved'];
+        && d.source in ['instructor', 'ai-approved', 'mentor'];
+    }
+    // A mentor corrects what their own students handed in, as a draft. Only the course's instructor publishes it.
+    function mentorDraft(d) {
+      return mentors(d.uid, d.courseId) && can('correct') && d.published == false && d.source == 'mentor'
+        && exists(docPath('submissions', d.taskId + '_' + d.uid));
     }
     match /grades/{gradeId} {
       allow read: if signedIn()
         && ((resource.data.published == true && (resource.data.uid == me() || (mentors(resource.data.uid, resource.data.courseId) && can('grades'))))
-            || teaches(resource.data.courseId));
-      allow create: if edits(request.resource.data.courseId, 'grades') && validGrade(gradeId, request.resource.data);
-      allow update: if edits(resource.data.courseId, 'grades')
+            || teaches(resource.data.courseId)
+            || (resource.data.published == false && mentors(resource.data.uid, resource.data.courseId) && can('correct')));
+      allow create: if (edits(request.resource.data.courseId, 'grades') || mentorDraft(request.resource.data)) && validGrade(gradeId, request.resource.data);
+      allow update: if (edits(resource.data.courseId, 'grades') || (resource.data.published == false && mentorDraft(request.resource.data)))
         && request.resource.data.uid == resource.data.uid
         && request.resource.data.taskId == resource.data.taskId
         && validGrade(gradeId, request.resource.data);

@@ -1,5 +1,6 @@
 import { addDoc, collection, getDocs, query, serverTimestamp, where } from "firebase/firestore";
 import { AI_URL, auth, db } from "../firebase/config";
+import { answerFromRecords, hideNames, recordsForAi, showNames } from "../../../shared/logic/mentor.js";
 import { answerQuestion } from "../../../shared/logic/assistant.js";
 import { heuristicSuggestion } from "../../../shared/logic/grading.js";
 
@@ -45,6 +46,18 @@ export async function askAssistant({ courseId, courseTitle, question, history, l
     });
   }
   return a;
+}
+
+/** A mentor's question. Facts come from the records already on the page; only advice and wording go to the AI, without names. */
+export async function askForMentor({ question, history, students, locale }) {
+  const known = answerFromRecords(question, students, locale);
+  if (known) return known;
+  if (!AI_URL || !students.length) return null;
+  const r = await callWorker("/mentor", {
+    courseId: students[0].courseId, locale, question: hideNames(question, students), records: recordsForAi(students, Date.now()),
+    history: history.map((m) => ({ role: m.role, text: hideNames(m.text, students) })),
+  });
+  return showNames(r.answer, students);
 }
 
 /** Instructor: a score suggestion for one submission, saved as pending. It is never a grade by itself. */

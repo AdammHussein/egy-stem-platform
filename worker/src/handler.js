@@ -2,7 +2,10 @@
 // caller's own sign-in, so firestore.rules decide what each person can read and log.
 import { answerQuestion, limits } from "../../shared/logic/assistant.js";
 import { parseModelJson } from "../../shared/logic/grading.js";
-import { redactPII } from "../../shared/logic/safety.js";
+import { mentorPrompt } from "../../shared/logic/mentor.js";
+import { retrieve } from "../../shared/logic/retrieval.js";
+import { checkOutput, redactPII } from "../../shared/logic/safety.js";
+import config from "../../shared/assistant.config.json" with { type: "json" };
 import { firestore } from "./firestore.js";
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -97,6 +100,35 @@ async function ask(env, fs, uid, body) {
   return a;
 }
 
+/**
+ * Mentors: advice, wording and lesson questions. The page sends facts about "[S1]", "[S2]"... and puts the names back
+ * itself, so no student's name reaches the model. Nothing is saved.
+ */
+async function mentor(env, fs, uid, body) {
+  const courseId = String(body.courseId || "");
+  const locale = body.locale === "en" ? "en" : "ar";
+  const clean = (text, max) => redactPII(String(text || "").trim().slice(0, max)).text;
+  const question = clean(body.question, limits.maxQuestionChars);
+  if (!ID.test(courseId) || !question) throw new HttpError(400, "bad-request");
+  // Reading their own role proves the token is real; the rules let mentors read the material.
+  const role = await fs.get(`roles/${uid}`);
+  if (role?.role !== "mentor" || role.disabled) throw new HttpError(403, "not-mentor");
+  const slot = await env.LIMITS.take(`mentor:${uid}`, 6, 40);
+  if (slot !== "ok") throw new HttpError(429, slot);
+
+  const records = (Array.isArray(body.records) ? body.records : []).slice(0, 40).map((x) => clean(x, 600)).join("\n");
+  const chat = (Array.isArray(body.history) ? body.history : []).slice(-4).map((m) => `${m?.role === "me" ? "Mentor" : "You"}: ${clean(m?.text, 500)}`).join("\n");
+  const { hits } = retrieve(question, await fs.listByCourse("courseMaterials", courseId), { k: 3, minScore: 0 });
+  const text = await runModel(env, {
+    system: mentorPrompt({ name: config.name[locale], locale }),
+    user: `STUDENT RECORDS:\n${records || "(none)"}\n\n===\n\nCOURSE MATERIAL:\n${hits.map((h) => `${h.title}\n${h.text}`).join("\n\n---\n\n") || "(none)"}\n\n===\n\n${chat ? `RECENT CHAT:\n${chat}\n\n===\n\n` : ""}MENTOR'S QUESTION:\n${question}`,
+    maxTokens: limits.maxAnswerTokens,
+  });
+  const answer = String(text || "").replace(/\*\*([^*\n]+)\*\*/g, "$1").trim();
+  if (!answer) throw new HttpError(502, "bad-model-output");
+  return { answer: checkOutput(answer, locale).text };
+}
+
 /** Staff only: a score suggestion. It is returned to the instructor and never written as a grade. */
 async function suggest(env, fs, uid, body) {
   const { taskId, uid: studentUid } = body;
@@ -147,7 +179,7 @@ async function claim(env, { code }) {
   return { session: JSON.parse(text) };
 }
 
-const ROUTES = { "/ask": ask, "/suggest": suggest, "/handoff": handoff };
+const ROUTES = { "/ask": ask, "/mentor": mentor, "/suggest": suggest, "/handoff": handoff };
 
 /** env: AI, AI_MODEL, AI_BACKUP_MODEL?, LIMITS.take(key, perMinute, perDay), HANDOFFS.hold(code, text) and claim(code), ALLOWED_ORIGINS, FIREBASE_PROJECT_ID, FIRESTORE_URL? */
 export async function handle(request, env) {

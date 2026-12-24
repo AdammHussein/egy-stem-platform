@@ -80,6 +80,26 @@ describe("permission switches", () => {
     await assertFails(getDocs(query(collection(db, "submissions"), where("courseId", "==", "arduino"), where("uid", "==", "bob"))));
     await assertFails(updateDoc(doc(db, "tasks/t1"), { title: "x" }));
   });
+  test("a mentor corrects their own students' work as a draft, and never publishes", async () => {
+    const save = (uid, over = {}, by = "ment") => setDoc(doc(as(by), `grades/t1_${uid}`), { uid, taskId: "t1", courseId: "arduino", score: 7, maxScore: 10, feedback: "Good", published: false, gradedBy: by, source: "mentor", updatedAt: ts(), ...over });
+    await assertFails(save("alice")); // already published by the instructor
+    await put("grades/t1_alice", { uid: "alice", taskId: "t1", courseId: "arduino", score: 5, published: false });
+    await assertSucceeds(save("alice"));
+    await assertSucceeds(getDocs(query(collection(as("ment"), "grades"), where("courseId", "==", "arduino"), where("uid", "==", "alice"), where("published", "==", false))));
+    await assertFails(getDoc(doc(as("alice"), "grades/t1_alice")));
+    for (const bad of [{ published: true }, { source: "instructor" }, { score: 11 }]) await assertFails(save("alice", bad));
+    await assertFails(updateDoc(doc(as("ment"), "submissions/t1_alice"), { status: "graded" }));
+    await put("enrollments/bob_arduino", { uid: "bob", courseId: "arduino", active: true, expiresAt: null });
+    await put("submissions/t1_bob", { uid: "bob", taskId: "t1", courseId: "arduino", text: "x", status: "submitted" });
+    await assertFails(save("bob")); // not their student
+    await put("roles/ment", staff("mentor", { perms: { correct: false } }));
+    await assertFails(save("alice"));
+    await assertFails(getDoc(doc(as("ment"), "grades/t1_alice")));
+  });
+  test("a mentor can't score work that was never handed in", async () => {
+    await put("tasks/t2", task);
+    await assertFails(setDoc(doc(as("ment"), "grades/t2_alice"), { uid: "alice", taskId: "t2", courseId: "arduino", score: 7, maxScore: 10, feedback: "", published: false, gradedBy: "ment", source: "mentor", updatedAt: ts() }));
+  });
   test("nobody gives themselves a permission, and only known ones are accepted", async () => {
     await assertFails(updateDoc(doc(as("teach"), "roles/teach"), { perms: {} }));
     await assertSucceeds(setDoc(doc(admin(), "roles/teach"), role({ perms: { grades: false }, phone: "01000000009" })));

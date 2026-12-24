@@ -649,7 +649,7 @@ describe("student records, mentors, attendance marks and course scores", () => {
     await assertFails(getDoc(doc(mentor(), "contacts/bob")));
     for (const db of [mentor("mentor2"), as.teacher(), as.bob()]) await assertFails(getDoc(doc(db, "contacts/alice")));
   });
-  test("a mentor sees only their own students, and nothing unpublished", async () => {
+  test("a mentor sees only their own students, and no unpublished course scores", async () => {
     await put("courseScores/arduino_alice", { ...scores(), updatedAt: Timestamp.now() });
     const of = (db, name, uid, ...more) => getDocs(query(collection(db, name), where("courseId", "==", "arduino"), where("uid", "==", uid), ...more));
     const pub = where("published", "==", true);
@@ -659,7 +659,8 @@ describe("student records, mentors, attendance marks and course scores", () => {
     await assertSucceeds(getDoc(doc(mentor(), "users/alice")));
     await assertFails(of(mentor(), "attendance", "bob"));
     await assertFails(getDoc(doc(mentor(), "users/bob")));
-    await assertFails(getDoc(doc(mentor(), "grades/t1_alice")));
+    await assertSucceeds(getDoc(doc(mentor(), "grades/t1_alice"))); // a draft: mentors correct their students' work
+    await assertFails(getDoc(doc(mentor("mentor2"), "grades/t1_alice")));
     await assertFails(getDoc(doc(mentor(), "courseScores/arduino_alice")));
     await assertFails(getDocs(query(collection(mentor(), "attendance"), where("courseId", "==", "arduino"))));
     await assertFails(of(mentor("mentor2"), "attendance", "alice"));
