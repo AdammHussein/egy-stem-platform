@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { collection, limit, query, where } from "firebase/firestore";
-import { Bell, BookOpen, GraduationCap, Home, LayoutDashboard, LogIn, LogOut, Menu, Presentation, Send, Star, UserCog, Users, X } from "lucide-react";
+import { Bell, BookOpen, Gauge, GraduationCap, Home, LayoutDashboard, LogIn, LogOut, Menu, Presentation, Send, Star, UserCog, Users, X } from "lucide-react";
 import NewsAlerts from "./NewsAlerts";
 import ThemeToggle from "./ThemeToggle";
 import { db } from "../firebase/config";
@@ -44,8 +44,9 @@ function Navbar() {
   );
   const hasUnread = (unread.data?.length || 0) > 0;
 
-  // Admins see only their own four pages; each role sees the pages it works in.
+  // Admins see only their own five pages; each role sees the pages it works in.
   const links = role === "admin" ? [
+    { to: "/dashboard", label: t("board.title"), icon: Gauge },
     { to: "/admin/students", label: t("staff.students"), icon: Users },
     { to: "/admin/staff", label: t("staff.title"), icon: UserCog },
     { to: "/admin/courses", label: t("nav.courses"), icon: BookOpen },
@@ -60,7 +61,7 @@ function Navbar() {
           { to: "/grades", label: t("nav.grades"), icon: Star },
         ]
       : []),
-    ...(role === "instructor" ? [{ to: "/teach", label: t("nav.teach"), icon: Presentation }] : []),
+    ...(role === "instructor" ? [{ to: "/dashboard", label: t("board.title"), icon: Gauge }, { to: "/teach", label: t("nav.teach"), icon: Presentation }] : []),
   ];
 
   const handleLogout = async () => {

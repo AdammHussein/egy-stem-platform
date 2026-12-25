@@ -737,7 +737,7 @@ service cloud.firestore {
           && (d.openAt == null || d.openAt is timestamp) && (d.dueAt == null || d.dueAt is timestamp)
           && d.updatedAt == request.time;
       }
-      allow read: if signedIn() && (teaches(resource.data.courseId) || (resource.data.published == true && enrolled(resource.data.courseId)));
+      allow read: if signedIn() && (teaches(resource.data.courseId) || (resource.data.published == true && (enrolled(resource.data.courseId) || isMentor())));
       allow create: if edits(request.resource.data.courseId, 'content') && validQuiz(request.resource.data);
       allow update: if edits(resource.data.courseId, 'content') && request.resource.data.courseId == resource.data.courseId && validQuiz(request.resource.data);
       allow delete: if edits(resource.data.courseId, 'content');
@@ -764,7 +764,8 @@ service cloud.firestore {
     }
     match /quizAttempts/{attemptId} {
       allow get: if signedIn() && attemptId.matches('^.+_' + me() + '$') && (resource == null || resource.data.uid == me());
-      allow read: if signedIn() && resource != null && (resource.data.uid == me() || teaches(resource.data.courseId));
+      allow read: if signedIn() && resource != null && (resource.data.uid == me() || teaches(resource.data.courseId)
+        || (mentors(resource.data.uid, resource.data.courseId) && can('grades')));
       allow create: if signedIn()
         && attemptId == request.resource.data.quizId + '_' + me()
         && request.resource.data.keys().hasOnly(['uid', 'quizId', 'courseId', 'answers', 'startedAt', 'submittedAt'])

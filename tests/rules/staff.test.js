@@ -96,6 +96,18 @@ describe("permission switches", () => {
     await assertFails(save("alice"));
     await assertFails(getDoc(doc(as("ment"), "grades/t1_alice")));
   });
+  test("a mentor sees who took a quiz, for their own students, but never the answer key", async () => {
+    await put("quizzes/q1", { courseId: "arduino", title: "Q", published: true, count: 1 });
+    await put("quizKeys/q1", { courseId: "arduino", answers: [1] });
+    for (const u of ["alice", "bob"]) await put(`quizAttempts/q1_${u}`, { uid: u, quizId: "q1", courseId: "arduino", answers: { 0: 1 }, submittedAt: null });
+    const tries = (u) => getDocs(query(collection(as("ment"), "quizAttempts"), where("courseId", "==", "arduino"), where("uid", "==", u)));
+    await assertSucceeds(getDocs(query(collection(as("ment"), "quizzes"), where("courseId", "==", "arduino"), where("published", "==", true))));
+    await assertSucceeds(tries("alice"));
+    await assertFails(tries("bob"));
+    await assertFails(getDoc(doc(as("ment"), "quizKeys/q1")));
+    await put("roles/ment", staff("mentor", { perms: { grades: false } }));
+    await assertFails(tries("alice"));
+  });
   test("a mentor can't score work that was never handed in", async () => {
     await put("tasks/t2", task);
     await assertFails(setDoc(doc(as("ment"), "grades/t2_alice"), { uid: "alice", taskId: "t2", courseId: "arduino", score: 7, maxScore: 10, feedback: "", published: false, gradedBy: "ment", source: "mentor", updatedAt: ts() }));

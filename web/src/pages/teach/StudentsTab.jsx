@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { addDoc, collection, serverTimestamp } from "firebase/firestore";
 import { AlertTriangle, MessageSquare, RefreshCw, Users } from "lucide-react";
 import { auth, db } from "../../firebase/config";
@@ -116,7 +117,7 @@ export default function StudentsTab({ courseId, course }) {
                   <tr>
                     <td>
                       <div className="stack" style={{ gap: 4 }}>
-                        <strong>{name}</strong>
+                        <strong><Link to={`/student/${uid}`}>{name}</Link></strong>
                         {st.atRisk && (
                           <div className="row" style={{ gap: 4 }}>
                             <Pill tone="warn" icon={false}><AlertTriangle aria-hidden="true" />{t("teach.atRisk")}</Pill>

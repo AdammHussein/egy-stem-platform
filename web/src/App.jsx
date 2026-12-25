@@ -33,6 +33,8 @@ const Consent = lazy(() => import("./pages/Consent"));
 const MyInfo = lazy(() => import("./pages/MyInfo"));
 const Quiz = lazy(() => import("./pages/Quiz"));
 const Mentor = lazy(() => import("./pages/Mentor"));
+const Dashboard = lazy(() => import("./pages/staff/Dashboard"));
+const StudentFile = lazy(() => import("./pages/staff/StudentFile"));
 const TeachHome = lazy(() => import("./pages/teach/TeachHome"));
 const TeachCourse = lazy(() => import("./pages/teach/TeachCourse"));
 const Admin = lazy(() => import("./pages/admin/Admin"));
@@ -69,7 +71,7 @@ function App() {
 }
 
 /** "My learning", or the page a staff member works in. */
-const WORK_PAGES = { mentor: "/mentor", instructor: "/teach", admin: "/admin/students" };
+const WORK_PAGES = { mentor: "/mentor", instructor: "/dashboard", admin: "/dashboard" };
 function MyPage() {
   const { role } = useAuth();
   if (role === "offduty") return <OffDuty />;
@@ -118,6 +120,8 @@ function Site() {
             <Route path="/feedback" element={student(<Feedback />)} />
             <Route path="/my-info" element={authed(<MyInfo />)} />
             <Route path="/mentor" element={<RequireRole roles={["mentor"]}><Mentor /></RequireRole>} />
+            <Route path="/dashboard" element={staff(<Dashboard />)} />
+            <Route path="/student/:uid" element={staff(<StudentFile />)} />
             <Route path="/teach" element={staff(<Teach />)} />
             <Route path="/teach/:courseId" element={staff(<TeachCourse />)} />
             <Route path="/admin" element={<Navigate to="/admin/students" replace />} />

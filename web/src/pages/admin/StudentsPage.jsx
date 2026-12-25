@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { collection, deleteDoc, doc, query, where } from "firebase/firestore";
 import { Award, ChevronDown, Download, KeyRound, Mail, MessageCircle, Pencil, Users } from "lucide-react";
 import { db } from "../../firebase/config";
@@ -202,6 +202,7 @@ function Details({ r, enrollments, courses, title, mentors, reload, onEdit }) {
       <section className="stack" style={{ gap: 12 }}>
         <h3>{t("staff.account")}</h3>
         <p className="small muted">{t("info.joined")}: {fmtDate(r.createdAt, { dateStyle: "medium" })}</p>
+        <div><Link className="btn primary sm" to={`/student/${r.uid}`}>{t("board.file")}</Link></div>
         <div><Button size="sm" variant="secondary" onClick={onEdit}><Pencil aria-hidden="true" />{t("staff.editInfo")}</Button></div>
         <PasswordLink r={r} />
         <div>
@@ -223,7 +224,8 @@ export default function StudentsPage({ courses }) {
   const toast = useToast();
   const mentors = useMentors();
   const [data, setData] = useState(null);
-  const [q, setQ] = useState("");
+  const [params] = useSearchParams();
+  const [q, setQ] = useState(params.get("q") || "");
   const [courseId, setCourseId] = useState("");
   const [page, setPage] = useState(0);
   const [open, setOpen] = useState(null);

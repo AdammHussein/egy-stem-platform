@@ -8,10 +8,12 @@ import { useLive } from "../lib/useFirestore";
 import { useNow } from "../lib/useNow";
 import { isEnrollmentActive, toMillis, whatsappLink } from "../lib/data";
 import { loadStudentBook } from "../lib/gradebook";
+import { loadQuizzes } from "../lib/studentFile";
 import { byNeed, taskState } from "../../../shared/logic/mentor.js";
 import { Button, Empty, Notice, PageSkeleton, Pill, Skeleton } from "../components/ui";
 import CourseReport, { Total } from "../components/CourseReport";
 import MentorAssistant from "../components/MentorAssistant";
+import QuizResults from "../components/QuizResults";
 import RemindButton from "../components/RemindButton";
 import { GradeForm } from "./teach/GradingTab";
 
@@ -24,15 +26,16 @@ async function loadStudent({ uid, courseId }, { showGrades, showAttendance, talk
   if (!isEnrollmentActive(enrollment.data())) return null;
   const inCourse = (allowed, name, ...more) => (allowed ? getDocs(query(collection(db, name), where("courseId", "==", courseId), ...more)).then((s) => s.docs.map((d) => ({ id: d.id, ...d.data() }))) : []);
   const theirs = where("uid", "==", uid);
-  const [user, contact, code, book, tasks, submissions, drafts] = await Promise.all([
+  const [user, contact, code, book, tasks, submissions, drafts, quizzes] = await Promise.all([
     getDoc(doc(db, "users", uid)), talks ? getDoc(doc(db, "contacts", uid)) : null, getDoc(doc(db, "studentIds", uid)),
     loadStudentBook(courseId, uid, { showGrades, showAttendance }), inCourse(talks || corrects, "tasks"), inCourse(talks || corrects, "submissions", theirs), inCourse(corrects, "grades", theirs, where("published", "==", false)),
+    showGrades ? loadQuizzes(uid, courseId).catch(() => []) : [],
   ]);
   const count = (...states) => book.cells.filter((c) => states.includes(c.status)).length;
   const title = book.course?.title;
   return {
     uid, courseId, name: user.data()?.name || uid.slice(0, 6), locale: user.data()?.locale || "ar", code: code.data()?.code || "", whatsapp: contact?.data()?.whatsapp || null, book,
-    courseTitle: title, submittedIds: submissions.map((x) => x.taskId),
+    courseTitle: title, quizzes, submittedIds: submissions.map((x) => x.taskId),
     attendance: showAttendance ? { came: count("present", "partial"), missed: count("absent", "recording") } : null,
     score: showGrades && showAttendance ? { total: book.score.total, max: book.score.max } : null,
     tasks: tasks.map((x) => {
@@ -87,6 +90,7 @@ function Student({ s, now, onSaved }) {
           <div className="row"><RemindButton student={s} courseId={s.courseId} courseTitle={s.courseTitle} tasks={s.tasks} submittedIds={s.submittedIds} now={now} /><a className="btn ghost sm" href={whatsappLink(s.whatsapp)} target="_blank" rel="noreferrer"><MessageCircle aria-hidden="true" /><span dir="ltr">{s.whatsapp}</span></a></div>
         )}
         {s.tasks.length > 0 && <><h3 className="small">{t("mentor.tasks")}</h3><ul className="mentor-tasks">{s.tasks.map((x) => <Task key={x.id} x={x} uid={s.uid} onSaved={onSaved} />)}</ul></>}
+        {s.quizzes.length > 0 && <><h3 className="small">{t("quiz.tab")}</h3><QuizResults quizzes={s.quizzes} /></>}
         <CourseReport book={s.book} showGrades={showGrades} showAttendance={showAttendance} />
       </div>
     </details>
@@ -100,6 +104,7 @@ export default function Mentor() {
   const mine = useLive(query(collection(db, "mentoring"), where("mentorUids", "array-contains", user.uid)), `mentees-${user.uid}`);
   const pairs = (mine.data || []).flatMap((m) => Object.entries(m.mentors).filter(([, uid]) => uid === user.uid).map(([courseId]) => ({ uid: m.id, courseId })));
   const [order, setOrder] = useState(null);
+  const [only, setOnly] = useState("");
   const [loaded, setLoaded] = useState({}); // key -> student | null | "error"
   const may = { showGrades: can("grades"), showAttendance: can("attendance"), talks: can("messages"), corrects: can("correct") };
   const wanted = JSON.stringify([pairs, may]);
@@ -117,7 +122,14 @@ export default function Mentor() {
   // Put in order once, so nobody moves while the mentor is working through the list.
   if (ready && pairs.length && (!order || order.wanted !== wanted)) setOrder({ wanted, keys: [...students].sort(byNeed).map(keyOf) });
   const place = (p) => { const i = order?.keys.indexOf(keyOf(p)) ?? -1; return i < 0 ? 1e6 : i; };
+  // The page's tiles: how many of each, and pressing one shows only those students.
+  const has = (s) => ({ toGrade: s.tasks.filter((x) => x.state === "toGrade").length, late: s.tasks.filter((x) => x.state === "late").length, missedQuiz: s.quizzes.filter((q) => q.state === "missed").length, openQuiz: s.quizzes.filter((q) => q.state === "open").length, absent: s.attendance?.missed || 0 });
+  const tiles = ["toGrade", "late", "openQuiz", "missedQuiz", "absent"].map((k) => [k, students.reduce((n, s) => n + has(s)[k], 0)]);
   const show = (s) => {
+    setOnly("");
+    requestAnimationFrame(() => reveal(s));
+  };
+  const reveal = (s) => {
     const el = document.getElementById(keyOf(s));
     if (!el) return;
     el.open = true;
@@ -128,10 +140,15 @@ export default function Mentor() {
       <div className="page-head"><h1>{t("mentor.title")}</h1></div>
       {pairs.length === 0 ? <Empty icon={Users}>{t("mentor.none")}</Empty> : (
         <div className="stack">
+          {ready && students.length > 0 && (
+            <ul className="board-tiles">
+              {tiles.map(([k, n]) => <li key={k}><button type="button" className={`board-tile ${n ? "waits" : ""}`} aria-pressed={only === k} disabled={!n} onClick={() => setOnly(only === k ? "" : k)}><strong className="num">{n}</strong><span>{t(`board.${k}`)}</span></button></li>)}
+            </ul>
+          )}
           {[...pairs].sort((a, b) => place(a) - place(b)).map((p) => {
             const s = loaded[keyOf(p)];
             if (s === undefined) return <Skeleton key={keyOf(p)} h={72} />;
-            if (s === null) return null;
+            if (s === null || (only && s !== "error" && !has(s)[only])) return null;
             if (s === "error") return <Notice key={keyOf(p)} tone="bad">{t("err.generic")}</Notice>;
             return <Student key={keyOf(p)} s={s} now={now} onSaved={() => load(p)} />;
           })}

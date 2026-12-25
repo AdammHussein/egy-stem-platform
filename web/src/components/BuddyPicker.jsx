@@ -10,7 +10,8 @@ export default function BuddyPicker({ value, onChange }) {
       {BUDDIES.map((id) => (
         <label key={id} className="buddy">
           <input type="radio" name="buddy" className="sr-only" checked={value === id} onChange={() => onChange(id)} />
-          <Zaki who={id} outfit="stem" mood={value === id ? "happy" : "idle"} />
+          {/* Always her usual look here, whatever was chosen on this device before */}
+          <Zaki who={id} look="buns-brown" outfit="stem" mood={value === id ? "happy" : "idle"} />
           <strong>{t(`buddy.${id}`)}</strong>
           <span className="tiny muted">{t(`buddy.${id}With`)}</span>
         </label>

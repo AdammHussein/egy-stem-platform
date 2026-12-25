@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { collection, orderBy, query, where } from "firebase/firestore";
 import { ClipboardCheck, ExternalLink, Sparkles } from "lucide-react";
 import { db } from "../../firebase/config";
@@ -114,7 +115,8 @@ export default function GradingTab({ courseId, grading }) {
   const [asking, setAsking] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const tasks = useLive(query(collection(db, "tasks"), where("courseId", "==", courseId), orderBy("dueAt")), `tasks-${courseId}`);
-  const [taskId, setTaskId] = useState("");
+  const [params] = useSearchParams(); // a link from the dashboard opens one student's work
+  const [taskId, setTaskId] = useState(params.get("task") || "");
   const { students } = useStudents(courseId);
   const subs = useLive(
     taskId ? query(collection(db, "submissions"), where("courseId", "==", courseId), where("taskId", "==", taskId)) : null,
@@ -128,7 +130,7 @@ export default function GradingTab({ courseId, grading }) {
     taskId ? query(collection(db, "aiSuggestions"), where("courseId", "==", courseId), where("taskId", "==", taskId), where("status", "==", "pending")) : null,
     taskId ? `t-sugg-${taskId}` : null
   );
-  const [open, setOpen] = useState(null);
+  const [open, setOpen] = useState(params.get("student"));
 
   const task = (tasks.data || []).find((x) => x.id === taskId);
   const subBy = Object.fromEntries((subs.data || []).map((s) => [s.uid, s]));
@@ -137,6 +139,13 @@ export default function GradingTab({ courseId, grading }) {
   const rows = students
     .map((s) => ({ ...s, sub: subBy[s.uid], grade: gradeBy[s.uid] }))
     .sort((a, b) => (b.sub && !b.grade ? 1 : 0) - (a.sub && !a.grade ? 1 : 0));
+
+  // Coming from the dashboard: bring that student's work into view, once.
+  const linked = params.get("student");
+  const isThere = rows.some((x) => x.uid === linked);
+  useEffect(() => {
+    if (isThere) document.getElementById(`g-${linked}`)?.scrollIntoView({ block: "start" });
+  }, [isThere, linked]);
 
   const suggestionFor = (r) => (isFilesOnly(r.sub) ? undefined : suggBy[r.uid]);
   const ungraded = rows.filter((r) => r.sub && !r.grade);
@@ -197,7 +206,7 @@ export default function GradingTab({ courseId, grading }) {
       ) : (
         <ul className="panel flush list">
           {rows.map(({ uid, name, sub, grade }) => (
-            <li key={uid}>
+            <li key={uid} id={`g-${uid}`} style={{ scrollMarginBlockStart: 100 }}>
               <button
                 type="button"
                 className="row-between"
