@@ -1,7 +1,7 @@
 // The mentor's assistant: facts from the records, and no names for the AI. Run: npm run test:unit
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { alerts, answerFromRecords, hideNames, named, recordsForAi, showNames, soundOf, taskState } from "../../shared/logic/mentor.js";
+import { alerts, byNeed, answerFromRecords, hideNames, named, recordsForAi, showNames, soundOf, taskState } from "../../shared/logic/mentor.js";
 
 const DAY = 86400000;
 const now = Date.UTC(2026, 11, 24);
@@ -51,4 +51,7 @@ test("the AI never gets a name, code or number, and the names come back", () => 
   assert.doesNotMatch(sent, /Mariam|Omar|EG26|\+20/);
   assert.match(sent, /\[S2\].*Blink \(3 days late\)/);
   assert.equal(showNames("Call [S2] and S1. Not [S9].", list), "Call Omar Khaled and Mariam Ahmed Ali. Not [S9].");
+});
+test("whoever needs the mentor comes first", () => {
+  assert.deepEqual([...list].reverse().sort(byNeed).map((s) => s.name), ["Mariam Ahmed Ali", "Omar Khaled", "Mariam Youssef"]);
 });

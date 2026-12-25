@@ -1,5 +1,5 @@
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { collection, doc, query, where } from "firebase/firestore";
+import { collection, doc, query, where, orderBy } from "firebase/firestore";
 import { ArrowLeft, ArrowRight, Bot, ClipboardCheck, ClipboardList, FileQuestion, FileText, ListChecks, Megaphone, PlayCircle, Star, Users } from "lucide-react";
 import { db } from "../../firebase/config";
 import { useAuth } from "../../auth/AuthProvider";
@@ -13,6 +13,7 @@ import SessionsTab from "./SessionsTab";
 import QuizzesTab from "./QuizzesTab";
 import TasksTab from "./TasksTab";
 import GradingTab from "./GradingTab";
+import { useGradingCounts } from "./useGradingCounts";
 import AiTab from "./AiTab";
 import MaterialsTab from "./MaterialsTab";
 import CommsTab from "./CommsTab";
@@ -45,6 +46,8 @@ function TeachCourse() {
     query(collection(db, "aiSuggestions"), where("courseId", "==", courseId), where("status", "==", "pending")),
     `t-sugg-count-${courseId}`
   );
+  const tasks = useLive(query(collection(db, "tasks"), where("courseId", "==", courseId), orderBy("dueAt")), `tasks-${courseId}`);
+  const grading = useGradingCounts(courseId, (tasks.data || []).map((x) => x.id), allowed("grading"));
 
   if (course.loading) return <PageSkeleton />;
   if (!course.data) return <div className="container page"><Empty>{t("err.permission")}</Empty></div>;
@@ -58,7 +61,7 @@ function TeachCourse() {
     { id: "sessions", label: t("teach.sessions"), icon: PlayCircle },
     { id: "tasks", label: t("teach.tasks"), icon: ClipboardList },
     { id: "quizzes", label: t("quiz.tab"), icon: FileQuestion },
-    { id: "grading", label: t("teach.grading"), icon: ClipboardCheck },
+    { id: "grading", label: t("teach.grading"), icon: ClipboardCheck, count: grading.total },
     { id: "ai", label: t("teach.ai"), icon: Bot, count: pending.data?.length || 0 },
     { id: "materials", label: t("teach.materials"), icon: FileText },
     { id: "messages", label: t("teach.messages"), icon: Megaphone },
@@ -74,7 +77,7 @@ function TeachCourse() {
         <h1>{L(course.data.title)}</h1>
       </div>
       <Tabs tabs={tabs} value={tab} onChange={(id) => setParams({ tab: id })} label={t("teach.title")} />
-      <Active courseId={courseId} course={course.data} />
+      <Active courseId={courseId} course={course.data} {...(tab === "grading" && { grading })} />
     </div>
   );
 }

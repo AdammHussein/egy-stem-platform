@@ -185,7 +185,14 @@ export const joinThisDevice = (uid, me) => runTransaction(db, async (tx) => {
   const { next } = joinDevices(data, me);
   if (!next) return;
   for (const kind of KINDS) if (next[kind][me.sid]) next[kind][me.sid].seen = serverTimestamp();
-  tx.set(ref, { ...next, out: data?.out || [] });
+  tx.set(ref, { ...next, out: data?.out || [], ...(data?.moves && { moves: data.moves }) });
+});
+
+/** Student: takes the place of the other device, which then logs out by itself. The rules allow it twice a week. */
+export const moveToThisDevice = (uid, { sid, kind, id, name }) => runTransaction(db, async (tx) => {
+  const ref = doc(db, "signIns", uid);
+  const data = (await tx.get(ref)).data() || {};
+  tx.set(ref, { web: {}, app: {}, [kind]: { [sid]: { id, name, seen: serverTimestamp() } }, out: data.out || [], moves: { last: serverTimestamp(), prev: data.moves?.last || null } });
 });
 
 /** Student: logging out frees this device's place. */
@@ -197,7 +204,7 @@ export const signOutDevices = (uid, sids) => runTransaction(db, async (tx) => {
   const data = (await tx.get(ref)).data();
   if (!data) return;
   const keep = (group) => Object.fromEntries(Object.entries(group || {}).filter(([k]) => !sids.includes(k)));
-  tx.set(ref, { web: keep(data.web), app: keep(data.app), out: [...new Set([...(data.out || []), ...sids])].slice(-50) });
+  tx.set(ref, { web: keep(data.web), app: keep(data.app), out: [...new Set([...(data.out || []), ...sids])].slice(-50), ...(data.moves && { moves: data.moves }) });
   addAudit(tx, "signOutDevices", { uid, count: sids.length });
 });
 
@@ -307,13 +314,6 @@ export async function saveQuiz({ id, courseId, title, slot, durationMin, openAt,
   await batch.commit();
   return ref.id;
 }
-export async function deleteQuiz(id, opened = []) {
-  const batch = writeBatch(db);
-  for (const s of opened) batch.update(doc(db, "sessions", s), { needsQuiz: null });
-  for (const name of ["quizQuestions", "quizKeys", "quizzes"]) batch.delete(doc(db, name, id));
-  await batch.commit();
-}
-
 /** Opens the lecture behind a must-pass quiz. A student's own is accepted only if their answers pass; staff can let anyone through. */
 export const savePass = (quiz, uid) => setDoc(doc(db, "quizPasses", `${quiz.id}_${uid}`), { uid, quizId: quiz.id, courseId: quiz.courseId, by: me(), at: serverTimestamp() });
 
@@ -331,7 +331,7 @@ export async function saveQuizScores(courseId, slot, points) {
   }
 }
 
-const OWN_RECORDS = ["studentInfo", "contacts", "loginEmails", "signIns", "studentIds", "mentoring", "consents", "activity", "applications", "staffSeen"];
+const OWN_RECORDS = ["studentInfo", "contacts", "loginEmails", "signIns", "studentIds", "mentoring", "consents", "activity", "applications", "staffSeen", "newsSeen"];
 const OWN_LISTS = [
   "enrollments", "enrollmentRequests", "phones", "attendance", "attendanceMarks", "progress", "submissions", "grades", "courseScores", "quizAttempts", "quizPasses", "comments",
   "certificates", "feedback", "leaderboard", "notifications", "sendLog", "aiLogs", "aiFlags", "aiSuggestions",

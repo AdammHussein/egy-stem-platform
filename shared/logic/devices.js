@@ -24,6 +24,13 @@ export function joinDevices(data, { sid, kind, id, name }, now = Date.now()) {
   return { state: "in", next: { web: {}, app: {}, [mine?.kind || kind]: entry } };
 }
 
+const WEEK = 7 * 86_400_000;
+/** When this student may next move the account to another device by themselves: 0 = now. Twice in any 7 days (firestore.rules). */
+export const nextMove = (data, now = Date.now()) => {
+  const free = ms(data?.moves?.prev) ? ms(data.moves.prev) + WEEK : 0;
+  return free > now ? free : 0;
+};
+
 /** Is this sign-in on the list? */
 export const isListed = (data, sid) => KINDS.some((kind) => data?.[kind]?.[sid]);
 

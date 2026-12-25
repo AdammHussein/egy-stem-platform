@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { deleteUser, onIdTokenChanged, signOut } from "firebase/auth";
 import { doc, onSnapshot } from "firebase/firestore";
-import { leaveThisDevice, rememberLoginEmail } from "../firebase/api";
+import { leaveThisDevice, moveToThisDevice, rememberLoginEmail } from "../firebase/api";
 import { auth, db } from "../firebase/config";
 import { useNow } from "../lib/useNow";
 import { markLeaving, thisDevice, useDevice } from "./useDevice";
@@ -17,7 +17,7 @@ const AuthContext = createContext(null);
  * can(p)  - is this staff switch on for me (content, grades, attendance, messages)
  * profile - users/{uid} document
  * device  - students only: is this sign-in one of their allowed devices (useDevice.js)
- * ended   - "out": an admin signed this device out. "removed": an admin deleted the account. The login page says so
+ * ended   - "out": an admin signed this device out. "moved": the account was opened on another one. "removed": an admin deleted the account. The login page says so
  */
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(undefined);
@@ -85,7 +85,7 @@ export function AuthProvider({ children }) {
   const now = useNow(30_000);
   const role = offDuty(roleDoc, now) ? "offduty" : roleDoc?.role || claim;
   const isStudent = Boolean(user) && roleDoc !== undefined && role === "student";
-  const device = useDevice({ uid, sid, on: isStudent, onOut: () => { setEnded("out"); signOut(auth); } });
+  const device = useDevice({ uid, sid, on: isStudent, onOut: (why) => { setEnded(why); signOut(auth); } });
   const loading = user === undefined || (!!user && roleDoc === undefined) || (isStudent && device.state === "checking");
   const value = useMemo(
     () => ({
@@ -99,6 +99,7 @@ export function AuthProvider({ children }) {
       hours: roleDoc?.hours || null,
       device: isStudent ? device : { state: "in" },
       ended,
+      moveHere: () => moveToThisDevice(uid, thisDevice(sid)),
       logout: async () => {
         if (isStudent && sid) {
           markLeaving(sid);

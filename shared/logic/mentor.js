@@ -21,6 +21,12 @@ export const alerts = (list) => ({
   absent: list.filter((s) => s.attendance?.missed >= 2),
 });
 
+/** Who needs the mentor first: work to correct, then late tasks, then absences. The rest stay by name. */
+export const byNeed = (a, b) => {
+  const n = (s, state) => s.tasks.filter((x) => x.state === state).length;
+  return n(b, "toGrade") - n(a, "toGrade") || n(b, "late") - n(a, "late") || (b.attendance?.missed || 0) - (a.attendance?.missed || 0) || a.name.localeCompare(b.name);
+};
+
 // ---- Finding a student by name, also when it's typed in the other alphabet ("مريم" for Mariam) ----
 const LETTERS = { ب: "b", ت: "t", ث: "t", ج: "g", خ: "k", د: "d", ذ: "d", ر: "r", ز: "z", س: "s", ش: "s", ص: "s", ض: "d", ط: "t", ظ: "z", غ: "g", ف: "f", ق: "k", ك: "k", ل: "l", م: "m", ن: "n" };
 const VOWELS = "aeiouyاويعءئؤ";

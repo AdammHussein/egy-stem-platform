@@ -1,14 +1,16 @@
 import { useState } from "react";
-import { Timestamp, collection, deleteDoc, doc, getDocs, orderBy, query, serverTimestamp, setDoc, updateDoc, where } from "firebase/firestore";
+import { Timestamp, collection, deleteDoc, doc, orderBy, query, serverTimestamp, setDoc, updateDoc, where } from "firebase/firestore";
 import { FileText, Lock, Pencil, PlayCircle, Plus, Radio, Trash2 } from "lucide-react";
-import { fromLocalInput, toLocalInput } from "../../lib/data";
+import { fromLocalInput, toLocalInput, toMillis } from "../../lib/data";
 import { isYoutubeVideo, parseLiveUrl, youtubeVideoId } from "../../lib/live";
 import { db } from "../../firebase/config";
 import { useI18n } from "../../i18n/I18nProvider";
 import { useLive } from "../../lib/useFirestore";
 import { Button, Empty, Field, Pill, useToast } from "../../components/ui";
 import { HandoutsEditor } from "../../components/Handouts";
-import { handoutsOf, removeHandouts } from "../../lib/handouts";
+import { postNews, newsId } from "../../lib/news";
+import { moveToTrash } from "../../lib/trash";
+import { errorMessage } from "../../firebase/api";
 
 function SessionForm({ courseId, initial, videos, nextOrder, onClose }) {
   const { t } = useI18n();
@@ -67,6 +69,12 @@ function SessionFormInner({ courseId, initial, videos, nextOrder, onClose, t, to
       } else if (linkUrl) {
         await deleteDoc(linkRef);
       }
+      // Students hear about a new class time, a new recording or a new lecture, not about other edits.
+      const liveAt = data.liveAt?.toMillis() || 0;
+      const tell = (kind, more) => postNews({ courseId, kind, refId: id, sessionId: id, title: data.title, ...more });
+      if (liveAt > Date.now() && liveAt !== toMillis(initial?.liveAt)) tell("live", { at: liveAt, minutes: data.liveDurationMin });
+      else if (data.videoId && data.videoId !== initial?.videoId && !(liveAt > Date.now())) tell("video", { minutes: data.durationMin || null });
+      else if (!initial) tell("session", { minutes: data.durationMin || null });
       onClose();
     } catch {
       toast(t("err.generic"));
@@ -128,6 +136,7 @@ function Attendance({ courseId, sessionId }) {
 
 export default function SessionsTab({ courseId }) {
   const { t, fmtDate } = useI18n();
+  const toast = useToast();
   const sessions = useLive(query(collection(db, "sessions"), where("courseId", "==", courseId), orderBy("order")), `sessions-${courseId}`);
   const videos = useLive(query(collection(db, "videos"), where("courseId", "==", courseId)), `t-videos-${courseId}`);
   const [editing, setEditing] = useState(null);
@@ -136,12 +145,15 @@ export default function SessionsTab({ courseId }) {
 
   const remove = async (s) => {
     if (!window.confirm(`${t("teach.delete")}: ${s.title}?`)) return;
-    if (s.handouts) await removeHandouts(s, (await getDocs(handoutsOf(s))).docs.map((d) => ({ id: d.id, ...d.data() })), false);
-    if (isYoutubeVideo(s.videoId)) {
-      await deleteDoc(doc(db, "liveLinks", s.id));
-      await deleteDoc(doc(db, "videos", s.videoId));
+    try {
+      await moveToTrash({
+        kind: "session", title: s.title, courseId, news: ["live", "session", "video"].map((k) => newsId(k, s.id)),
+        paths: [`sessions/${s.id}`, `liveLinks/${s.id}`, ...(isYoutubeVideo(s.videoId) ? [`videos/${s.videoId}`] : [])],
+      });
+      toast(t("bin.moved"));
+    } catch (err) {
+      toast(errorMessage(err, t));
     }
-    await deleteDoc(doc(db, "sessions", s.id));
   };
 
   return (

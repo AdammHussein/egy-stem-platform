@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { collection, limit, query, where } from "firebase/firestore";
 import { Bell, BookOpen, GraduationCap, Home, LayoutDashboard, LogIn, LogOut, Menu, Presentation, Send, Star, UserCog, Users, X } from "lucide-react";
+import NewsAlerts from "./NewsAlerts";
 import ThemeToggle from "./ThemeToggle";
 import { db } from "../firebase/config";
 import { useAuth } from "../auth/AuthProvider";
@@ -97,7 +98,8 @@ function Navbar() {
           <div className="nav-actions">
             <div className="nav-prefs">{prefs}</div>
             {isStaff && <CommentAlerts />}
-            {user && role !== "admin" && (
+            {user && role === "student" && <NewsAlerts unread={hasUnread} />}
+            {user && role !== "admin" && role !== "student" && (
               <Link to="/inbox" className="icon-btn" aria-label={t("nav.inbox")}>
                 <Bell aria-hidden="true" />
                 {hasUnread && <span className="dot" />}

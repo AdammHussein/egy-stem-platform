@@ -97,7 +97,7 @@ function CourseDetail() {
                   {sess.map((s, i) => {
                     const st = sessionState(progByVideo[s.videoId]);
                     return (
-                      <li key={s.id} className={st === "watched" ? "watched" : undefined}>
+                      <li key={s.id} className={liveState(s, now) === "open" ? "is-live" : st === "watched" ? "watched" : undefined}>
                         <span className={`session-num ${st === "progress" ? "doing" : st}`} aria-hidden="true">
                           {st === "watched" ? <Check /> : !canSee || locked(s) ? <Lock /> : <span className="num">{i + 1}</span>}
                         </span>
@@ -105,6 +105,7 @@ function CourseDetail() {
                           <h3 style={{ fontSize: "1rem" }}>{s.title}</h3>
                           <div className="row tiny muted">
                             {s.durationMin > 0 && <span className="num">{t("common.minutes", { n: s.durationMin })}</span>}
+                            {s.liveAt && liveState(s, now) === "open" && <span className="live-tag"><span className="live-dot" aria-hidden="true" />{t(toMillis(s.liveAt) > now ? "now.soon" : "live.now")}</span>}
                             {s.liveAt && liveState(s, now) !== "ended" && (
                               <span className="row" style={{ gap: 4 }}><Radio aria-hidden="true" width={14} />{t("live.at", { date: fmtDate(s.liveAt) })}</span>
                             )}
@@ -119,7 +120,7 @@ function CourseDetail() {
                         {locked(s) ? (
                           <Link className="btn secondary sm" to={`/quiz/${s.needsQuiz}`} aria-label={`${t("gate.short")}: ${s.title}`}>{t("gate.short")}</Link>
                         ) : canSee && s.liveAt && liveState(s, now) === "open" ? (
-                          <Link className="btn primary sm" to={`/watch/${s.id}`} onClick={() => isYoutubeVideo(s.videoId) && openPlayer(s)}>
+                          <Link className="btn signal sm" to={`/watch/${s.id}`} onClick={() => isYoutubeVideo(s.videoId) && openPlayer(s)}>
                             <Radio aria-hidden="true" />
                             {t("live.join")}
                           </Link>

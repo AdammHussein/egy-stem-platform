@@ -2,7 +2,9 @@ import { useState } from "react";
 import { collection, deleteDoc, doc, getDoc, orderBy, query, where } from "firebase/firestore";
 import { ClipboardPaste, FileUp, ListChecks, LockOpen, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import { db } from "../../firebase/config";
-import { deleteQuiz, errorMessage, savePass, saveQuiz, saveQuizScores } from "../../firebase/api";
+import { errorMessage, savePass, saveQuiz, saveQuizScores } from "../../firebase/api";
+import { newsId, postNews } from "../../lib/news";
+import { moveToTrash } from "../../lib/trash";
 import { useI18n } from "../../i18n/I18nProvider";
 import { fromLocalInput, toLocalInput, toMillis } from "../../lib/data";
 import { useLive } from "../../lib/useFirestore";
@@ -134,13 +136,16 @@ function QuizForm({ courseId, scoring, initial, sessions, taken, started, onClos
     if (f.published && bad) return toast(t("quiz.fixFirst", { n: bad }));
     setBusy(true);
     try {
-      await saveQuiz({
+      const quizId = await saveQuiz({
         id: initial?.id, courseId, title: f.title.slice(0, 140), slot: Number(f.slot), published: f.published, items,
         durationMin: f.durationMin === "" ? null : Math.min(300, Math.max(1, Math.round(Number(f.durationMin) || 1))),
         openAt: f.openAt ? fromLocalInput(f.openAt).getTime() : null, dueAt: f.dueAt ? fromLocalInput(f.dueAt).getTime() : null,
         shuffle: f.shuffle, review: f.review && Boolean(f.dueAt), opens: f.opens || null, opened,
         pass: f.opens ? Math.min(100, Math.max(1, Math.round(Number(f.pass) || 60))) : null,
       });
+      if (f.published && !initial?.published) {
+        postNews({ courseId, kind: "quiz", refId: quizId, title: f.title, at: f.dueAt ? fromLocalInput(f.dueAt).getTime() : null, count: items.length, minutes: Number(f.durationMin) || null });
+      }
       toast(t("dash.saved"));
       onClose();
     } catch (err) {
@@ -275,7 +280,12 @@ export default function QuizzesTab({ courseId, course }) {
   };
   const remove = async (q) => {
     if (!window.confirm(`${t("teach.delete")}: ${q.title}?`)) return;
-    await deleteQuiz(q.id, sessions.filter((s) => s.needsQuiz === q.id).map((s) => s.id)).catch((err) => toast(errorMessage(err, t)));
+    try {
+      await moveToTrash({ kind: "quiz", title: q.title, courseId, paths: ["quizzes", "quizQuestions", "quizKeys"].map((n) => `${n}/${q.id}`), unlock: sessions.filter((s) => s.needsQuiz === q.id).map((s) => s.id), news: [newsId("quiz", q.id)] });
+      toast(t("bin.moved"));
+    } catch (err) {
+      toast(errorMessage(err, t));
+    }
   };
 
   if (quizzes.loading) return <Skeleton h={160} />;

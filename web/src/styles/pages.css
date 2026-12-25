@@ -298,3 +298,19 @@ details.panel > summary { cursor: pointer; }
 .ai-todo li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 12px; font-size: 0.875rem; }
 .ai-todo li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .mentee { scroll-margin-block-start: 90px; }
+/* A live class right now: the one red thing on the page */
+.now-cards { display: grid; gap: 12px; margin-block-end: 24px; }
+.now-card { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; border-radius: 18px; padding: 16px 20px; }
+.now-card h2 { font-size: 1.25rem; }
+.now-card > svg { width: 26px; height: 26px; color: var(--primary); flex: none; }
+.now-card .grow { min-width: 200px; }
+.now-card.is-live { background: #b3202f; color: #fff; box-shadow: 0 6px 0 #7d1420; }
+.now-card.is-live h2 { color: #fff; }
+.live-dot { width: 12px; height: 12px; border-radius: 50%; background: currentColor; flex: none; display: inline-block; animation: live-beat 1.6s ease-in-out infinite; }
+.live-tag { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; background: #b3202f; color: #fff; font-size: 0.75rem; font-weight: 600; vertical-align: middle; }
+.live-tag .live-dot { width: 8px; height: 8px; }
+.course-live { border-color: #b3202f; box-shadow: 0 0 0 2px #b3202f; }
+.session-list > li.is-live { background: var(--danger-soft); box-shadow: inset 4px 0 0 #b3202f; }
+[dir="rtl"] .session-list > li.is-live { box-shadow: inset -4px 0 0 #b3202f; }
+@keyframes live-beat { 50% { opacity: 0.35; transform: scale(0.8); } }
+@media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } }

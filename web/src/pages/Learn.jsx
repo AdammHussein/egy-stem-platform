@@ -11,12 +11,13 @@ import { useI18n } from "../i18n/I18nProvider";
 import { useLive } from "../lib/useFirestore";
 import { isEnrollmentActive, sessionState, toMillis } from "../lib/data";
 import { useNow } from "../lib/useNow";
-import { recordingReady } from "../lib/live";
+import { liveState, recordingReady } from "../lib/live";
 import { openInPlayer } from "../lib/desktop";
 import { useLocks } from "../lib/gate";
 import { getControls, onControls } from "../lib/zaki";
 import InstallHint from "../components/InstallHint";
 import NextSteps from "../components/NextSteps";
+import NowCard from "../components/NowCard";
 import Zaki from "../components/Zaki";
 import { Button, Empty, Field, Notice, Nodes, PageSkeleton, Pill, useToast } from "../components/ui";
 import { CourseCover } from "./Courses";
@@ -30,6 +31,13 @@ const BADGE_ICONS = {
   streak_7: Zap,
   course_complete: Trophy,
 };
+
+/** The live class, the next one and open quizzes of one course. */
+function CourseNow({ courseId, uid }) {
+  const { L } = useI18n();
+  const course = useLive(doc(db, "courses", courseId), `course-${courseId}`);
+  return course.data ? <NowCard courseId={courseId} courseTitle={L(course.data.title)} uid={uid} /> : null;
+}
 
 function CourseRow({ courseId, uid }) {
   const { t, L, fmtDate } = useI18n();
@@ -51,13 +59,14 @@ function CourseRow({ courseId, uid }) {
   const submitted = new Set((subs.data || []).map((x) => x.taskId));
   const upcoming = (tasks.data || []).filter((tk) => !submitted.has(tk.id) && toMillis(tk.dueAt) > now - 14 * 86400000).slice(0, 3);
 
+  const live = (sessions.data || []).find((x) => liveState(x, now) === "open");
   return (
-    <article className="panel flush">
+    <article className={`panel flush ${live ? "course-live" : ""}`}>
       <div className="learn-card">
         <CourseCover course={course.data} />
         <div className="stack" style={{ padding: 18, gap: 10 }}>
           <div className="row-between">
-            <h3><Link to={`/courses/${courseId}`}>{L(course.data.title)}</Link></h3>
+            <h3><Link to={`/courses/${courseId}`}>{L(course.data.title)}</Link>{live && <> <span className="live-tag"><span className="live-dot" aria-hidden="true" />{t(toMillis(live.liveAt) > now ? "now.soon" : "live.now")}</span></>}</h3>
             <Link className="btn primary sm" to={`/courses/${courseId}`}>{t("course.continue")}</Link>
           </div>
           {items.length > 0 && (
@@ -215,6 +224,8 @@ function Learn() {
           )}
         </div>
       )}
+
+      {active.map((e) => <CourseNow key={e.id} courseId={e.courseId} uid={user.uid} />)}
 
       <div className="dash-grid">
         <section className="stack" aria-labelledby="my-courses">

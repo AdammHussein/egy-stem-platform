@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { deviceName, joinDevices, listDevices } from "../../shared/logic/devices.js";
+import { deviceName, joinDevices, listDevices, nextMove } from "../../shared/logic/devices.js";
 
 const at = (n) => ({ toMillis: () => n });
 const NOW = 1e12;
@@ -40,4 +40,11 @@ test("device names", () => {
   assert.equal(deviceName(`${w} Edg/140.0`), "Edge · Windows");
   assert.equal(deviceName("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Version/18.0 Mobile Safari/604.1"), "Safari · iPhone");
   assert.equal(deviceName("Mozilla/5.0 (Linux; Android 14; K) Chrome/140.0 Mobile Safari/537.36 EGYSTEMApp/1.0"), "EGY STEM · Android");
+});
+test("the account moves twice in seven days", () => {
+  const D = 86400000;
+  assert.equal(nextMove(undefined, NOW), 0);
+  assert.equal(nextMove({ moves: { last: at(NOW - D), prev: null } }, NOW), 0);
+  assert.equal(nextMove({ moves: { last: at(NOW - D), prev: at(NOW - 3 * D) } }, NOW), NOW + 4 * D);
+  assert.equal(nextMove({ moves: { last: at(NOW - D), prev: at(NOW - 8 * D) } }, NOW), 0);
 });

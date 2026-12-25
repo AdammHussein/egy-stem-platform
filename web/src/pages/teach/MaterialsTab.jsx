@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { addDoc, collection, deleteDoc, doc, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
+import { addDoc, collection, doc, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
 import { FileText, FileUp, Pencil, Plus, Trash2 } from "lucide-react";
 import { db } from "../../firebase/config";
 import { useI18n } from "../../i18n/I18nProvider";
 import { useLive } from "../../lib/useFirestore";
+import { moveToTrash } from "../../lib/trash";
 import { useNoStrayDrops } from "../../lib/useNoStrayDrops";
 import { Button, Empty, Field, Notice, useToast } from "../../components/ui";
 
@@ -112,7 +113,7 @@ export default function MaterialsTab({ courseId }) {
                   type="button"
                   className="icon-btn"
                   aria-label={`${t("teach.delete")}: ${m.title}`}
-                  onClick={() => window.confirm(`${t("teach.delete")}: ${m.title}?`) && deleteDoc(doc(db, "courseMaterials", m.id))}
+                  onClick={() => window.confirm(`${t("teach.delete")}: ${m.title}?`) && moveToTrash({ kind: "material", title: m.title, courseId, paths: [`courseMaterials/${m.id}`] }).then(() => toast(t("bin.moved")), () => toast(t("err.generic")))}
                 >
                   <Trash2 aria-hidden="true" />
                 </button>

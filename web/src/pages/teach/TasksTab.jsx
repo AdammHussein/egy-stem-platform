@@ -1,11 +1,14 @@
 import { useState } from "react";
-import { Timestamp, addDoc, collection, deleteDoc, doc, orderBy, query, updateDoc, where } from "firebase/firestore";
+import { Timestamp, addDoc, collection, doc, orderBy, query, updateDoc, where } from "firebase/firestore";
 import { ClipboardList, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
 import { db } from "../../firebase/config";
 import { useI18n } from "../../i18n/I18nProvider";
 import { useLive } from "../../lib/useFirestore";
 import { fromLocalInput, toLocalInput, toMillis } from "../../lib/data";
 import { useNow } from "../../lib/useNow";
+import { newsId, postNews } from "../../lib/news";
+import { moveToTrash } from "../../lib/trash";
+import { errorMessage } from "../../firebase/api";
 import { scoringOf, taskSlots } from "../../../../shared/logic/score.js";
 import { Button, Empty, Field, Notice, Pill, useToast } from "../../components/ui";
 
@@ -49,7 +52,10 @@ function TaskForm({ courseId, initial, sessions, points, slot, onClose }) {
     };
     try {
       if (initial) await updateDoc(doc(db, "tasks", initial.id), data);
-      else await addDoc(collection(db, "tasks"), data);
+      else {
+        const ref = await addDoc(collection(db, "tasks"), data);
+        postNews({ courseId, kind: "task", refId: ref.id, title: data.title, at: data.dueAt.toMillis(), points: data.maxScore });
+      }
       onClose();
     } catch {
       toast(t("err.generic"));
@@ -109,6 +115,7 @@ function TaskForm({ courseId, initial, sessions, points, slot, onClose }) {
 
 export default function TasksTab({ courseId, course }) {
   const { t, fmtDate } = useI18n();
+  const toast = useToast();
   const now = useNow();
   const tasks = useLive(query(collection(db, "tasks"), where("courseId", "==", courseId), orderBy("dueAt")), `tasks-${courseId}`);
   const sessions = useLive(query(collection(db, "sessions"), where("courseId", "==", courseId), orderBy("order")), `sessions-${courseId}`);
@@ -121,7 +128,12 @@ export default function TasksTab({ courseId, course }) {
 
   const remove = async (task) => {
     if (!window.confirm(`${t("teach.delete")}: ${task.title}?`)) return;
-    await deleteDoc(doc(db, "tasks", task.id));
+    try {
+      await moveToTrash({ kind: "task", title: task.title, courseId, paths: [`tasks/${task.id}`], news: [newsId("task", task.id)] });
+      toast(t("bin.moved"));
+    } catch (err) {
+      toast(errorMessage(err, t));
+    }
   };
 
   return (

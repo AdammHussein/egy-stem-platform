@@ -8,7 +8,7 @@ import { useLive } from "../lib/useFirestore";
 import { useNow } from "../lib/useNow";
 import { isEnrollmentActive, toMillis, whatsappLink } from "../lib/data";
 import { loadStudentBook } from "../lib/gradebook";
-import { taskState } from "../../../shared/logic/mentor.js";
+import { byNeed, taskState } from "../../../shared/logic/mentor.js";
 import { Button, Empty, Notice, PageSkeleton, Pill, Skeleton } from "../components/ui";
 import CourseReport, { Total } from "../components/CourseReport";
 import MentorAssistant from "../components/MentorAssistant";
@@ -68,6 +68,7 @@ function Student({ s, now, onSaved }) {
   const { can } = useAuth();
   const [showGrades, showAttendance] = [can("grades"), can("attendance")];
   const waiting = s.tasks.filter((x) => x.state === "toGrade").length;
+  const late = s.tasks.filter((x) => x.state === "late").length;
   return (
     <details className="panel mentee" id={keyOf(s)}>
       <summary>
@@ -77,6 +78,7 @@ function Student({ s, now, onSaved }) {
         </span>
         <span className="row">
           {waiting > 0 && <Pill tone="warn" icon={false}>{t("mentor.ai.toGrade", { n: waiting })}</Pill>}
+          {late > 0 && <Pill tone="bad" icon={false}>{t("mentor.ai.late", { n: late })}</Pill>}
           {s.score && <Total score={s.book.score} />}
         </span>
       </summary>
@@ -97,6 +99,7 @@ export default function Mentor() {
   const now = useNow();
   const mine = useLive(query(collection(db, "mentoring"), where("mentorUids", "array-contains", user.uid)), `mentees-${user.uid}`);
   const pairs = (mine.data || []).flatMap((m) => Object.entries(m.mentors).filter(([, uid]) => uid === user.uid).map(([courseId]) => ({ uid: m.id, courseId })));
+  const [order, setOrder] = useState(null);
   const [loaded, setLoaded] = useState({}); // key -> student | null | "error"
   const may = { showGrades: can("grades"), showAttendance: can("attendance"), talks: can("messages"), corrects: can("correct") };
   const wanted = JSON.stringify([pairs, may]);
@@ -111,6 +114,9 @@ export default function Mentor() {
   if (mine.loading) return <PageSkeleton />;
   const students = pairs.map((p) => loaded[keyOf(p)]).filter((s) => s && s !== "error").map((s) => ({ ...s, course: s.courseTitle?.en || s.courseTitle?.ar || s.courseId }));
   const ready = pairs.every((p) => keyOf(p) in loaded);
+  // Put in order once, so nobody moves while the mentor is working through the list.
+  if (ready && pairs.length && (!order || order.wanted !== wanted)) setOrder({ wanted, keys: [...students].sort(byNeed).map(keyOf) });
+  const place = (p) => { const i = order?.keys.indexOf(keyOf(p)) ?? -1; return i < 0 ? 1e6 : i; };
   const show = (s) => {
     const el = document.getElementById(keyOf(s));
     if (!el) return;
@@ -122,7 +128,7 @@ export default function Mentor() {
       <div className="page-head"><h1>{t("mentor.title")}</h1></div>
       {pairs.length === 0 ? <Empty icon={Users}>{t("mentor.none")}</Empty> : (
         <div className="stack">
-          {pairs.map((p) => {
+          {[...pairs].sort((a, b) => place(a) - place(b)).map((p) => {
             const s = loaded[keyOf(p)];
             if (s === undefined) return <Skeleton key={keyOf(p)} h={72} />;
             if (s === null) return null;

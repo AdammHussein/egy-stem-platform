@@ -108,7 +108,7 @@ export function GradeForm({ task, uid, submission, grade, suggestion, asMentor =
   );
 }
 
-export default function GradingTab({ courseId }) {
+export default function GradingTab({ courseId, grading }) {
   const { t, fmtDate } = useI18n();
   const toast = useToast();
   const [asking, setAsking] = useState(false);
@@ -161,6 +161,7 @@ export default function GradingTab({ courseId }) {
     try {
       for (const { uid, grade: g } of drafts) await saveGrade({ task, uid, score: g.score, bonus: g.bonus, feedback: g.feedback, published: true, hasSubmission: true, notify: true });
       toast(t("admin.done"));
+      grading.refresh();
     } catch {
       toast(t("err.generic"));
     } finally {
@@ -173,7 +174,11 @@ export default function GradingTab({ courseId }) {
       <Field label={t("teach.allTasks")}>
         <select className="select" style={{ maxWidth: 480 }} value={taskId} onChange={(e) => { setTaskId(e.target.value); setOpen(null); }}>
           <option value="">—</option>
-          {(tasks.data || []).map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}
+          {(tasks.data || []).map((x) => {
+            const c = grading.counts[x.id];
+            const waits = [c?.toGrade > 0 && t("teach.nToGrade", { n: c.toGrade }), c?.toPublish > 0 && t("teach.nToPublish", { n: c.toPublish })].filter(Boolean).join(t("common.comma"));
+            return <option key={x.id} value={x.id}>{waits ? `${x.title} (${waits})` : x.title}</option>;
+          })}
         </select>
       </Field>
       {task && waiting.length > 0 && (
@@ -220,7 +225,7 @@ export default function GradingTab({ courseId }) {
               </button>
               {open === uid && (
                 <div style={{ paddingBlockStart: 14 }}>
-                  <GradeForm task={task} uid={uid} submission={sub} grade={grade} suggestion={suggestionFor({ uid, sub })} />
+                  <GradeForm task={task} uid={uid} submission={sub} grade={grade} suggestion={suggestionFor({ uid, sub })} onSaved={grading.refresh} />
                 </div>
               )}
             </li>

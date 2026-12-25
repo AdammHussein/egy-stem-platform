@@ -268,8 +268,32 @@ describe("live attendance", () => {
   });
 });
 
+describe("news, and the bin", () => {
+  const item = (over = {}) => ({ courseId: "arduino", kind: "quiz", refId: "q9", sessionId: null, title: "Quiz 9", at: null, count: 5, minutes: 10, points: null, note: null, by: "teach", createdAt: ts(), ...over });
+  test("course staff post news, and only the course's students read it", async () => {
+    await assertSucceeds(setDoc(doc(as("teach"), "news/quiz_q9"), item()));
+    const of = (who) => getDocs(query(collection(as(who), "news"), where("courseId", "==", "arduino")));
+    await assertSucceeds(of("alice"));
+    await assertFails(of("stranger"));
+    await assertFails(setDoc(doc(as("alice"), "news/quiz_q8"), item({ refId: "q8", by: "alice" })));
+    for (const bad of [{ kind: "ad" }, { refId: "other" }, { title: "" }, { extra: 1 }]) await assertFails(setDoc(doc(as("teach"), "news/quiz_q9"), item(bad)));
+    await assertSucceeds(setDoc(doc(as("alice"), "newsSeen/alice"), { at: ts() }));
+    await assertFails(getDoc(doc(as("teach"), "newsSeen/alice")));
+  });
+  test("deleting goes through the bin, which only an admin opens", async () => {
+    await put("tasks/t9", { courseId: "arduino", title: "Old task", description: "", dueAt: at(1), maxScore: 10, links: [] });
+    const entry = (by) => ({ kind: "task", title: "Old task", courseId: "arduino", items: [{ path: "tasks/t9", data: { title: "Old task" } }], unlock: [], by, deletedAt: ts() });
+    const bin = (who) => { const db = as(who); const b = writeBatch(db); b.set(doc(db, "trash/x1"), entry(who)); b.delete(doc(db, "tasks/t9")); b.delete(doc(db, "news/task_t9")); return b.commit(); };
+    await assertFails(bin("alice"));
+    await assertSucceeds(bin("teach"));
+    for (const who of ["teach", "alice"]) { await assertFails(getDoc(doc(as(who), "trash/x1"))); await assertFails(deleteDoc(doc(as(who), "trash/x1"))); }
+    await assertSucceeds(getDocs(collection(admin(), "trash")));
+    await assertSucceeds(deleteDoc(doc(admin(), "trash/x1")));
+  });
+});
+
 describe("deleting an account", () => {
-  const own = ["users/alice", "studentInfo/alice", "contacts/alice", "loginEmails/alice", "signIns/alice", "studentIds/alice", "mentoring/alice", "consents/alice", "activity/alice", "roles/alice", "applications/alice"];
+  const own = ["users/alice", "studentInfo/alice", "contacts/alice", "loginEmails/alice", "signIns/alice", "studentIds/alice", "mentoring/alice", "consents/alice", "activity/alice", "roles/alice", "applications/alice", "newsSeen/alice"];
   const lists = ["enrollments", "enrollmentRequests", "phones", "attendance", "attendanceMarks", "progress", "submissions", "submissionFiles", "grades", "courseScores", "quizAttempts", "quizPasses", "comments", "certificates", "certificateFiles", "feedback", "leaderboard", "notifications", "sendLog", "aiLogs", "aiFlags", "aiSuggestions"];
   const all = [...own, ...lists.map((n) => `${n}/x_alice`), "messages/m1"];
   const fill = () => Promise.all([...own.map((p) => put(p, { name: "Alice", web: {}, app: {}, out: [] })), ...lists.map((n) => put(`${n}/x_alice`, { uid: "alice", courseId: "arduino" })), put("messages/m1", { toUid: "alice", fromUid: "teach" })]);

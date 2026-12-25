@@ -638,8 +638,29 @@ describe("student records, mentors, attendance marks and course scores", () => {
     await assertFails(opens(from("alice", 2)));
     await assertFails(save(from("alice", 2), { web: { 2: now("b") }, out: ["2"] })); // ended: it can't come back
     await assertFails(save(from("alice", 4), { web: { 4: now("b") } })); // nor clear that list
-    await assertSucceeds(save(from("alice", 4), { web: { 4: now("b") }, out: ["2"] })); // logging in again is fine
+    await assertFails(save(from("alice", 4), { web: { 4: now("b") }, out: ["2"] })); // another device's place needs a move
+    await assertFails(save(from("alice", 4), { out: ["2"] })); // nor throwing the other one out first
+    await assertSucceeds(save(from("alice", 4), { web: { 4: now("a") }, out: ["2"] })); // the same browser again is fine
     await assertFails(deleteDoc(doc(from("alice", 4), "signIns/alice")));
+  });
+  test("moving the account to another device: twice in seven days", async () => {
+    const from = (at) => env.authenticatedContext("alice", { auth_time: at }).firestore();
+    const ago = (d) => Timestamp.fromMillis(Date.now() - d * DAY);
+    const at = (id) => ({ id, name: "Chrome", seen: ago(1) });
+    const move = (sid, prev, over) => setDoc(doc(from(sid), "signIns/alice"), { web: { [sid]: { id: `d${sid}`, name: "Chrome", seen: serverTimestamp() } }, app: {}, out: [], moves: { last: serverTimestamp(), prev }, ...over });
+    const has = (moves) => put("signIns/alice", { web: { 1: at("a") }, app: {}, out: [], ...(moves && { moves }) });
+    await has();
+    await assertFails(move(2, ago(9))); // the times must be true
+    await assertFails(move(2, null, { web: { 1: at("a"), 2: { id: "d2", name: "Chrome", seen: serverTimestamp() } } })); // still one at a time
+    await assertSucceeds(move(2, null));
+    await assertFails(getDoc(doc(from(1), "tasks/t1")));
+    await assertSucceeds(getDoc(doc(from(2), "tasks/t1")));
+    const last = ago(2);
+    await has({ last, prev: ago(5) });
+    await assertFails(move(3, last)); // the third in a week
+    await assertFails(move(3, last, { moves: { last: null, prev: null } }));
+    await has({ last, prev: ago(8) });
+    await assertSucceeds(move(3, last));
   });
   test("WhatsApp: the student, admins and that student's mentor", async () => {
     await assertSucceeds(setDoc(doc(as.alice(), "contacts/alice"), { whatsapp: "+201001234560", updatedAt: serverTimestamp() }));

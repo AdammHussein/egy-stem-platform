@@ -88,3 +88,6 @@ Don't promise that recording is impossible.
 - **Mixed order** is worked out in the browser from the student's own id. It makes copying from a neighbour harder, but a student who reads the page's data can see the original order.
 - **Right answers** open only after the closing time, only when the instructor chose so, and only to students who took the quiz.
 - **Handouts** can be downloaded and shared by any enrolled student: a PDF can't be protected like the video. Each one takes up to 5 MB of the database's free 1 GB, and every student who opens it counts toward the free 10 GB of downloads a month.
+- **Moving to another device:** a student can take over their own account from a new device twice in any 7 days. The rules keep the times, so the page can't be used to do it more often.
+- **Bin:** staff delete by moving records to `trash`, which only admins can open. Nothing runs on a server, so records older than 30 days are cleared when an admin opens the bin. Direct deletes with the staff member's own sign-in are still possible outside the site.
+- **Alerts** show only while the site is open in the browser. Real phone notifications need a server (Blaze).

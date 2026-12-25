@@ -4,7 +4,7 @@ import { db } from "../firebase/config";
 import { joinThisDevice } from "../firebase/api";
 import { desktop, protectedApp } from "../lib/desktop";
 import { getDeviceId } from "../lib/data";
-import { deviceName, isListed, joinDevices, listDevices } from "../../../shared/logic/devices.js";
+import { deviceName, isListed, joinDevices, listDevices, nextMove } from "../../../shared/logic/devices.js";
 
 const LEAVING = "signedOutSid";
 
@@ -36,8 +36,9 @@ export function useDevice({ uid, sid, on, onOut }) {
         if (snap.metadata.fromCache && !snap.exists()) return setDevice({ state: "in" }); // offline: the server still decides
         const data = snap.data();
         const { state, next } = joinDevices(data, me);
-        if (state === "out" || (wasIn && !isListed(data, sid))) return out.current();
-        if (state === "full") return setDevice({ state, list: listDevices(data) });
+        if (state === "out") return out.current("out");
+        if (wasIn && !isListed(data, sid)) return out.current(listDevices(data).length ? "moved" : "out");
+        if (state === "full") return setDevice({ state, list: listDevices(data), nextMove: nextMove(data) });
         if (next) await joinThisDevice(uid, me).catch(() => {}); // refused or offline: the page opens and the server decides
         wasIn = !next || wasIn;
         setDevice({ state: "in" });

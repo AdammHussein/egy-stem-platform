@@ -39,6 +39,8 @@ function useAction(onDone) {
   return [busy, run];
 }
 
+const PAGE = 50;
+
 const Wa = ({ n }) => n ? <a className="link num" dir="ltr" href={whatsappLink(n)} target="_blank" rel="noreferrer">{n}</a> : null;
 
 /** New students asking to join a course, and parents' consents waiting for a call. */
@@ -49,6 +51,17 @@ function Waiting({ records, title, reload }) {
   const [busy, run] = useAction(reload);
   const requests = [...(reqs.data || [])].sort((a, b) => toMillis(a.createdAt) - toMillis(b.createdAt));
   const waiting = consents.data || [];
+  const [off, setOff] = useState([]); // unticked ones, so new requests start ticked only when "all" was chosen
+  const [picking, setPicking] = useState(false);
+  const [at, setAt] = useState(0);
+  const chosen = picking ? requests.filter((r) => !off.includes(r.id)) : [];
+  const acceptAll = (mode) => window.confirm(t("staff.acceptSure", { n: chosen.length, mode: t(`feed.${mode}`) })) && run(`all${mode}`, async () => {
+    for (const [i, r] of chosen.entries()) {
+      setAt(i + 1);
+      await setEnrollment({ uid: r.uid, courseId: r.courseId, active: true, mode });
+    }
+    setPicking(false);
+  }).finally(() => setAt(0));
   const who = (uid) => {
     const r = records[uid];
     return <><strong dir="auto">{r?.nameEn || r?.name || uid.slice(0, 8)}</strong>{r?.ageGroup && <span className="tiny muted num" dir="ltr"> {r.ageGroup}</span>}</>;
@@ -58,15 +71,27 @@ function Waiting({ records, title, reload }) {
   return (
     <section className="stack" style={{ gap: 12 }} aria-labelledby="waiting">
       <h2 id="waiting" className="row" style={{ gap: 8 }}>{t("admin.requests")} {requests.length > 0 && <Pill tone="info" icon={false}><span className="num">{requests.length}</span></Pill>}</h2>
+      {requests.length > 1 && (
+        <div className="row">
+          <label className="check"><input type="checkbox" checked={picking && chosen.length === requests.length} disabled={at > 0} onChange={(e) => { setPicking(e.target.checked); setOff([]); }} /><span>{t("staff.pickAll", { n: requests.length })}</span></label>
+          {chosen.length > 0 && MODES.map((mode) => <Button key={mode} size="sm" variant={mode === "full" ? "primary" : "secondary"} disabled={at > 0} loading={busy === `all${mode}`} onClick={() => acceptAll(mode)}>{t(`staff.acceptAll.${mode}`, { n: chosen.length })}</Button>)}
+          {at > 0 && <span className="small muted num" role="status">{at} / {chosen.length}</span>}
+        </div>
+      )}
       {requests.length === 0 ? <p className="small muted">{t("admin.noRequests")}</p> : (
         <ul className="panel flush list">
           {requests.map((r) => (
             <li key={r.id} className="row-between">
+              <div className="row" style={{ gap: 12, flexWrap: "nowrap" }}>
+              {requests.length > 1 && <input type="checkbox" aria-label={records[r.uid]?.name || r.uid} disabled={at > 0} checked={picking && !off.includes(r.id)} onChange={(e) => {
+                if (!picking) { setPicking(true); setOff(requests.filter((x) => x.id !== r.id).map((x) => x.id)); } else setOff((x) => (e.target.checked ? x.filter((id) => id !== r.id) : [...x, r.id]));
+              }} />}
               <div className="stack" style={{ gap: 2 }}>
                 <span>{who(r.uid)}</span>
                 <span className="small">{title(r.courseId)}</span>
                 <span className="tiny muted">{fmtDate(r.createdAt)}{about(records[r.uid]) && ` · ${about(records[r.uid])}`}</span>
                 <Wa n={records[r.uid]?.whatsapp} />
+              </div>
               </div>
               <div className="row">
                 {MODES.map((mode) => (
@@ -200,6 +225,7 @@ export default function StudentsPage({ courses }) {
   const [data, setData] = useState(null);
   const [q, setQ] = useState("");
   const [courseId, setCourseId] = useState("");
+  const [page, setPage] = useState(0);
   const [open, setOpen] = useState(null);
   const [editing, setEditing] = useState(false);
   const show = (uid, edit = false) => { setOpen(uid); setEditing(edit); };
@@ -220,6 +246,9 @@ export default function StudentsPage({ courses }) {
   const found = data.list.filter((r) => (!courseId || (courseId === "-" ? !r.courseIds.length : r.courseIds.includes(courseId)))
     && (!needle || [r.code, r.name, r.nameAr, r.nameEn, r.email, r.whatsapp, r.school].some((v) => String(v || "").toLowerCase().includes(needle))));
 
+  const pages = Math.ceil(found.length / PAGE);
+  const here = Math.min(page, Math.max(0, pages - 1));
+
   return (
     <div className="stack" style={{ gap: 32 }}>
       <Waiting records={data.records} title={title} reload={reload} />
@@ -227,8 +256,8 @@ export default function StudentsPage({ courses }) {
         <h2 id="all-students">{t("staff.allStudents")}</h2>
         <div className="row">
           <label className="sr-only" htmlFor="rec-q">{t("staff.search")}</label>
-          <input id="rec-q" type="search" className="input grow" style={{ maxWidth: 340 }} placeholder={t("staff.search")} value={q} onChange={(e) => setQ(e.target.value)} />
-          <select className="select" style={{ maxWidth: 260 }} aria-label={t("admin.courses")} value={courseId} onChange={(e) => setCourseId(e.target.value)}>
+          <input id="rec-q" type="search" className="input grow" style={{ maxWidth: 340 }} placeholder={t("staff.search")} value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} />
+          <select className="select" style={{ maxWidth: 260 }} aria-label={t("admin.courses")} value={courseId} onChange={(e) => { setCourseId(e.target.value); setPage(0); }}>
             <option value="">{t("info.allCourses")}</option>
             <option value="-">{t("staff.noCourse")}</option>
             {courses.map((c) => <option key={c.id} value={c.id}>{L(c.title)}</option>)}
@@ -250,7 +279,7 @@ export default function StudentsPage({ courses }) {
             <table className="table sheet">
               <thead><tr>{COLUMNS.map((k) => <th key={k} scope="col">{t(`info.${k}`)}</th>)}<th scope="col" className="stick-end"><span className="sr-only">{t("out.title")}</span></th></tr></thead>
               <tbody>
-                {found.map((r) => (
+                {found.slice(here * PAGE, (here + 1) * PAGE).map((r) => (
                   <Fragment key={r.uid}>
                     <tr>
                       <td className="num" dir="ltr">{r.code || <span className="muted">—</span>}</td>
@@ -287,6 +316,13 @@ export default function StudentsPage({ courses }) {
               </tbody>
             </table>
           </div>
+        )}
+        {pages > 1 && (
+          <nav className="row" aria-label={t("staff.allStudents")}>
+            <Button size="sm" variant="secondary" disabled={here === 0} onClick={() => setPage(here - 1)}>{t("staff.prev")}</Button>
+            <span className="small num">{t("staff.pageOf", { n: here + 1, of: pages })}</span>
+            <Button size="sm" variant="secondary" disabled={here === pages - 1} onClick={() => setPage(here + 1)}>{t("staff.next")}</Button>
+          </nav>
         )}
       </section>
     </div>

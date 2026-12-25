@@ -3,6 +3,7 @@ import { FileUp, Trash2 } from "lucide-react";
 import { errorMessage } from "../firebase/api";
 import { useI18n } from "../i18n/I18nProvider";
 import { MAX_HANDOUTS, addHandout, handoutsOf, openHandout, removeHandouts } from "../lib/handouts";
+import { postNews } from "../lib/news";
 import { useLive } from "../lib/useFirestore";
 import { useNoStrayDrops } from "../lib/useNoStrayDrops";
 import { OneFile } from "./TaskFiles";
@@ -37,7 +38,10 @@ export function HandoutsEditor({ session }) {
     setBusy(true);
     const now = [...list];
     try {
-      for (const f of files) now.push(await addHandout(session, f, now));
+      for (const f of files) {
+        now.push(await addHandout(session, f, now));
+        postNews({ courseId: session.courseId, kind: "file", refId: now.at(-1).id, sessionId: session.id, title: f.name, note: session.title });
+      }
     } catch (err) {
       setError(["many", "type", "size", "unreadable"].includes(err.message) ? t(`handouts.${err.message}`) : errorMessage(err, t));
     } finally {

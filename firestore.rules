@@ -228,6 +228,23 @@ service cloud.firestore {
             after[sid()].keys().hasOnly(['id', 'name', 'seen']) && str(after[sid()].id, 1, 80) && str(after[sid()].name, 1, 60)
             && after[sid()].seen == request.time));
       }
+      // Taking the place of another device: twice in any 7 days. moves = { last, prev }, the times of the last two.
+      // The same browser signing in again, and logging out, are free.
+      function noMoves() { return { 'last': null, 'prev': null }; }
+      function moved() {
+        let old = resource.data.get('moves', noMoves());
+        let now = request.resource.data.get('moves', noMoves());
+        return now.keys().hasOnly(['last', 'prev']) && now.last == request.time && now.prev == old.last
+          && (old.prev == null || request.time > old.prev + duration.value(7, 'd'));
+      }
+      function takesPlace() {
+        let before = resource.data.web.values().concat(resource.data.app.values());
+        let after = request.resource.data.web.values().concat(request.resource.data.app.values());
+        let listed = sid() in resource.data.web || sid() in resource.data.app;
+        let same = request.resource.data.get('moves', noMoves()) == resource.data.get('moves', noMoves());
+        return (same && (listed || before.size() == 0 || (after.size() == 1 && before.size() == 1 && before[0].id == after[0].id)))
+          || (!listed && after.size() == 1 && moved());
+      }
       function dropsOnly(kind) {
         let d = request.resource.data[kind].diff(resource.data[kind]);
         return d.addedKeys().size() == 0 && d.changedKeys().size() == 0;
@@ -236,9 +253,9 @@ service cloud.firestore {
       allow create: if signedIn() && me() == userId && !exists(docPath('removed', userId))
         && request.resource.data.keys().hasOnly(['web', 'app', 'out']) && request.resource.data.out == []
         && mine('web', {}) && mine('app', {});
-      allow update: if signedIn() && request.resource.data.keys().hasOnly(['web', 'app', 'out']) && (
+      allow update: if signedIn() && request.resource.data.keys().hasOnly(['web', 'app', 'out', 'moves']) && (
         (me() == userId && request.resource.data.out == resource.data.out && !(sid() in resource.data.out)
-          && mine('web', resource.data.web) && mine('app', resource.data.app))
+          && mine('web', resource.data.web) && mine('app', resource.data.app) && takesPlace())
         // Admins end sign-ins, and never add one.
         || (isAdmin() && dropsOnly('web') && dropsOnly('app') && request.resource.data.out is list && request.resource.data.out.size() <= 50));
       allow delete: if erases(userId);
@@ -932,6 +949,38 @@ service cloud.firestore {
       allow update: if false;
       allow delete: if signedIn() && (teaches(resource.data.courseId) || resource.data.uid == me());
     }
+    // news/{kind}_{refId}: something new in a course, written as staff save it. One record for the whole course.
+    match /news/{newsId} {
+      allow read: if signedIn() && (teaches(resource.data.courseId) || enrolled(resource.data.courseId));
+      allow create, update: if edits(request.resource.data.courseId, 'content')
+        && (resource == null || resource.data.courseId == request.resource.data.courseId)
+        && request.resource.data.keys().hasOnly(['courseId', 'kind', 'refId', 'sessionId', 'title', 'at', 'count', 'minutes', 'points', 'note', 'by', 'createdAt'])
+        && request.resource.data.kind in ['live', 'session', 'video', 'file', 'quiz', 'task']
+        && str(request.resource.data.refId, 1, 120) && newsId == request.resource.data.kind + '_' + request.resource.data.refId
+        && str(request.resource.data.title, 1, 140) && optStr(request.resource.data, 'note', 140) && optStr(request.resource.data, 'sessionId', 120)
+        && (request.resource.data.at == null || request.resource.data.at is timestamp)
+        && request.resource.data.by == me() && request.resource.data.createdAt == request.time;
+      allow delete: if isStaff() && (resource == null || edits(resource.data.courseId, 'content'));
+    }
+    match /newsSeen/{userId} {
+      allow read: if signedIn() && me() == userId;
+      allow create, update: if signedIn() && me() == userId
+        && request.resource.data.keys().hasOnly(['at']) && request.resource.data.at == request.time;
+      allow delete: if erases(userId);
+    }
+
+    // trash/{id}: what course staff deleted, kept 30 days. Staff can only put things in; an admin restores or clears.
+    match /trash/{id} {
+      allow read, delete: if isAdmin();
+      allow create: if edits(request.resource.data.courseId, 'content')
+        && request.resource.data.keys().hasOnly(['kind', 'title', 'courseId', 'items', 'unlock', 'by', 'deletedAt'])
+        && request.resource.data.kind in ['session', 'task', 'quiz', 'material']
+        && str(request.resource.data.title, 0, 200)
+        && request.resource.data.items is list && request.resource.data.items.size() >= 1 && request.resource.data.items.size() <= 3
+        && request.resource.data.unlock is list && request.resource.data.unlock.size() <= 50
+        && request.resource.data.by == me() && request.resource.data.deletedAt == request.time;
+    }
+
     // When a staff member last looked at the comments, for the dot on their menu.
     match /staffSeen/{userId} {
       allow read: if signedIn() && me() == userId;
