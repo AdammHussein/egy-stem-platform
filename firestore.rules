@@ -99,6 +99,8 @@ service cloud.firestore {
     function mentors(uid, courseId) {
       return isMentor() && exists(docPath('mentoring', uid)) && mentoringOf(uid).mentors.get(courseId, '') == me();
     }
+    // Correcting: attendance, quizzes and scores of their own students. Publishing stays with the instructor.
+    function corrects(uid, courseId) { return can('correct') && mentors(uid, courseId); }
     function mentorsStudent(uid) {
       return isMentor() && exists(docPath('mentoring', uid)) && me() in mentoringOf(uid).mentorUids;
     }
@@ -273,14 +275,13 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // studentIds/{uid}: { code: 'EG26-0001' }. An admin's page gives the next number, once, and it never changes.
+    // studentIds/{uid}: { code: '2562ES' }. An admin's page gives the next number in the course's own style, and an admin may change it.
     match /studentIds/{userId} {
       allow read: if signedIn() && (me() == userId || isStaff() || mentorsStudent(userId));
-      allow create: if isAdmin()
+      allow create, update: if isAdmin()
         && request.resource.data.keys().hasOnly(['code', 'createdAt'])
-        && request.resource.data.code.matches('^EG[0-9]{2}-[0-9]{4,6}$')
+        && request.resource.data.code is string && request.resource.data.code.matches('^[A-Z0-9][A-Z0-9-]{1,23}$')
         && request.resource.data.createdAt == request.time;
-      allow update: if false;
       allow delete: if erases(userId);
     }
     match /counters/{id} {
@@ -397,13 +398,20 @@ service cloud.firestore {
         || isAdmin()
         || (isInstructor() && me() in resource.data.get('instructorIds', []));
       function validScoring(d) { return !('scoring' in d) || (d.scoring is map && d.scoring.size() <= 12); }
-      allow create: if isAdmin() && validCover(request.resource.data) && validScoring(request.resource.data);
+      // links: the websites and programs the course uses, as [{ title, url, note }]. The page shows https ones only.
+      function validExtras(d) {
+        return (!('links' in d) || (d.links is list && d.links.size() <= 20))
+          && (d.get('studentIds', null) == null || (d.studentIds.keys().hasOnly(['keyword', 'start', 'after'])
+            && d.studentIds.keyword is string && d.studentIds.keyword.matches('^[A-Z0-9-]{1,10}$')
+            && d.studentIds.start is string && d.studentIds.start.matches('^[0-9]{1,8}$') && d.studentIds.after is bool));
+      }
+      allow create: if isAdmin() && validCover(request.resource.data) && validScoring(request.resource.data) && validExtras(request.resource.data);
       allow delete: if isAdmin();
       // Instructors may edit descriptive fields of courses they teach, never instructorIds/published/price.
       // stats = the student and at-risk counts their dashboard works out.
-      allow update: if validCover(request.resource.data) && validScoring(request.resource.data) && (isAdmin()
-        || (teaches(courseId) && changed().hasOnly(['title', 'description', 'outcomes', 'coverUrl', 'updatedAt', 'stats', 'scoring'])
-          && (!changed().hasAny(['title', 'description', 'outcomes', 'coverUrl']) || can('content'))
+      allow update: if validCover(request.resource.data) && validScoring(request.resource.data) && validExtras(request.resource.data) && (isAdmin()
+        || (teaches(courseId) && changed().hasOnly(['title', 'description', 'outcomes', 'coverUrl', 'updatedAt', 'stats', 'scoring', 'links'])
+          && (!changed().hasAny(['title', 'description', 'outcomes', 'coverUrl', 'links']) || can('content'))
           && (!changed().hasAny(['scoring']) || can('grades'))));
     }
 
@@ -432,6 +440,22 @@ service cloud.firestore {
       allow update: if edits(resource.data.courseId, 'content')
         && request.resource.data.courseId == resource.data.courseId
         && validLiveLink(request.resource.data);
+      allow delete: if edits(resource.data.courseId, 'content');
+    }
+
+    // sessionExtras/{sessionId}: short YouTube videos that go with a lecture. Kept apart from the public session like its own link.
+    match /sessionExtras/{sessionId} {
+      function okVideo(l, i) {
+        return l.size() <= i || (l[i].keys().hasOnly(['title', 'youtubeId']) && str(l[i].title, 1, 140)
+          && l[i].youtubeId is string && l[i].youtubeId.matches('^[A-Za-z0-9_-]{11}$'));
+      }
+      allow read: if signedIn() && resource != null && (teaches(resource.data.courseId) || opened(resource.data.courseId, sessionId));
+      allow create, update: if edits(request.resource.data.courseId, 'content')
+        && get(docPath('sessions', sessionId)).data.courseId == request.resource.data.courseId
+        && request.resource.data.keys().hasOnly(['courseId', 'items'])
+        && request.resource.data.items is list && request.resource.data.items.size() <= 5
+        && okVideo(request.resource.data.items, 0) && okVideo(request.resource.data.items, 1) && okVideo(request.resource.data.items, 2)
+        && okVideo(request.resource.data.items, 3) && okVideo(request.resource.data.items, 4);
       allow delete: if edits(resource.data.courseId, 'content');
     }
 
@@ -509,7 +533,7 @@ service cloud.firestore {
     match /attendanceMarks/{markId} {
       allow read: if signedIn()
         && (resource.data.uid == me() || teaches(resource.data.courseId) || (mentors(resource.data.uid, resource.data.courseId) && can('attendance')));
-      allow create, update: if edits(request.resource.data.courseId, 'attendance')
+      allow create, update: if (edits(request.resource.data.courseId, 'attendance') || (can('attendance') && corrects(request.resource.data.uid, request.resource.data.courseId)))
         && request.resource.data.keys().hasOnly(['uid', 'sessionId', 'courseId', 'status', 'updatedAt', 'updatedBy'])
         && markId == request.resource.data.sessionId + '_' + request.resource.data.uid
         && liveSession(request.resource.data.sessionId).courseId == request.resource.data.courseId
@@ -517,11 +541,11 @@ service cloud.firestore {
         && request.resource.data.status in ['present', 'partial', 'absent', 'recording']
         && request.resource.data.updatedAt == request.time
         && request.resource.data.updatedBy == me();
-      allow delete: if edits(resource.data.courseId, 'attendance') || erases(resource.data.uid);
+      allow delete: if edits(resource.data.courseId, 'attendance') || (can('attendance') && corrects(resource.data.uid, resource.data.courseId)) || erases(resource.data.uid);
     }
 
     // courseScores/{courseId}_{uid}: task, workshop, quiz and project scores typed in by course staff.
-    // The student (and their mentor) can read them only once published.
+    // The student can read them only once published. Their mentor fills them in while they are a draft, and can't publish.
     match /courseScores/{scoreId} {
       function points(v) { return v == null || (v is number && v >= 0 && v <= 1000); }
       function quiz(l, i) { return l.size() <= i || points(l[i]); }
@@ -541,8 +565,11 @@ service cloud.firestore {
           && d.updatedBy == me();
       }
       allow read: if signedIn() && (teaches(resource.data.courseId)
-        || (resource.data.published == true && (resource.data.uid == me() || (mentors(resource.data.uid, resource.data.courseId) && can('grades')))));
-      allow create, update: if edits(request.resource.data.courseId, 'grades') && validScores(request.resource.data);
+        || (resource.data.published == true && (resource.data.uid == me() || (mentors(resource.data.uid, resource.data.courseId) && can('grades'))))
+        || corrects(resource.data.uid, resource.data.courseId));
+      allow create, update: if (edits(request.resource.data.courseId, 'grades')
+          || (request.resource.data.published == false && (resource == null || resource.data.published == false) && corrects(request.resource.data.uid, request.resource.data.courseId)))
+        && validScores(request.resource.data);
       allow delete: if erases(resource.data.uid);
     }
 
@@ -726,11 +753,12 @@ service cloud.firestore {
     }
     match /quizzes/{quizId} {
       function validQuiz(d) {
-        return d.keys().hasOnly(['courseId', 'title', 'slot', 'count', 'durationMin', 'openAt', 'dueAt', 'published', 'updatedAt', 'shuffle', 'review', 'pass'])
+        return d.keys().hasOnly(['courseId', 'title', 'slot', 'count', 'durationMin', 'openAt', 'dueAt', 'published', 'updatedAt', 'shuffle', 'review', 'pass', 'sessionId'])
           && str(d.title, 1, 140) && d.published is bool
           && d.get('shuffle', false) is bool && d.get('review', false) is bool
           && (d.get('review', false) == false || d.dueAt != null)
           && (d.get('pass', null) == null || (d.pass is int && d.pass >= 1 && d.pass <= 100))
+          && optStr(d, 'sessionId', 120)
           && d.slot is int && d.slot >= 0 && d.slot <= 10
           && d.count is int && d.count >= 1 && d.count <= 100
           && (d.durationMin == null || (d.durationMin is int && d.durationMin >= 1 && d.durationMin <= 300))
@@ -753,7 +781,7 @@ service cloud.firestore {
     }
     match /quizKeys/{quizId} {
       function reviewing(z) { return z.get('review', false) == true && z.dueAt != null && request.time > z.dueAt + duration.value(1, 'm'); }
-      allow read: if signedIn() && (teaches(resource.data.courseId)
+      allow read: if signedIn() && (teaches(resource.data.courseId) || (isMentor() && can('correct'))
         || (enrolled(resource.data.courseId) && exists(docPath('quizAttempts', quizId + '_' + me())) && reviewing(quizOf(quizId))));
       // right: the same answers as { '0': 2, '1': 0 }, the shape a student's own answers have, so the rules can mark them.
       allow create, update: if edits(request.resource.data.courseId, 'content')
@@ -784,7 +812,7 @@ service cloud.firestore {
         && inTime(quizOf(resource.data.quizId), resource.data.startedAt)
         && enrolled(resource.data.courseId);
       // Letting a student take it again.
-      allow delete: if edits(resource.data.courseId, 'grades') || erases(resource.data.uid);
+      allow delete: if edits(resource.data.courseId, 'grades') || corrects(resource.data.uid, resource.data.courseId) || erases(resource.data.uid);
     }
 
     // quizPasses/{quizId}_{uid}: this student passed, which opens the lecture that waits for the quiz. The student's own page

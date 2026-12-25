@@ -670,7 +670,7 @@ describe("student records, mentors, attendance marks and course scores", () => {
     await assertFails(getDoc(doc(mentor(), "contacts/bob")));
     for (const db of [mentor("mentor2"), as.teacher(), as.bob()]) await assertFails(getDoc(doc(db, "contacts/alice")));
   });
-  test("a mentor sees only their own students, and no unpublished course scores", async () => {
+  test("a mentor sees only their own students, drafts included", async () => {
     await put("courseScores/arduino_alice", { ...scores(), updatedAt: Timestamp.now() });
     const of = (db, name, uid, ...more) => getDocs(query(collection(db, name), where("courseId", "==", "arduino"), where("uid", "==", uid), ...more));
     const pub = where("published", "==", true);
@@ -682,15 +682,19 @@ describe("student records, mentors, attendance marks and course scores", () => {
     await assertFails(getDoc(doc(mentor(), "users/bob")));
     await assertSucceeds(getDoc(doc(mentor(), "grades/t1_alice"))); // a draft: mentors correct their students' work
     await assertFails(getDoc(doc(mentor("mentor2"), "grades/t1_alice")));
-    await assertFails(getDoc(doc(mentor(), "courseScores/arduino_alice")));
+    await assertSucceeds(getDoc(doc(mentor(), "courseScores/arduino_alice")));
+    await assertFails(getDoc(doc(mentor("mentor2"), "courseScores/arduino_alice")));
     await assertFails(getDocs(query(collection(mentor(), "attendance"), where("courseId", "==", "arduino"))));
     await assertFails(of(mentor("mentor2"), "attendance", "alice"));
     await assertSucceeds(getDocs(query(collection(mentor(), "mentoring"), where("mentorUids", "array-contains", "mentor1"))));
     await assertFails(getDocs(collection(mentor(), "mentoring")));
   });
-  test("a mentor can't change anything", async () => {
-    await assertFails(setDoc(doc(mentor(), "attendanceMarks/s1_alice"), mark({ updatedBy: "mentor1" })));
-    await assertFails(setDoc(doc(mentor(), "courseScores/arduino_alice"), scores({ updatedBy: "mentor1" })));
+  test("a mentor corrects their own students' attendance and draft scores, and nothing else", async () => {
+    await assertSucceeds(setDoc(doc(mentor(), "attendanceMarks/s1_alice"), mark({ updatedBy: "mentor1" })));
+    await assertFails(setDoc(doc(mentor("mentor2"), "attendanceMarks/s1_alice"), mark({ updatedBy: "mentor2" })));
+    await assertSucceeds(setDoc(doc(mentor(), "courseScores/arduino_alice"), scores({ updatedBy: "mentor1", published: false })));
+    await assertFails(setDoc(doc(mentor("mentor2"), "courseScores/arduino_alice"), scores({ updatedBy: "mentor2", published: false })));
+    await assertFails(setDoc(doc(mentor(), "courseScores/arduino_alice"), scores({ updatedBy: "mentor1", published: true })));
     await assertFails(setDoc(doc(mentor(), "mentoring/alice"), assign("mentor1")));
     await assertFails(updateDoc(doc(mentor(), "grades/t2_alice"), { score: 20 }));
   });

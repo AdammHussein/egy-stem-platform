@@ -10,12 +10,15 @@ import { isEnrollmentActive, toMillis, whatsappLink } from "../lib/data";
 import { loadStudentBook } from "../lib/gradebook";
 import { loadQuizzes } from "../lib/studentFile";
 import { byNeed, taskState } from "../../../shared/logic/mentor.js";
+import { quizPoints } from "../../../shared/logic/quizImport.js";
+import { scoringOf } from "../../../shared/logic/score.js";
 import { Button, Empty, Notice, PageSkeleton, Pill, Skeleton } from "../components/ui";
 import CourseReport, { Total } from "../components/CourseReport";
 import MentorAssistant from "../components/MentorAssistant";
 import FollowUps from "../components/FollowUps";
 import ParentReport from "../components/ParentReport";
 import QuizResults from "../components/QuizResults";
+import { MentorAttendance, MentorScores } from "../components/MentorScores";
 import RemindButton from "../components/RemindButton";
 import { GradeForm } from "./teach/GradingTab";
 
@@ -28,16 +31,19 @@ async function loadStudent({ uid, courseId }, { showGrades, showAttendance, talk
   if (!isEnrollmentActive(enrollment.data())) return null;
   const inCourse = (allowed, name, ...more) => (allowed ? getDocs(query(collection(db, name), where("courseId", "==", courseId), ...more)).then((s) => s.docs.map((d) => ({ id: d.id, ...d.data() }))) : []);
   const theirs = where("uid", "==", uid);
-  const [user, contact, code, book, tasks, submissions, drafts, quizzes] = await Promise.all([
+  const [user, contact, code, book, tasks, submissions, drafts, quizzes, scores] = await Promise.all([
     getDoc(doc(db, "users", uid)), talks ? getDoc(doc(db, "contacts", uid)) : null, getDoc(doc(db, "studentIds", uid)),
     loadStudentBook(courseId, uid, { showGrades, showAttendance }), inCourse(talks || corrects, "tasks"), inCourse(talks || corrects, "submissions", theirs), inCourse(corrects, "grades", theirs, where("published", "==", false)),
-    showGrades ? loadQuizzes(uid, courseId).catch(() => []) : [],
+    showGrades ? loadQuizzes(uid, courseId, { keys: corrects }).catch(() => []) : [],
+    corrects ? getDocs(query(collection(db, "courseScores"), where("courseId", "==", courseId), theirs)).then((s) => s.docs[0]?.data() || null) : null,
   ]);
+  const { quizPoints: each } = scoringOf(book.course);
+  for (const q of quizzes) if (q.slot && q.count && typeof q.right === "number") q.points = quizPoints(q.right, q.count, each);
   const count = (...states) => book.cells.filter((c) => states.includes(c.status)).length;
   const title = book.course?.title;
   return {
     uid, courseId, name: user.data()?.name || uid.slice(0, 6), locale: user.data()?.locale || "ar", code: code.data()?.code || "", whatsapp: contact?.data()?.whatsapp || null, book,
-    courseTitle: title, quizzes, submittedIds: submissions.map((x) => x.taskId),
+    courseTitle: title, quizzes, scores, submittedIds: submissions.map((x) => x.taskId),
     attendance: showAttendance ? { came: count("present", "partial"), missed: count("absent", "recording") } : null,
     score: showGrades && showAttendance ? { total: book.score.total, max: book.score.max } : null,
     tasks: tasks.map((x) => {
@@ -96,6 +102,8 @@ function Student({ s, now, onSaved }) {
         {seen && <FollowUps uid={s.uid} courseId={s.courseId} />}
         {s.tasks.length > 0 && <><h3 className="small">{t("mentor.tasks")}</h3><ul className="mentor-tasks">{s.tasks.map((x) => <Task key={x.id} x={x} uid={s.uid} onSaved={onSaved} />)}</ul></>}
         {s.quizzes.length > 0 && <><h3 className="small">{t("quiz.tab")}</h3><QuizResults quizzes={s.quizzes} /></>}
+        {can("correct") && showAttendance && s.book.cells.length > 0 && <details className="sub"><summary>{t("mentor.fixAttendance")}</summary><MentorAttendance s={s} onSaved={onSaved} /></details>}
+        {can("correct") && showGrades && <details className="sub"><summary>{t("mentor.fixScores")}</summary><MentorScores key={JSON.stringify(s.scores?.quizzes || 0)} s={s} onSaved={onSaved} /></details>}
         <CourseReport book={s.book} showGrades={showGrades} showAttendance={showAttendance} />
       </div>
     </details>

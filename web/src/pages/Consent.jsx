@@ -16,6 +16,7 @@ function Consent() {
   const { user } = useAuth();
   const consent = useLive(doc(db, "consents", user.uid), `consent-${user.uid}`);
   const contact = useLive(doc(db, "contacts", user.uid), `contact-${user.uid}`);
+  const info = useLive(doc(db, "studentInfo", user.uid), `info-${user.uid}`);
   const navigate = useNavigate();
   const [form, setForm] = useState({ parentName: "", parentPhone: "", relation: "mother", agreed: false });
   const [busy, setBusy] = useState(false);
@@ -42,7 +43,7 @@ function Consent() {
         status: "pending",
         createdAt: serverTimestamp(),
       });
-      if (!contact.data) navigate("/my-info", { replace: true, state: { need: true } });
+      if (!info.data) navigate("/my-info", { replace: true, state: { need: true } });
     } catch {
       setError(t("err.generic"));
     } finally {

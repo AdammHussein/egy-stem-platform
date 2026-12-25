@@ -26,7 +26,7 @@ function clock(sec) {
  * back at the end, a layer over the iframe takes every click, and the iframe is three times as tall as the
  * picture with the extra cut off, because YouTube puts its title and logo at the iframe's own top and bottom.
  * (That cut assumes wide videos: a 4:3 or vertical one would lose its top and bottom.)
- *   live  hides the seek bar and speed
+ *   live  no speed, and the bar covers the class so far (when YouTube allows going back), with a button back to live
  *   children  shown over the picture, also in full screen
  * Honest limit: a YouTube video can't be encrypted, and an enrolled student with
  * technical skills can still find its id. Use the encrypted player for the most valuable videos.
@@ -47,6 +47,7 @@ export default function YouTubePlayer({ youtubeId, watermark, title, labels = {}
   const [quiet, setQuiet] = useState(false); // controls hidden while watching
   const [middle, setMiddle] = useState(true); // our own button over YouTube's
   const [time, setTime] = useState({ now: startAt, total: 0 });
+  const [dvr, setDvr] = useState(null); // live: how far back YouTube lets us go, { start, end, head }
   const [speed, setSpeed] = useState(1);
   const timers = useRef([]);
   const hideTimer = useRef(null);
@@ -93,6 +94,11 @@ export default function YouTubePlayer({ youtubeId, watermark, title, labels = {}
       const info = d.info;
       if (!info || typeof info !== "object") return;
       if (typeof info.duration === "number") duration = info.duration;
+      const p = live && info.progressState;
+      if (p) {
+        const next = p.allowSeeking && p.seekableEnd - p.seekableStart > 30 ? { start: p.seekableStart, end: p.seekableEnd, head: p.isAtLiveHead === true } : null;
+        setDvr((x) => (x && next && x.head === next.head && Math.floor(x.end) === Math.floor(next.end) && x.start === next.start ? x : next));
+      }
       if (typeof info.playerState === "number") {
         const was = playing.current;
         playing.current = info.playerState === PLAYING;
@@ -174,8 +180,18 @@ export default function YouTubePlayer({ youtubeId, watermark, title, labels = {}
   const seek = (e) => {
     const now = Number(e.target.value);
     setTime((x) => ({ ...x, now }));
+    if (dvr) setDvr({ ...dvr, head: now >= dvr.end - 5 });
     command("seekTo", [now, true]);
   };
+  const goLive = () => {
+    seek({ target: { value: dvr.end } });
+    if (!playing.current) command("playVideo");
+  };
+  // What the bar covers: the whole video, or the live class so far.
+  const from = live ? dvr?.start ?? 0 : 0;
+  const to = live ? dvr?.end ?? 0 : time.total;
+  const at = live && dvr?.head ? to : Math.min(Math.max(time.now, from), to);
+  const canSeek = live ? Boolean(dvr) : true;
 
   const changeSpeed = (e) => {
     const v = Number(e.target.value);
@@ -207,7 +223,7 @@ export default function YouTubePlayer({ youtubeId, watermark, title, labels = {}
   useEffect(() => {
     onKey.current = (e) => {
       if (blocked || e.ctrlKey || e.altKey || e.metaKey || e.target.closest?.("input, select, textarea, button, a, [contenteditable]")) return;
-      const jump = (by) => !live && time.total > 0 && seek({ target: { value: Math.min(time.total - 1, Math.max(0, time.now + by)) } });
+      const jump = (by) => canSeek && to > 0 && seek({ target: { value: Math.min(to - 1, Math.max(from, at + by)) } });
       const act = { " ": togglePlay, k: togglePlay, m: toggleMute, f: toggleFs, ArrowLeft: () => jump(-5), ArrowRight: () => jump(5), ArrowUp: () => changeVolume(volume + 10), ArrowDown: () => changeVolume(volume - 10) }[e.key];
       if (!act) return;
       e.preventDefault();
@@ -256,12 +272,15 @@ export default function YouTubePlayer({ youtubeId, watermark, title, labels = {}
             <button type="button" onClick={togglePlay} aria-label={labels.playPause || "Play or pause"}>
               {isPlaying ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
             </button>
-            {!live && (
-              <>
-                <input className="sv-seek" type="range" min="0" max={Math.max(1, Math.floor(time.total))} value={Math.floor(time.now)} style={{ "--at": `${time.total ? (time.now / time.total) * 100 : 0}%` }} onChange={seek} aria-label={labels.seek || "Seek"} />
-                <span className="num">{clock(time.now)} / {clock(time.total)}</span>
-              </>
+            {canSeek && (
+              <input
+                className="sv-seek" type="range" min={Math.floor(from)} max={Math.max(Math.floor(from) + 1, Math.floor(to))} value={Math.floor(at)} style={{ "--at": `${to > from ? ((at - from) / (to - from)) * 100 : 0}%` }}
+                onChange={seek} aria-label={labels.seek || "Seek"} aria-valuetext={live ? `-${clock(to - at)}` : clock(at)}
+              />
             )}
+            {!live && <span className="num">{clock(time.now)} / {clock(time.total)}</span>}
+            {live && dvr && !dvr.head && <span className="num">-{clock(to - at)}</span>}
+            {live && dvr && <button type="button" className="sv-live" data-on={dvr.head} onClick={goLive} disabled={dvr.head}>{dvr.head ? labels.atLive || "Live" : labels.goLive || "Back to live"}</button>}
             <button type="button" onClick={toggleMute} aria-label={labels.mute || "Mute"} aria-pressed={muted}>
               <VolumeIcon aria-hidden="true" />
             </button>

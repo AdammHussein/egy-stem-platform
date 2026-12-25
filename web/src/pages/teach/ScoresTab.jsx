@@ -3,9 +3,9 @@ import { Download, Minus, Plus, RefreshCw, Users } from "lucide-react";
 import { errorMessage, saveCourseScores, saveScoring } from "../../firebase/api";
 import { useAuth } from "../../auth/AuthProvider";
 import { useI18n } from "../../i18n/I18nProvider";
-import { bookRows } from "../../lib/gradebook";
+import { bookRows, loadCourseBook } from "../../lib/gradebook";
 import { downloadXlsx } from "../../lib/xlsx";
-import { loadStudentRecords, scoreSheets } from "../../lib/records";
+import { finalSheets, loadStudentRecords } from "../../lib/records";
 import { MAX_QUIZZES, MAX_TASKS, MAX_WORKSHOPS, maxScore, scoringOf, taskSlots } from "../../../../shared/logic/score.js";
 import { Button, Empty, Field, Notice, Pill, Skeleton, useToast } from "../../components/ui";
 import ModeSelect from "../../components/ModeSelect";
@@ -155,9 +155,8 @@ export default function ScoresTab({ courseId, course }) {
   const download = async () => {
     setSaving(true);
     try {
-      const { records } = await loadStudentRecords();
-      const sheets = scoreSheets({ rows, records, scoring: s, sessions: book.sessions, t, rtl: locale === "ar" });
-      downloadXlsx(`${courseId}-scores.xlsx`, sheets);
+      const [{ records }, all] = await Promise.all([loadStudentRecords(), loadCourseBook(courseId, { ended: true })]);
+      downloadXlsx(`${courseId}-final.xlsx`, finalSheets({ rows: bookRows(all, course), records, scoring: s, sessions: all.sessions, t, locale }));
     } catch (err) {
       toast(errorMessage(err, t));
     } finally {
@@ -174,7 +173,7 @@ export default function ScoresTab({ courseId, course }) {
         <div className="row">
           <Button variant="secondary" size="sm" onClick={refresh} loading={busy}>{!busy && <RefreshCw aria-hidden="true" />}{t("att.refresh")}</Button>
           {isAdmin && rows.length > 0 && (
-            <Button size="sm" onClick={download} loading={saving}>{!saving && <Download aria-hidden="true" />}{t("score.download")}</Button>
+            <Button size="sm" onClick={download} loading={saving}>{!saving && <Download aria-hidden="true" />}{t("final.download")}</Button>
           )}
         </div>
       </div>

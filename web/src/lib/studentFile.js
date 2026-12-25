@@ -12,7 +12,7 @@ const one = (path) => getDoc(doc(db, path)).then((s) => (s.exists() ? { id: s.id
 
 /**
  * Where a student stands in a quiz: "done" (handed in or time over), "doing", "missed" (closed, never taken), "open" or "soon".
- * right and points only when the answer key is given, which mentors can't read.
+ * right and points only when the answer key is given, which mentors who don't correct can't read.
  */
 export function quizResult(quiz, attempt, { key = null, points = null, now = Date.now() } = {}) {
   const times = { openAt: toMillis(quiz.openAt) || null, dueAt: toMillis(quiz.dueAt) || null };
@@ -23,7 +23,7 @@ export function quizResult(quiz, attempt, { key = null, points = null, now = Dat
   return { state: "done", at: toMillis(attempt.submittedAt) || ends, right, count: quiz.count, points: key && points && quiz.slot ? quizPoints(right, key.length, points) : null, max: points };
 }
 
-/** A student's published quizzes in one course. keys: course staff see the marks, mentors only who took it. */
+/** A student's published quizzes in one course. keys: course staff and mentors who correct see the marks, others only who took it. */
 export async function loadQuizzes(uid, courseId, { keys = false, points = null } = {}) {
   const [quizzes, tries] = await Promise.all([
     rows(query(collection(db, "quizzes"), where("courseId", "==", courseId), where("published", "==", true))),
@@ -74,7 +74,7 @@ export async function loadStudentFile(uid, courses, isAdmin) {
 /** Finds students by the start of their English name, or by ID. */
 export async function findStudents(text) {
   const q = text.trim().replace(/\s+/g, " ");
-  if (/^eg\d/i.test(q)) {
+  if (/\d/.test(q)) {
     const hits = await rows(query(collection(db, "studentIds"), where("code", "==", q.toUpperCase()), limit(1)));
     return Promise.all(hits.map(async (h) => ({ uid: h.id, code: h.code, name: (await one(`users/${h.id}`))?.name || h.code })));
   }

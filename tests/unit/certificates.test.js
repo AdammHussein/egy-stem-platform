@@ -32,3 +32,8 @@ test("a certificate is complete with a picture and a PDF, or a picture file alon
   const f = { name: "x", size: 1, parts: 1 };
   assert.deepEqual([undefined, {}, { pdf: f }, { imageUrl: "https://x" }, { imageUrl: "https://x", pdf: f }, { jpeg: f }].map(certificateGap), ["picture", "picture", "picture", "pdf", "", ""]);
 });
+
+test("codes that start with the number, like 2562ES", () => {
+  const list = [{ uid: "a", code: "2562ES" }, { uid: "b", code: "12562ES" }, { uid: "c", code: "2562ESP" }];
+  for (const [name, uid] of [["2562ES.pdf", "a"], ["certificate-2562es.pdf", "a"], ["12562ES.pdf", "b"], ["2562ESP.pdf", "c"], ["2563ES.pdf", undefined]]) assert.equal(studentIn(name, list)?.uid, uid, name);
+});

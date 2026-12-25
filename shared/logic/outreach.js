@@ -1,6 +1,22 @@
 // Student IDs, templates and reminder texts. Pure, so the same code is tested and used by the pages.
 
-export const studentCode = (year, n) => `EG${String(year % 100).padStart(2, "0")}-${String(n).padStart(4, "0")}`;
+export const CODE = /^[A-Z0-9][A-Z0-9-]{1,23}$/; // firestore.rules use the same pattern
+export const validIdStyle = (s) => /^[A-Z0-9-]{1,10}$/.test(s?.keyword || "") && /^\d{1,8}$/.test(s?.start || "");
+
+/**
+ * How a course writes its Student IDs: courses/{id}.studentIds = { keyword: "ES", start: "2562", after: true } gives 2562ES, 2563ES...
+ * A start of "0001" keeps its zeros. Courses without a keyword share EG26-0001, EG26-0002...
+ * counter: where the last number given is kept. Another first number starts another count.
+ */
+export function idStyle(course, year) {
+  const s = course?.studentIds;
+  const yy = String(year % 100).padStart(2, "0");
+  if (!validIdStyle(s)) return { before: `EG${yy}-`, after: "", start: 1, width: 4, counter: `studentId-${yy}` };
+  return { before: s.after ? "" : s.keyword, after: s.after ? s.keyword : "", start: Number(s.start), width: s.start.length, counter: `code-${s.after ? "after" : "before"}-${s.keyword}-${s.start}` };
+}
+export const studentCode = (style, n) => `${style.before}${String(n).padStart(style.width, "0")}${style.after}`;
+/** Is this code already in that style? */
+export const inStyle = (style, code) => code.startsWith(style.before) && code.endsWith(style.after) && /^\d+$/.test(code.slice(style.before.length, code.length - style.after.length));
 
 const escapeHtml = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 

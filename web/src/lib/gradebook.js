@@ -31,14 +31,14 @@ export function studentBook({ course, enrollment, tasks, sessions, attendance, m
   return { cells, manual, grades, mode, score: courseScore({ scoring, statuses: cells.map((c) => c.status), grades, manual, mode, slots }) };
 }
 
-/** Course staff: every active student's records, read once. Turn it into rows with bookRows(). */
-export async function loadCourseBook(courseId) {
+/** Course staff: every active student's records, read once. Turn it into rows with bookRows(). ended: students whose time in the course is over too. */
+export async function loadCourseBook(courseId, { ended = false } = {}) {
   const here = where("courseId", "==", courseId);
   const [enrollments, tasks, sessions, attendance, marks, progress, grades, manual] = await Promise.all([
     find("enrollments", here), find("tasks", here), find("sessions", here), find("attendance", here), find("attendanceMarks", here), find("progress", here),
     find("grades", here, where("published", "==", true)), find("courseScores", here),
   ]);
-  const active = enrollments.filter((e) => isEnrollmentActive(e));
+  const active = enrollments.filter((e) => (ended ? e.active : isEnrollmentActive(e)));
   const uids = active.map((e) => e.uid);
   const users = await Promise.all(uids.map((u) => getDoc(doc(db, "users", u)).catch(() => null)));
   const students = active.map((enrollment, i) => ({ uid: enrollment.uid, enrollment, name: users[i]?.data()?.name || enrollment.uid.slice(0, 6) })).sort((a, b) => a.name.localeCompare(b.name));

@@ -9,8 +9,8 @@ const only = (list) => (list.length === 1 ? list[0] : null);
 
 /** The student a piece of text is about: by code anywhere in it, then email, then the exact full name. null when none or several fit. */
 export function studentIn(text, students) {
-  // EG26-0001, eg260001 or EG26_0001, but not the start of a longer number
-  const byCode = students.filter((r) => r.code && new RegExp(`${[...tight(r.code)].join("[^a-z0-9]?")}(?!\\d)`, "i").test(text));
+  // EG26-0001, eg260001 or EG26_0001, but not part of a longer number or keyword
+  const byCode = students.filter((r) => r.code && new RegExp(`${/^\d/.test(r.code) ? "(?<!\\d)" : ""}${[...tight(r.code)].join("[^a-z0-9]?")}${/\d$/.test(r.code) ? "(?!\\d)" : "(?![a-z0-9])"}`, "i").test(text));
   if (byCode.length) return only(byCode);
   const words = String(text).toLowerCase().split(/[\s,;"<>]+/);
   const byEmail = students.filter((r) => r.email && words.includes(r.email.toLowerCase()));

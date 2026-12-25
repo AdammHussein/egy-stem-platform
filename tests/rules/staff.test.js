@@ -57,6 +57,59 @@ describe("permission switches", () => {
       for (const [k, w] of Object.entries(writes)) await (k === off ? assertFails : assertSucceeds)(w(as("teach")));
     });
   }
+  test("a course's links need content, and only an admin sets how its student IDs look", async () => {
+    const edit = (by, d) => updateDoc(doc(by, "courses/arduino"), d);
+    const links = [{ title: "Tinkercad", url: "https://www.tinkercad.com/", note: "" }];
+    await assertSucceeds(edit(as("teach"), { links }));
+    await assertFails(edit(as("alice"), { links }));
+    await assertFails(edit(as("ment"), { links }));
+    await assertFails(edit(as("teach"), { links: Array(21).fill(links[0]) }));
+    const ids = { keyword: "ES", start: "2562", after: true };
+    await assertSucceeds(edit(admin(), { studentIds: ids }));
+    await assertFails(edit(as("teach"), { studentIds: { ...ids, keyword: "XX" } }));
+    for (const bad of [{ keyword: "es" }, { start: "x" }, { after: "yes" }, { keyword: "" }]) await assertFails(edit(admin(), { studentIds: { ...ids, ...bad } }));
+    await assertSucceeds(edit(admin(), { studentIds: null }));
+    await put("roles/teach", staff("instructor", { perms: { content: false } }));
+    await assertFails(edit(as("teach"), { links: [] }));
+  });
+  test("a mentor corrects attendance, quizzes and scores of their own students, and never publishes", async () => {
+    await put("enrollments/bob_arduino", { uid: "bob", courseId: "arduino", active: true, expiresAt: null });
+    const attend = (uid, by = "ment") => setDoc(doc(as(by), `attendanceMarks/s1_${uid}`), { uid, sessionId: "s1", courseId: "arduino", status: "present", updatedAt: ts(), updatedBy: by });
+    const score = (uid, o = {}, by = "ment") => setDoc(doc(as(by), `courseScores/arduino_${uid}`), { uid, courseId: "arduino", inWorkshop: false, workshop: null, workshopDays: [], tasks: [], quizzes: [15], project: null, projectBonus: null, published: false, updatedAt: ts(), updatedBy: by, ...o });
+    await assertSucceeds(attend("alice"));
+    await assertFails(attend("bob"));
+    await assertFails(attend("alice", "alice"));
+    await assertSucceeds(deleteDoc(doc(as("ment"), "attendanceMarks/s1_alice")));
+    await assertSucceeds(score("alice"));
+    await assertSucceeds(getDocs(query(collection(as("ment"), "courseScores"), where("courseId", "==", "arduino"), where("uid", "==", "alice"))));
+    await assertFails(getDoc(doc(as("alice"), "courseScores/arduino_alice"))); // a draft
+    await assertFails(score("bob"));
+    await assertFails(score("alice", { published: true }));
+    await assertFails(score("alice", { published: false }, "alice"));
+    await assertSucceeds(score("alice", { published: true }, "teach"));
+    await assertFails(score("alice")); // published: the instructor's from now on
+    await put("quizAttempts/q1_alice", { uid: "alice", quizId: "q1", courseId: "arduino", answers: {}, submittedAt: null });
+    await put("quizAttempts/q1_bob", { uid: "bob", quizId: "q1", courseId: "arduino", answers: {}, submittedAt: null });
+    await assertFails(deleteDoc(doc(as("ment"), "quizAttempts/q1_bob")));
+    await assertSucceeds(deleteDoc(doc(as("ment"), "quizAttempts/q1_alice")));
+    await put("courseScores/arduino_alice", { uid: "alice", courseId: "arduino", published: false });
+    await put("roles/ment", staff("mentor", { perms: { correct: false } }));
+    await assertFails(attend("alice"));
+    await assertFails(score("alice"));
+    await put("roles/ment", staff("mentor", { perms: { attendance: false } }));
+    await assertFails(attend("alice"));
+  });
+  test("extra videos open like the lecture's own link", async () => {
+    await put("enrollments/alice_arduino", { uid: "alice", courseId: "arduino", active: true, expiresAt: null });
+    const save = (by, o = {}) => setDoc(doc(as(by), "sessionExtras/s1"), { courseId: "arduino", items: [{ title: "Wiring", youtubeId: "abcdefghijk" }], ...o });
+    await assertSucceeds(save("teach"));
+    for (const u of ["alice", "ment", "teach2"]) await assertFails(save(u));
+    for (const bad of [{ items: [{ title: "x", youtubeId: "short" }] }, { items: [{ title: "", youtubeId: "abcdefghijk" }] }, { items: Array(6).fill({ title: "x", youtubeId: "abcdefghijk" }) }, { url: "x" }]) await assertFails(save("teach", bad));
+    await assertSucceeds(getDoc(doc(as("alice"), "sessionExtras/s1")));
+    await assertFails(getDoc(doc(as("bob"), "sessionExtras/s1")));
+    await put("sessions/s1", { courseId: "arduino", title: "S", needsQuiz: "q9" });
+    await assertFails(getDoc(doc(as("alice"), "sessionExtras/s1"))); // waits for a quiz
+  });
   test("course details need content, scoring needs grades", async () => {
     await put("roles/teach", staff("instructor", { perms: { content: false } }));
     await assertFails(updateDoc(doc(as("teach"), "courses/arduino"), { title: { en: "x" } }));
@@ -96,7 +149,7 @@ describe("permission switches", () => {
     await assertFails(save("alice"));
     await assertFails(getDoc(doc(as("ment"), "grades/t1_alice")));
   });
-  test("a mentor sees who took a quiz, for their own students, but never the answer key", async () => {
+  test("a mentor sees who took a quiz, for their own students, and the answer key only to correct", async () => {
     await put("quizzes/q1", { courseId: "arduino", title: "Q", published: true, count: 1 });
     await put("quizKeys/q1", { courseId: "arduino", answers: [1] });
     for (const u of ["alice", "bob"]) await put(`quizAttempts/q1_${u}`, { uid: u, quizId: "q1", courseId: "arduino", answers: { 0: 1 }, submittedAt: null });
@@ -104,6 +157,9 @@ describe("permission switches", () => {
     await assertSucceeds(getDocs(query(collection(as("ment"), "quizzes"), where("courseId", "==", "arduino"), where("published", "==", true))));
     await assertSucceeds(tries("alice"));
     await assertFails(tries("bob"));
+    await assertSucceeds(getDoc(doc(as("ment"), "quizKeys/q1")));
+    await assertFails(getDoc(doc(as("alice"), "quizKeys/q1")));
+    await put("roles/ment", staff("mentor", { perms: { correct: false } }));
     await assertFails(getDoc(doc(as("ment"), "quizKeys/q1")));
     await put("roles/ment", staff("mentor", { perms: { grades: false } }));
     await assertFails(tries("alice"));
@@ -180,13 +236,14 @@ describe("work hours", () => {
 function assertEqual(a, b) { if (a !== b) throw new Error(`${a} !== ${b}`); }
 
 describe("student IDs and phone numbers", () => {
-  test("only an admin gives an ID, once", async () => {
+  test("only an admin gives an ID, and may change it", async () => {
     const id = { code: "EG26-0001", createdAt: ts() };
     await assertFails(setDoc(doc(as("alice"), "studentIds/alice"), id));
     await assertFails(setDoc(doc(as("teach"), "studentIds/alice"), id));
     await assertFails(setDoc(doc(admin(), "studentIds/alice"), { ...id, code: "hello" }));
     await assertSucceeds(setDoc(doc(admin(), "studentIds/alice"), id));
-    await assertFails(setDoc(doc(admin(), "studentIds/alice"), { ...id, code: "EG26-0002" }));
+    await assertSucceeds(setDoc(doc(admin(), "studentIds/alice"), { ...id, code: "2562ES" }));
+    for (const u of ["alice", "teach", "ment"]) await assertFails(setDoc(doc(as(u), "studentIds/alice"), { ...id, code: "2563ES" }));
     await assertSucceeds(getDoc(doc(as("alice"), "studentIds/alice")));
     await assertFails(getDoc(doc(as("bob"), "studentIds/alice")));
   });

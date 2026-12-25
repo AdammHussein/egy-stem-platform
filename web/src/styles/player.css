@@ -41,3 +41,7 @@
   .player-session[data-comments="true"] { --side: 0px !important; --below: 55dvh !important; }
   .player-comments { inset-block: auto 0; width: 100%; height: 55dvh; }
 }
+/* The lecture, or one of its extra videos. */
+.player-extras { position: fixed; z-index: 8; top: 12px; right: calc(120px + var(--side, 0px)); max-width: min(280px, 40vw); height: 44px; padding-inline: 12px; border: 0; border-radius: 10px; background: rgba(0, 0, 0, 0.55); color: #fff; font: inherit; }
+.player-extras option { background: #14294a; color: #fff; }
+.player-extras:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }

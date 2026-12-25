@@ -89,7 +89,7 @@ function TaskForm({ courseId, initial, sessions, points, slot, onClose }) {
         <Field label={t("teach.bonus")}>
           <input className="input num" type="number" min="0" max="100" step="0.5" value={f.bonus} onChange={set("bonus")} />
         </Field>
-        <Field label={t("teach.session")}>
+        <Field label={t("teach.session")} hint={t("lecture.belongs")}>
           <select className="select" value={f.sessionId} onChange={set("sessionId")}>
             <option value="">{t("teach.anySession")}</option>
             {sessions.map((s) => <option key={s.id} value={s.id}>{s.order}. {s.title}</option>)}

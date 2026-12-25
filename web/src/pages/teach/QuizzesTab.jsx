@@ -122,7 +122,7 @@ function QuizForm({ courseId, scoring, initial, sessions, taken, started, onClos
   const [f, setF] = useState(() => ({
     title: initial?.title || "", slot: initial?.slot ?? taken, durationMin: initial?.durationMin ?? "",
     openAt: initial?.openAt ? toLocalInput(initial.openAt) : "", dueAt: initial?.dueAt ? toLocalInput(initial.dueAt) : "", published: initial?.published || false,
-    shuffle: initial ? Boolean(initial.shuffle) : true, review: Boolean(initial?.review), pass: initial?.pass ?? 60, opens: opened[0] || "",
+    shuffle: initial ? Boolean(initial.shuffle) : true, review: Boolean(initial?.review), pass: initial?.pass ?? 60, opens: opened[0] || "", sessionId: initial?.sessionId || "",
   }));
   const [items, setItems] = useState(initial?.items || []);
   const [busy, setBusy] = useState(false);
@@ -140,7 +140,7 @@ function QuizForm({ courseId, scoring, initial, sessions, taken, started, onClos
         id: initial?.id, courseId, title: f.title.slice(0, 140), slot: Number(f.slot), published: f.published, items,
         durationMin: f.durationMin === "" ? null : Math.min(300, Math.max(1, Math.round(Number(f.durationMin) || 1))),
         openAt: f.openAt ? fromLocalInput(f.openAt).getTime() : null, dueAt: f.dueAt ? fromLocalInput(f.dueAt).getTime() : null,
-        shuffle: f.shuffle, review: f.review && Boolean(f.dueAt), opens: f.opens || null, opened,
+        shuffle: f.shuffle, review: f.review && Boolean(f.dueAt), opens: f.opens || null, opened, sessionId: f.sessionId || null,
         pass: f.opens ? Math.min(100, Math.max(1, Math.round(Number(f.pass) || 60))) : null,
       });
       if (f.published && !initial?.published) {
@@ -169,6 +169,12 @@ function QuizForm({ courseId, scoring, initial, sessions, taken, started, onClos
         <Field label={t("quiz.minutes")} hint={t("quiz.minutesHint")}><input className="input num" type="number" min="1" max="300" value={f.durationMin} onChange={set("durationMin")} /></Field>
         <Field label={t("quiz.opens")}><input className="input num" type="datetime-local" value={f.openAt} onChange={set("openAt")} /></Field>
         <Field label={t("quiz.closes")} error={badDates && t("quiz.badDates")}><input className="input num" type="datetime-local" value={f.dueAt} onChange={set("dueAt")} /></Field>
+        <Field label={t("teach.session")} hint={t("lecture.belongs")}>
+          <select className="select" value={f.sessionId} onChange={set("sessionId")}>
+            <option value="">{t("teach.anySession")}</option>
+            {sessions.map((s) => <option key={s.id} value={s.id}>{s.order}. {s.title}</option>)}
+          </select>
+        </Field>
         <Field label={t("quiz.opensLecture")} hint={t(f.opens && !f.published ? "quiz.opensDraft" : "quiz.opensHint")}>
           <select className="select" value={f.opens} onChange={set("opens")}>
             <option value="">{t("quiz.opensNone")}</option>

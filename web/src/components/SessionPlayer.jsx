@@ -19,6 +19,7 @@ import { useCourseData } from "../lib/course";
 import { touchActivity } from "../lib/activity";
 import { react } from "../lib/zaki";
 import { useGate } from "../lib/gate";
+import { extraLink } from "../lib/extras";
 
 const FLUSH_EVERY_MS = 60_000;
 
@@ -259,8 +260,9 @@ function QuizFirst({ quizId }) {
 /**
  * Plays one session for whoever may see it: the live class, the recording, or the reason it can't play.
  * Used by the website's watch page and by the Windows player's page.
+ * extra: { title, youtubeId }, a short video beside the lecture, played instead of it. It doesn't count for progress.
  */
-export default function SessionPlayer({ session: s }) {
+export default function SessionPlayer({ session: s, extra = null, extraAt = 0 }) {
   const { t } = useI18n();
   const { user, profile } = useAuth();
   const { course, enrolled, canSee, enr, progress } = useCourseData(s.courseId);
@@ -301,7 +303,14 @@ export default function SessionPlayer({ session: s }) {
     slowLive: t("player.slowLive"),
     seek: t("player.seek"),
     speed: t("player.speed"),
+    atLive: t("player.atLive"),
+    goLive: t("player.goLive"),
   };
+
+  if (extra) {
+    if (!protectedApp) return <OpenInPlayer sessionId={extraLink(s.id, extraAt)} />;
+    return <YouTubePlayer key={extra.youtubeId} youtubeId={extra.youtubeId} title={extra.title} watermark={watermark} labels={labels} />;
+  }
 
   if (s.liveAt && (live === "open" || !recordingReady(s))) {
     return (

@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
-import { collection } from "firebase/firestore";
+import { collection, doc } from "firebase/firestore";
 import { UserPlus } from "lucide-react";
 import { db } from "../../firebase/config";
 import { errorMessage, listUsers, saveStaff } from "../../firebase/api";
@@ -17,7 +17,15 @@ import { PERMS, can, fromTime, toTime } from "../../../../shared/logic/staff.js"
 const WEEK = [6, 7, 1, 2, 3, 4, 5]; // Saturday first
 const ROLES = ["mentor", "instructor", "admin"];
 
-function StaffForm({ u, courses, onDone, onCancel }) {
+/** Starts from the number they signed up with, until a work number is saved. */
+function StaffForm(props) {
+  const { u } = props;
+  const contact = useLive(u.phone ? null : doc(db, "contacts", u.uid), u.phone ? null : `contact-${u.uid}`);
+  if (contact.loading) return <Skeleton h={200} />;
+  return <StaffFormInner {...props} u={{ ...u, phone: u.phone || contact.data?.whatsapp || "" }} />;
+}
+
+function StaffFormInner({ u, courses, onDone, onCancel }) {
   const { t, L } = useI18n();
   const toast = useToast();
   const [f, setF] = useState(() => ({

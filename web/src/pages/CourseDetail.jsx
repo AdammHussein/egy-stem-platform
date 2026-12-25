@@ -5,10 +5,10 @@ import { db } from "../firebase/config";
 import { useAuth } from "../auth/AuthProvider";
 import { useI18n } from "../i18n/I18nProvider";
 import { useLive } from "../lib/useFirestore";
-import { sessionState, taskStatus, toMillis } from "../lib/data";
-import { quizState } from "../../../shared/logic/quizImport.js";
-import { STATUS_TONE, useCourseData } from "../lib/course";
-import { Empty, Notice, Nodes, PageSkeleton, Pill } from "../components/ui";
+import { sessionState, toMillis } from "../lib/data";
+import { useCourseData } from "../lib/course";
+import { Empty, Notice, Nodes, PageSkeleton } from "../components/ui";
+import { CourseLinks, QuizRow, TaskRow } from "../components/CourseRows";
 import Assistant from "../components/Assistant";
 import { CourseCover } from "./Courses";
 import { isYoutubeVideo, liveState, recordingReady } from "../lib/live";
@@ -52,7 +52,7 @@ function CourseDetail() {
   const openPlayer = (s) => openInPlayer(s.id);
   const tried = Object.fromEntries((tries.data || []).map((a) => [a.quizId, a]));
   const quizList = [...(quizzes.data || [])].sort((a, b) => (a.slot || 99) - (b.slot || 99));
-  const quizStatus = (q) => (tried[q.id]?.submittedAt ? "done" : tried[q.id] ? "doing" : quizState({ openAt: toMillis(q.openAt), dueAt: toMillis(q.dueAt) }, now));
+  const partsOf = (s) => [[s.handouts, "handouts.count"], [s.extras, "extras.count"], [(tasks.data || []).filter((x) => x.sessionId === s.id).length, "lecture.tasks"], [quizList.filter((q) => q.sessionId === s.id).length, "lecture.quizzes"]].filter(([n]) => n > 0);
   const nextSession = sess.find((s) => recordingReady(s, now) && !locked(s) && !progByVideo[s.videoId]?.completed);
 
   return (
@@ -102,7 +102,7 @@ function CourseDetail() {
                           {st === "watched" ? <Check /> : !canSee || locked(s) ? <Lock /> : <span className="num">{i + 1}</span>}
                         </span>
                         <div>
-                          <h3 style={{ fontSize: "1rem" }}>{s.title}</h3>
+                          <h3 style={{ fontSize: "1rem" }}>{canSee ? <Link className="plain-link" to={`/watch/${s.id}`}>{s.title}</Link> : s.title}</h3>
                           <div className="row tiny muted">
                             {s.durationMin > 0 && <span className="num">{t("common.minutes", { n: s.durationMin })}</span>}
                             {s.liveAt && liveState(s, now) === "open" && <span className="live-tag"><span className="live-dot" aria-hidden="true" />{t(toMillis(s.liveAt) > now ? "now.soon" : "live.now")}</span>}
@@ -112,8 +112,8 @@ function CourseDetail() {
                             {canSee && recordingReady(s, now) && (
                               <span>{st === "watched" ? t("course.watched") : st === "progress" ? t("course.inProgress") : t("course.notStarted")}</span>
                             )}
-                            {canSee && s.handouts > 0 && (
-                              <Link className="link row" style={{ gap: 4 }} to={`/watch/${s.id}`}><FileText aria-hidden="true" width={14} />{t("handouts.count", { n: s.handouts })}</Link>
+                            {canSee && partsOf(s).length > 0 && (
+                              <Link className="link row" style={{ gap: 4 }} to={`/watch/${s.id}`}><FileText aria-hidden="true" width={14} />{partsOf(s).map(([n, k]) => t(k, { n })).join(" · ")}</Link>
                             )}
                           </div>
                         </div>
@@ -147,22 +147,7 @@ function CourseDetail() {
                 {(tasks.data || []).length === 0 ? (
                   <Empty icon={ClipboardList}>{t("course.noTasks")}</Empty>
                 ) : (
-                  (tasks.data || []).map((task) => {
-                    const status = taskStatus(task, subByTask[task.id], gradeByTask[task.id]);
-                    const g = gradeByTask[task.id];
-                    return (
-                      <Link key={task.id} to={`/tasks/${task.id}`} className="task-row">
-                        <div>
-                          <h3 style={{ fontSize: "1rem" }}>{task.title}</h3>
-                          <span className="tiny muted">{t("course.due", { date: fmtDate(task.dueAt) })}</span>
-                        </div>
-                        <div className="row">
-                          {g && <strong className="num">{g.score}/{g.maxScore}</strong>}
-                          <Pill tone={STATUS_TONE[status]}>{t(`status.${status}`)}</Pill>
-                        </div>
-                      </Link>
-                    );
-                  })
+                  (tasks.data || []).map((task) => <TaskRow key={task.id} task={task} submission={subByTask[task.id]} grade={gradeByTask[task.id]} />)
                 )}
               </div>
             </section>
@@ -171,15 +156,7 @@ function CourseDetail() {
             <section aria-labelledby="quizzes-h">
               <h2 id="quizzes-h" style={{ marginBlockEnd: 12 }}>{t("quiz.tab")}</h2>
               <div className="panel flush">
-                {quizList.map((q) => (
-                  <Link key={q.id} to={`/quiz/${q.id}`} className="task-row">
-                    <div>
-                      <h3 style={{ fontSize: "1rem" }}>{q.title}</h3>
-                      <span className="tiny muted num">{t("quiz.count", { n: q.count })}{q.durationMin ? ` · ${t("common.minutes", { n: q.durationMin })}` : ""}{q.dueAt ? ` · ${t("quiz.until", { date: fmtDate(q.dueAt) })}` : ""}</span>
-                    </div>
-                    <Pill tone={{ done: "ok", doing: "warn", open: "info" }[quizStatus(q)] || ""}>{t(`quiz.is.${quizStatus(q)}`)}</Pill>
-                  </Link>
-                ))}
+                {quizList.map((q) => <QuizRow key={q.id} quiz={q} attempt={tried[q.id]} now={now} />)}
               </div>
             </section>
           )}
@@ -189,6 +166,7 @@ function CourseDetail() {
           <div className="panel flush">
             <CourseCover course={c} />
           </div>
+          <CourseLinks course={c} />
           {canSee && (
             <div className="panel">
               <div className="panel-title">

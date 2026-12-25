@@ -63,7 +63,7 @@ export const daysLeft = (entry, now = Date.now()) => Math.max(0, Math.ceil((toMi
 // ---- Backup ----
 // Files (handouts, handed-in work, certificates) are left out: they would make it hundreds of megabytes.
 const COLLECTIONS = [
-  "users", "roles", "studentInfo", "contacts", "loginEmails", "studentIds", "counters", "phones", "mentoring", "consents", "courses", "sessions", "liveLinks", "videos", "courseMaterials", "handouts",
+  "users", "roles", "studentInfo", "contacts", "loginEmails", "studentIds", "counters", "phones", "mentoring", "consents", "courses", "sessions", "liveLinks", "sessionExtras", "videos", "courseMaterials", "handouts",
   "enrollments", "enrollmentRequests", "tasks", "submissions", "grades", "quizzes", "quizQuestions", "quizKeys", "quizAttempts", "quizPasses", "attendance", "attendanceMarks", "courseScores", "progress",
   "activity", "certificates", "applications", "feedback", "announcements", "messages", "templates", "sendLog", "followUps", "trash",
 ];

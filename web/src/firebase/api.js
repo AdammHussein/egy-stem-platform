@@ -7,7 +7,7 @@ import { INFO_KEYS } from "../lib/studentInfo";
 import { isEnrollmentActive } from "../lib/data";
 import { KINDS, joinDevices } from "../../../shared/logic/devices.js";
 import { accountName } from "../../../shared/logic/names.js";
-import { studentCode } from "../../../shared/logic/outreach.js";
+import { idStyle, inStyle, studentCode } from "../../../shared/logic/outreach.js";
 
 // Staff actions, written straight to Firestore. firestore.rules decide who may do each one, so a
 // student calling these from the browser console is refused by the database itself.
@@ -42,29 +42,67 @@ export async function saveStaff({ uid, role, disabled = false, perms = {}, hours
   await batch.commit();
 }
 
-/** Admin: gives each of these students the next Student ID, unless they have one. The counter stops two admins giving the same number. */
-export async function giveStudentCodes(uids) {
-  const year = new Date().getFullYear();
-  const counter = doc(db, "counters", `studentId-${year % 100}`);
+/**
+ * Admin: gives each of these students the next Student ID in the course's style, unless they have one. again: change the IDs
+ * that are in another style too. Codes somebody already has are skipped, and the counter stops two admins giving the same one.
+ */
+export async function giveStudentCodes(uids, course = null, { again = false } = {}) {
+  const style = idStyle(course, new Date().getFullYear());
+  const counter = doc(db, "counters", style.counter);
+  const lastOf = (snap) => snap.data()?.last ?? style.start - 1;
   const given = {};
-  for (let i = 0; i < uids.length; i += 100) {
-    const part = uids.slice(i, i + 100);
-    await runTransaction(db, async (tx) => {
+  let queue = [...uids];
+  let skip = 0;
+  while (queue.length) {
+    const part = queue.slice(0, 20);
+    const last = lastOf(await getDoc(counter));
+    const next = Array.from({ length: 30 }, (_, i) => last + 1 + skip + i);
+    const taken = new Set((await getDocs(query(collection(db, "studentIds"), where("code", "in", next.map((n) => studentCode(style, n)))))).docs.map((d) => d.data().code));
+    const free = next.filter((n) => !taken.has(studentCode(style, n)));
+    if (!free.length) {
+      skip += 30;
+      continue;
+    }
+    const done = await runTransaction(db, async (tx) => {
       const refs = part.map((u) => doc(db, "studentIds", u));
       const [count, ...have] = await Promise.all([tx.get(counter), ...refs.map((r) => tx.get(r))]);
-      let last = count.data()?.last || 0;
+      if (lastOf(count) !== last) return null; // another admin was faster: look again
       const fresh = {};
-      have.forEach((snap, k) => {
-        if (snap.exists()) return;
-        fresh[part[k]] = studentCode(year, ++last);
-        tx.set(refs[k], { code: fresh[part[k]], createdAt: serverTimestamp() });
+      const left = [];
+      let used = null;
+      let k = 0;
+      have.forEach((snap, i) => {
+        const old = snap.data()?.code;
+        if (old && (!again || inStyle(style, old))) return;
+        if (k >= free.length) return void left.push(part[i]);
+        used = free[k++];
+        fresh[part[i]] = studentCode(style, used);
+        tx.set(refs[i], { code: fresh[part[i]], createdAt: serverTimestamp() });
       });
-      if (Object.keys(fresh).length) tx.set(counter, { last });
-      Object.assign(given, fresh);
+      if (used !== null) tx.set(counter, { last: used });
+      return { fresh, left };
     });
+    if (!done) continue;
+    skip = 0;
+    Object.assign(given, done.fresh);
+    queue = [...done.left, ...queue.slice(20)];
   }
   return given;
 }
+
+/** Admin: this course's students get IDs in its style, in the order they joined. Returns how many changed. */
+export async function renumberCourse(courseId) {
+  const [course, list] = await Promise.all([getDoc(doc(db, "courses", courseId)), getDocs(query(collection(db, "enrollments"), where("courseId", "==", courseId)))]);
+  const uids = list.docs.map((d) => d.data()).filter((e) => isEnrollmentActive(e)).sort((a, b) => (a.createdAt?.toMillis?.() || 0) - (b.createdAt?.toMillis?.() || 0)).map((e) => e.uid);
+  const given = Object.keys(await giveStudentCodes(uids, course.data(), { again: true })).length;
+  const batch = writeBatch(db);
+  addAudit(batch, "renumberCourse", { courseId, given });
+  await batch.commit();
+  return given;
+}
+
+/** Does another student have this ID? */
+export const codeTaken = async (code, uid) => (await getDocs(query(collection(db, "studentIds"), where("code", "==", code), limit(2)))).docs.some((d) => d.id !== uid);
 
 /** Admin: students who joined before the site used English names. rows: [{ uid, name }] */
 export const setAccountNames = (rows) => Promise.allSettled(rows.map((r) => updateDoc(doc(db, "users", r.uid), { name: r.name })));
@@ -127,7 +165,7 @@ export async function setEnrollment({ uid, courseId, active, expiresAt = null, m
   if (active && contact.exists()) batch.set(doc(db, "phones", id), { uid, courseId, whatsapp: contact.data().whatsapp });
   addAudit(batch, "setEnrollment", { uid, courseId, active, expiresAt });
   await batch.commit();
-  if (active) await giveStudentCodes([uid]);
+  if (active) await giveStudentCodes([uid], course.data());
 }
 
 /** Admin confirms (or rejects) parental consent after contacting the parent. */
@@ -181,6 +219,7 @@ export async function saveStudentDetails(r, f, withInfo) {
   const account = { name: withInfo ? accountName(f.nameEn) : f.name.trim(), ...(f.ageGroup ? { ageGroup: f.ageGroup } : {}) };
   if (Object.keys(account).some((k) => account[k] !== r[k])) batch.update(doc(db, "users", r.uid), account);
   if (withInfo) await setInfo(batch, r.uid, f);
+  if (f.code && f.code !== r.code) batch.set(doc(db, "studentIds", r.uid), { code: f.code, createdAt: serverTimestamp() });
   addAudit(batch, "editStudent", { uid: r.uid, fields: Object.keys(f).filter((k) => f[k].trim() !== (r[k] || "")) });
   await batch.commit();
 }
@@ -306,11 +345,11 @@ export const setCommentsOff = (sessionId, off) => updateDoc(doc(db, "sessions", 
  * Course staff: a quiz in three records, so its questions stay closed until a student starts, and its answers until
  * everybody is done. opens: the lecture that waits until this quiz is passed. opened: the ones that waited for it before.
  */
-export async function saveQuiz({ id, courseId, title, slot, durationMin, openAt, dueAt, published, items, shuffle, review, pass, opens, opened = [] }) {
+export async function saveQuiz({ id, courseId, title, slot, durationMin, openAt, dueAt, published, items, shuffle, review, pass, opens, opened = [], sessionId = null }) {
   const ref = id ? doc(db, "quizzes", id) : doc(collection(db, "quizzes"));
   const at = (ms) => (ms ? Timestamp.fromMillis(ms) : null);
   const batch = writeBatch(db);
-  batch.set(ref, { courseId, title: title.trim(), slot, count: items.length, durationMin, openAt: at(openAt), dueAt: at(dueAt), published, shuffle, review, pass, updatedAt: serverTimestamp() });
+  batch.set(ref, { courseId, title: title.trim(), slot, count: items.length, durationMin, openAt: at(openAt), dueAt: at(dueAt), published, shuffle, review, pass, sessionId, updatedAt: serverTimestamp() });
   batch.set(doc(db, "quizQuestions", ref.id), { courseId, items: items.map(({ q, options }) => ({ q: q.trim(), options: options.map((o) => o.trim()) })) });
   batch.set(doc(db, "quizKeys", ref.id), {
     courseId, answers: items.map((x) => x.answer ?? -1),

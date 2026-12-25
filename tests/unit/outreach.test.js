@@ -1,11 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { TYPED_VARS, dateVars, fill, fromDay, missingTasks, nextLives, scoreVars, toDay, reminderText, studentCode, templateVars, whatsappText } from "../../shared/logic/outreach.js";
+import { TYPED_VARS, dateVars, fill, fromDay, missingTasks, nextLives, scoreVars, toDay, reminderText, idStyle, inStyle, studentCode, templateVars, whatsappText } from "../../shared/logic/outreach.js";
 import { can, fromTime, offDuty, toTime } from "../../shared/logic/staff.js";
 
 test("student codes", () => {
-  assert.equal(studentCode(2026, 1), "EG26-0001");
-  assert.equal(studentCode(2027, 12345), "EG27-12345");
+  const usual = idStyle({}, 2026);
+  assert.equal(studentCode(usual, 1), "EG26-0001");
+  assert.equal(studentCode(idStyle(null, 2027), 12345), "EG27-12345");
+  assert.equal(usual.counter, "studentId-26"); // the count that began before courses had keywords goes on
+  const mine = idStyle({ studentIds: { keyword: "ES", start: "2562", after: true } }, 2026);
+  assert.deepEqual([0, 1].map((i) => studentCode(mine, mine.start + i)), ["2562ES", "2563ES"]);
+  const zeros = idStyle({ studentIds: { keyword: "ARD-", start: "001", after: false } }, 2026);
+  assert.equal(studentCode(zeros, zeros.start), "ARD-001");
+  assert.deepEqual(["2570ES", "ES2570", "EG26-0001", "ES"].map((c) => inStyle(mine, c)), [true, false, false, false]);
+  assert.equal(idStyle({ studentIds: { keyword: "", start: "5", after: true } }, 2026).before, "EG26-");
 });
 test("templates: variables are filled whatever their case, and gaps are reported", () => {
   const vars = templateVars({ name: "Mariam", nameEn: "Mariam Ali", code: "EG26-0001" });

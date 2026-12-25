@@ -93,7 +93,11 @@
 .sv-controls input::-moz-range-thumb { width: 15px; height: 15px; border: 0; border-radius: 50%; background: var(--fill, #ffcf3f); }
 .sv-seek { flex: 1; }
 .sv-volume { --fill: #fff; flex: none; width: 84px; }
-.sv-controls > button:first-child:nth-last-child(3) { margin-inline-end: auto; } /* live: no seek bar between them */
+.sv-controls > button:first-child:nth-last-child(3) { margin-inline-end: auto; } /* a live class nobody can go back in: no seek bar between them */
+.sv-controls .sv-live { display: inline-flex; align-items: center; gap: 6px; width: auto; padding-inline: 10px; font: 600 0.8125rem/1 inherit; white-space: nowrap; }
+.sv-controls .sv-live::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #b9c0cc; }
+.sv-controls .sv-live[data-on="true"]::before { background: #ff4d5e; }
+.sv-controls .sv-live:disabled { cursor: default; opacity: 1; }
 .sv-controls select option { background: #14294a; color: #fff; }
 .sv-controls, .sv-fs { transition: opacity 0.2s; }
 [data-quiet="true"] .sv-controls:not(:focus-within), [data-quiet="true"] .sv-fs { opacity: 0; }
