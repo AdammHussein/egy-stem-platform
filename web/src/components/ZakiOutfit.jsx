@@ -1,8 +1,8 @@
 /* eslint-disable react-refresh/only-export-components */
+import { FEET, FUN_HATS, MORE, dots } from "./ZakiMoreOutfits";
+
 // Zaki's and Farida's wardrobes, drawn over the 240 × 280 picture. `body` is clipped to the round body, `over`
 // hangs outside it, `back` is behind the head and `hat` on it. `cuff` makes a sleeve full length.
-const FEET = "M84 264v-8a17 17 0 0 1 34 0v8zM122 264v-8a17 17 0 0 1 34 0v8z";
-const dots = (points, fill, r = 2.5) => points.map(([x, y]) => <circle key={`${x}-${y}`} cx={x} cy={y} r={r} fill={fill} />);
 const SPOTS = [[92, 176], [110, 166], [134, 170], [150, 186], [100, 200], [122, 190], [142, 210], [116, 220], [88, 212]];
 const Beanie = ({ fill, band }) => (
   <g>
@@ -151,7 +151,10 @@ const farida = {
   },
 };
 
-export const WARDROBES = { zaki, farida };
+export const WARDROBES = {
+  zaki: { ...zaki, ...MORE.zaki, party: { ...zaki.hoodie, hat: FUN_HATS.party("#0b5fd0", "#ffcf3f") }, cinema: { ...zaki.hoodie, hat: FUN_HATS.cinema() } },
+  farida: { ...farida, ...MORE.farida, party: { ...farida.dress, hat: FUN_HATS.party("#e05f97", "#fff") }, cinema: { ...farida.hoodie, hat: FUN_HATS.cinema(), open: true } },
+};
 
 /** What the robot is holding. */
 export const HELD = {

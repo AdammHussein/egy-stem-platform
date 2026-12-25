@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { useI18n } from "../i18n/I18nProvider";
-import { OUTFITS, SCENES } from "../lib/zakiLife";
+import { SCENES, WARDROBE } from "../lib/zakiLife";
 import { saveBuddy } from "../firebase/api";
 import { setBuddy, setLook, setPink, useBuddy } from "../lib/buddy";
 import { useAuth } from "../auth/AuthProvider";
@@ -47,7 +47,28 @@ function HairPicker() {
           <button key={id} type="button" aria-pressed={tint === id} aria-label={t(`zaki.tint.${id}`)} title={t(`zaki.tint.${id}`)} onClick={() => setLook(`${hair}-${id}`)}><i style={{ background: c.base }} /></button>
         ))}
       </div>
+    </>
+  );
+}
+
+/** One group of clothes at a time, starting at the one being worn. */
+function Clothes({ life, state, buddy }) {
+  const { t } = useI18n();
+  const chosen = state.prefs.outfit;
+  const groups = Object.keys(WARDROBE[buddy]);
+  const [group, setGroup] = useState(() => groups.find((g) => WARDROBE[buddy][g].includes(chosen)) || "daily");
+  return (
+    <>
       <h3>{t("zaki.clothes")}</h3>
+      <Choice label={t("zaki.clothes")} value={group} onChange={setGroup} options={groups.map((g) => [g, t(`zaki.group.${g}`)])} />
+      <div className="zp-outfits">
+        {[...(group === "daily" ? ["auto"] : []), ...WARDROBE[buddy][group]].map((id) => (
+          <button key={id} type="button" aria-pressed={chosen === id} onClick={() => life.dress(id)}>
+            <Zaki outfit={id === "auto" ? state.outfit : id} />
+            <span>{id === "auto" ? t("zaki.auto") : t(`zaki.fit.${id}`)}</span>
+          </button>
+        ))}
+      </div>
     </>
   );
 }
@@ -109,16 +130,7 @@ export default function ZakiPanel({ life, state, onClose }) {
           </>
         )}
         {tab === "style" && buddy === "farida" && <HairPicker />}
-        {tab === "style" && (
-          <div className="zp-outfits">
-            {["auto", ...OUTFITS[buddy]].map((id) => (
-              <button key={id} type="button" aria-pressed={prefs.outfit === id} onClick={() => life.dress(id)}>
-                <Zaki outfit={id === "auto" ? state.outfit : id} />
-                <span>{id === "auto" ? t("zaki.auto") : t(`zaki.fit.${id}`)}</span>
-              </button>
-            ))}
-          </div>
-        )}
+        {tab === "style" && <Clothes key={buddy} life={life} state={state} buddy={buddy} />}
         {tab === "weather" && (
           <>
             <Choice label={t("zaki.tab.weather")} value={prefs.scene} onChange={(v) => life.save({ scene: v })} options={[["auto", t("zaki.auto")], ...SCENES.map((s) => [s, t(`zaki.scene.${s}`)])]} />

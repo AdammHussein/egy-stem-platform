@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { REACTIONS } from "./zaki";
 import { WARDROBES } from "../components/ZakiOutfit";
-import { FOCUS_MS, OUTFITS, SCENES, ZakiLife, autoOutfit, autoScene, dayMood, draw } from "./zakiLife";
+import { strings } from "../i18n/strings";
+import { FOCUS_MS, OUTFITS, SCENES, WARDROBE, ZakiLife, autoOutfit, autoScene, dayMood, draw } from "./zakiLife";
 import * as lines from "./zakiLines";
 
 const at = (iso) => new Date(iso);
@@ -114,6 +115,13 @@ describe("Zaki's life", () => {
 
   it("has a drawing for every outfit", () => {
     for (const who of ["zaki", "farida"]) expect(Object.keys(WARDROBES[who]).sort()).toEqual([...OUTFITS[who]].sort());
+  });
+
+  it("names every outfit and group in both languages", () => {
+    for (const lang of ["en", "ar"]) for (const who of ["zaki", "farida"]) for (const [group, fits] of Object.entries(WARDROBE[who])) {
+      expect(strings[lang][`zaki.group.${group}`], group).toBeTruthy();
+      for (const id of fits) expect(strings[lang][`zaki.fit.${id}`], id).toBeTruthy();
+    }
   });
 
   it("does what a yes promises", () => {

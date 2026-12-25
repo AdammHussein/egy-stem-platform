@@ -3,10 +3,26 @@
 import { REACTIONS } from "./zaki";
 import { FELL, JOKES, LIFTED, LINES, MOOD_LINES, QUESTIONS, SAY, SCENE_LINES, SCENE_QUESTIONS, SET_DOWN } from "./zakiLines";
 
-export const OUTFITS = {
-  zaki: ["stem", "none", "hoodie", "suit", "gym", "pajamas", "galabeya", "jersey", "coat", "raincoat", "beach"],
-  farida: ["stem", "stemSkirt", "none", "dress", "overalls", "hoodie", "gym", "pajamas", "galabeya", "jersey", "coat", "raincoat", "beach"],
+const JOBS = ["engineer", "lab", "doctor", "chef", "artist", "astro"];
+const FUN = ["hero", "explorer", "detective", "scout", "diver", "rock", "party", "cinema"];
+/** The clothes in the Style tab, group by group. */
+export const WARDROBE = {
+  zaki: {
+    daily: ["stem", "none", "hoodie", "sweater", "gym", "jersey", "pajamas", "coat", "raincoat", "beach"],
+    fancy: ["suit", "tux", "tuxRed", "tuxWhite"],
+    egypt: ["galabeya", "farm", "saidi", "olive", "eid", "pharaoh"],
+    jobs: JOBS,
+    fun: FUN,
+  },
+  farida: {
+    daily: ["stem", "stemSkirt", "none", "dress", "overalls", "hoodie", "sweater", "gym", "jersey", "pajamas", "coat", "raincoat", "beach"],
+    fancy: ["gold", "emerald", "rose", "night", "ruby", "princess"],
+    egypt: ["galabeya", "farm", "floral", "floralRed", "abaya", "eid", "pharaoh"],
+    jobs: JOBS,
+    fun: FUN,
+  },
 };
+export const OUTFITS = { zaki: Object.values(WARDROBE.zaki).flat(), farida: Object.values(WARDROBE.farida).flat() };
 export const SCENES = ["snow", "rain", "beach", "off"];
 export const FOODS = ["🍕", "🌯", "🍩", "🍉", "🧆", "🥕", "🔋"];
 const TRICK_SPEED = 240; // he hurries when there's something to do

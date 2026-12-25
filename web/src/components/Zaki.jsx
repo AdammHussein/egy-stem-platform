@@ -135,7 +135,7 @@ export default function Zaki({ mood = "idle", head = false, outfit = "none", who
           {!head && wear.logo && <g transform="translate(143 192) scale(0.5) translate(-120 -194)"><Badge id={`${id}l`} /></g>}
           {!head && !wear.back && style.under?.(color)}
           <g className="zk-head">
-            {!wear.back && !wear.hat && style.top?.(color)}
+            {!wear.back && (!wear.hat || wear.open) && style.top?.(color)}
             {wear.back}
             {!farida && <Ears />}
             {style.hood ? style.hood(color) : <rect className="zk-shell" x="50" y="32" width="140" height="114" rx={farida ? 57 : 52} />}
