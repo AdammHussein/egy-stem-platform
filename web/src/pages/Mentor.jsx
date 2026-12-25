@@ -13,6 +13,8 @@ import { byNeed, taskState } from "../../../shared/logic/mentor.js";
 import { Button, Empty, Notice, PageSkeleton, Pill, Skeleton } from "../components/ui";
 import CourseReport, { Total } from "../components/CourseReport";
 import MentorAssistant from "../components/MentorAssistant";
+import FollowUps from "../components/FollowUps";
+import ParentReport from "../components/ParentReport";
 import QuizResults from "../components/QuizResults";
 import RemindButton from "../components/RemindButton";
 import { GradeForm } from "./teach/GradingTab";
@@ -70,10 +72,11 @@ function Student({ s, now, onSaved }) {
   const { t, L } = useI18n();
   const { can } = useAuth();
   const [showGrades, showAttendance] = [can("grades"), can("attendance")];
+  const [seen, setSeen] = useState(false); // notes are read once the student is opened
   const waiting = s.tasks.filter((x) => x.state === "toGrade").length;
   const late = s.tasks.filter((x) => x.state === "late").length;
   return (
-    <details className="panel mentee" id={keyOf(s)}>
+    <details className="panel mentee" id={keyOf(s)} onToggle={(e) => e.currentTarget.open && setSeen(true)}>
       <summary>
         <span className="stack" style={{ gap: 2 }}>
           <strong dir="auto">{s.name}</strong>
@@ -89,6 +92,8 @@ function Student({ s, now, onSaved }) {
         {s.whatsapp && (
           <div className="row"><RemindButton student={s} courseId={s.courseId} courseTitle={s.courseTitle} tasks={s.tasks} submittedIds={s.submittedIds} now={now} /><a className="btn ghost sm" href={whatsappLink(s.whatsapp)} target="_blank" rel="noreferrer"><MessageCircle aria-hidden="true" /><span dir="ltr">{s.whatsapp}</span></a></div>
         )}
+        <ParentReport student={s} courseId={s.courseId} courseTitle={s.courseTitle} cells={showAttendance ? s.book.cells : null} tasks={s.tasks} quizzes={s.quizzes} score={s.score} />
+        {seen && <FollowUps uid={s.uid} courseId={s.courseId} />}
         {s.tasks.length > 0 && <><h3 className="small">{t("mentor.tasks")}</h3><ul className="mentor-tasks">{s.tasks.map((x) => <Task key={x.id} x={x} uid={s.uid} onSaved={onSaved} />)}</ul></>}
         {s.quizzes.length > 0 && <><h3 className="small">{t("quiz.tab")}</h3><QuizResults quizzes={s.quizzes} /></>}
         <CourseReport book={s.book} showGrades={showGrades} showAttendance={showAttendance} />

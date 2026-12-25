@@ -108,6 +108,21 @@ describe("permission switches", () => {
     await put("roles/ment", staff("mentor", { perms: { grades: false } }));
     await assertFails(tries("alice"));
   });
+  test("follow-up notes: written by the student's mentor and staff, never seen by the student or changed", async () => {
+    const note = (by, o = {}) => ({ uid: "alice", courseId: "arduino", kind: "parentCall", day: "2026-12-20", text: "Called the mother", by, name: by, createdAt: serverTimestamp(), ...o });
+    const add = (u, id, o) => setDoc(doc(as(u), `followUps/${id}`), note(u, o));
+    await put("enrollments/bob_arduino", { uid: "bob", courseId: "arduino", active: true, expiresAt: null });
+    await assertSucceeds(add("ment", "n1"));
+    await assertSucceeds(add("teach", "n2"));
+    for (const [u, o] of [["ment", { uid: "bob" }], ["ment", { by: "teach" }], ["ment", { name: "teach" }], ["ment", { text: "" }], ["ment", { day: "yesterday" }], ["alice", {}], ["teach2", {}]]) await assertFails(add(u, "bad", o));
+    const theirs = (u, uid) => getDocs(query(collection(as(u), "followUps"), where("courseId", "==", "arduino"), where("uid", "==", uid)));
+    await assertSucceeds(theirs("ment", "alice"));
+    await assertSucceeds(theirs("teach", "alice"));
+    for (const [u, uid] of [["alice", "alice"], ["ment", "bob"], ["teach2", "alice"]]) await assertFails(theirs(u, uid));
+    await assertFails(updateDoc(doc(as("ment"), "followUps/n1"), { text: "Something else" }));
+    await assertFails(deleteDoc(doc(as("ment"), "followUps/n2")));
+    await assertSucceeds(deleteDoc(doc(as("ment"), "followUps/n1")));
+  });
   test("a mentor can't score work that was never handed in", async () => {
     await put("tasks/t2", task);
     await assertFails(setDoc(doc(as("ment"), "grades/t2_alice"), { uid: "alice", taskId: "t2", courseId: "arduino", score: 7, maxScore: 10, feedback: "", published: false, gradedBy: "ment", source: "mentor", updatedAt: ts() }));

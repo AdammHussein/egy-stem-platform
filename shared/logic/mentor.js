@@ -159,3 +159,29 @@ export function mentorPrompt({ name, locale }) {
     "- Keep the answer under 180 words.",
   ].join("\n");
 }
+
+// ---- How the mentors are doing, for admins and instructors ----
+/**
+ * Work handed in and still not corrected, by the mentor who follows the student; the longest wait first.
+ * mentoring: [{ id: student, mentors: { courseId: mentor } }]. mentor "" is work whose student has no mentor.
+ */
+export function mentorLoads({ mentoring, submissions, drafts, courseIds }) {
+  const of = {};
+  const row = (mentor) => (of[mentor] ||= { mentor, students: 0, waiting: [] });
+  const mentorOf = {};
+  for (const m of mentoring) for (const c of courseIds) {
+    const mentor = m.mentors?.[c];
+    if (!mentor) continue;
+    mentorOf[`${m.id}|${c}`] = mentor;
+    row(mentor).students += 1;
+  }
+  const draft = Object.fromEntries(drafts.map((d) => [`${d.taskId}|${d.uid}`, d]));
+  for (const s of submissions) {
+    const grade = draft[`${s.taskId}|${s.uid}`];
+    if (taskState({ dueAt: 0, submittedAt: s.submittedAt, grade: grade && { published: false, updatedAt: grade.updatedAt }, now: 0 }) !== "toGrade") continue;
+    row(mentorOf[`${s.uid}|${s.courseId}`] || "").waiting.push(s);
+  }
+  const rows = Object.values(of);
+  for (const r of rows) r.waiting.sort((a, b) => a.submittedAt - b.submittedAt);
+  return rows.sort((a, b) => (a.waiting[0]?.submittedAt ?? Infinity) - (b.waiting[0]?.submittedAt ?? Infinity) || b.students - a.students);
+}

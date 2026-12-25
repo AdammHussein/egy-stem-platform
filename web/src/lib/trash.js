@@ -65,7 +65,7 @@ export const daysLeft = (entry, now = Date.now()) => Math.max(0, Math.ceil((toMi
 const COLLECTIONS = [
   "users", "roles", "studentInfo", "contacts", "loginEmails", "studentIds", "counters", "phones", "mentoring", "consents", "courses", "sessions", "liveLinks", "videos", "courseMaterials", "handouts",
   "enrollments", "enrollmentRequests", "tasks", "submissions", "grades", "quizzes", "quizQuestions", "quizKeys", "quizAttempts", "quizPasses", "attendance", "attendanceMarks", "courseScores", "progress",
-  "activity", "certificates", "applications", "feedback", "announcements", "messages", "templates", "sendLog", "trash",
+  "activity", "certificates", "applications", "feedback", "announcements", "messages", "templates", "sendLog", "followUps", "trash",
 ];
 /** Dates become { "$time": ms }, so nothing is lost in the file. */
 export function plain(v) {

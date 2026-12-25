@@ -332,3 +332,8 @@ details.panel > summary { cursor: pointer; }
 .feed-icon.quiz { background: var(--teal-soft); color: var(--teal); }
 .file-grid { display: grid; align-items: start; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 24px; }
 @media (max-width: 640px) { .hello-stats { flex-wrap: wrap; gap: 16px 28px; } }
+.mentor-loads { margin-block-end: 24px; }
+.mentor-loads li summary { cursor: pointer; }
+.load-items { margin: 10px 0 0; }
+.report-draft { padding: 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface-2); }
+.follow-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 12px; }

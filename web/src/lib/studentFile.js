@@ -66,6 +66,7 @@ export async function loadStudentFile(uid, courses, isAdmin) {
   const mine = courses.filter((c, i) => isEnrollmentActive(enrollments[i]));
   return {
     uid, name: info?.nameEn || user.name, nameAr: info?.nameAr || "", locale: user.locale, ageGroup: user.ageGroup, code: code?.code || "", info, consent, requests,
+    parent: info?.parentPhone ? { name: info.parentName, phone: info.parentPhone } : consent?.parentPhone ? { name: consent.parentName, phone: consent.parentPhone } : null,
     whatsapp: contact?.whatsapp || phones.find(Boolean)?.whatsapp || null, joined: user.createdAt, courses: await Promise.all(mine.map((c) => loadCourse(uid, c))),
   };
 }

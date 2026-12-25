@@ -11,6 +11,8 @@ import { useLive } from "../../lib/useFirestore";
 import { useNow } from "../../lib/useNow";
 import CourseReport, { Total } from "../../components/CourseReport";
 import QuizResults from "../../components/QuizResults";
+import FollowUps from "../../components/FollowUps";
+import ParentReport from "../../components/ParentReport";
 import RemindButton from "../../components/RemindButton";
 import { Empty, Notice, PageSkeleton, Pill } from "../../components/ui";
 
@@ -22,6 +24,7 @@ function Course({ s, x }) {
   return (
     <section className="panel stack" aria-label={L(x.course.title)}>
       <div className="row-between"><h2><Link to={`/teach/${x.course.id}`}>{L(x.course.title)}</Link></h2><Total score={x.book.score} /></div>
+      <ParentReport student={s} parent={s.parent} courseId={x.course.id} courseTitle={x.course.title} cells={x.book.cells} tasks={x.tasks} quizzes={x.quizzes} score={x.book.score} />
       <div className="file-grid">
         <div className="stack" style={{ gap: 10 }}>
           <div className="row-between"><h3>{t("mentor.tasks")}</h3>{s.whatsapp && <RemindButton student={s} courseId={x.course.id} courseTitle={x.course.title} tasks={x.tasks} submittedIds={x.submittedIds} now={now} />}</div>
@@ -41,7 +44,7 @@ function Course({ s, x }) {
             </ul>
           )}
         </div>
-        <div className="stack" style={{ gap: 10 }}><h3>{t("quiz.tab")}</h3><QuizResults quizzes={x.quizzes} /></div>
+        <div className="stack" style={{ gap: 10 }}><h3>{t("quiz.tab")}</h3><QuizResults quizzes={x.quizzes} /><FollowUps uid={s.uid} courseId={x.course.id} /></div>
       </div>
       <CourseReport book={x.book} />
     </section>

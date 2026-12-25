@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { collection, getCountFromServer, limit, onSnapshot, orderBy, query, where } from "firebase/firestore";
-import { ClipboardCheck, ClipboardList, ListChecks, MessageSquare, Radio, Search, ShieldCheck, UploadCloud, UserPlus } from "lucide-react";
+import { ClipboardCheck, ClipboardList, ListChecks, MessageSquare, NotebookPen, Radio, Search, ShieldCheck, UploadCloud, UserPlus } from "lucide-react";
 import { db } from "../../firebase/config";
 import { useAuth } from "../../auth/AuthProvider";
 import { useI18n } from "../../i18n/I18nProvider";
@@ -12,10 +12,11 @@ import { findStudents } from "../../lib/studentFile";
 import { useLive } from "../../lib/useFirestore";
 import { useNames } from "../../lib/useNames";
 import { useNow } from "../../lib/useNow";
+import MentorLoads from "./MentorLoads";
 import { quizState } from "../../../../shared/logic/quizImport.js";
 import { Button, Empty, PageSkeleton, Skeleton } from "../../components/ui";
 
-const KINDS = { request: UserPlus, task: ClipboardList, quiz: ListChecks, comment: MessageSquare };
+const KINDS = { request: UserPlus, task: ClipboardList, quiz: ListChecks, comment: MessageSquare, note: NotebookPen };
 const EACH = 8; // the newest of each kind in each course, so opening this page stays cheap however many students there are
 
 /** Several live queries as one: { key: rows }. specs: [[key, query]] */
@@ -94,14 +95,14 @@ export default function Dashboard() {
       const here = where("courseId", "==", id);
       return [
         [`task:${id}`, query(collection(db, "submissions"), here, orderBy("submittedAt", "desc"), limit(EACH))], [`quiz:${id}`, query(collection(db, "quizAttempts"), here, orderBy("startedAt", "desc"), limit(EACH))],
-        [`comment:${id}`, query(collection(db, "comments"), here, orderBy("createdAt", "desc"), limit(EACH))], [`tasks:${id}`, query(collection(db, "tasks"), here, orderBy("dueAt"))],
+        [`comment:${id}`, query(collection(db, "comments"), here, orderBy("createdAt", "desc"), limit(EACH))], [`note:${id}`, query(collection(db, "followUps"), here, orderBy("createdAt", "desc"), limit(EACH))], [`tasks:${id}`, query(collection(db, "tasks"), here, orderBy("dueAt"))],
         [`quizzes:${id}`, query(collection(db, "quizzes"), here)], [`sessions:${id}`, query(collection(db, "sessions"), here, orderBy("order"))],
       ];
     }),
   ], [ids, isAdmin]);
   const { rows, loading } = useMany(specs, `${isAdmin}-${ids}`);
   const of = (name) => list.flatMap((c) => rows[`${name}:${c.id}`] || []);
-  const [submissions, attempts, comments, tasks, quizzes, sessions] = ["task", "quiz", "comment", "tasks", "quizzes", "sessions"].map(of);
+  const [submissions, attempts, comments, notes, tasks, quizzes, sessions] = ["task", "quiz", "comment", "note", "tasks", "quizzes", "sessions"].map(of);
   const counts = useCounts(can("grades") ? ids : "", submissions[0]?.id);
   const title = (id) => L(list.find((c) => c.id === id)?.title) || id;
   const taskOf = Object.fromEntries(tasks.map((x) => [x.id, x.title]));
@@ -112,6 +113,7 @@ export default function Dashboard() {
     ...submissions.filter((s) => taskOf[s.taskId]).map((s) => ({ kind: "task", id: s.id, uid: s.uid, at: toMillis(s.submittedAt), text: t("board.did.task", { what: taskOf[s.taskId] }), waits: s.status === "submitted", to: `/teach/${s.courseId}?tab=grading&task=${s.taskId}&student=${s.uid}` })),
     ...attempts.filter((a) => quizOf[a.quizId]).map((a) => ({ kind: "quiz", id: a.id, uid: a.uid, at: toMillis(a.submittedAt) || toMillis(a.startedAt), text: t(a.submittedAt ? "board.did.quiz" : "board.did.quizStart", { what: quizOf[a.quizId] }), to: `/teach/${a.courseId}?tab=quizzes` })),
     ...comments.filter((c) => !c.staff).map((c) => ({ kind: "comment", id: c.id, uid: c.uid, at: toMillis(c.createdAt), text: t("board.did.comment", { what: c.text.slice(0, 80) }), to: `/watch/${c.sessionId}` })),
+    ...notes.map((n) => ({ kind: "note", id: n.id, uid: n.uid, at: toMillis(n.createdAt), text: t("board.did.note", { who: n.name, kind: t(`follow.${n.kind}`), what: n.text.slice(0, 80) }), to: `/student/${n.uid}` })),
   ].sort((a, b) => b.at - a.at).slice(0, 40);
   const names = useNames(feed.map((x) => x.uid));
 
@@ -146,6 +148,7 @@ export default function Dashboard() {
           ))}
         </ul>
       )}
+      {ids && can("grades") && !loading && <MentorLoads key={ids} courseIds={ids.split(",")} tasks={taskOf} now={now} />}
       <div className="dash-grid">
         <section className="stack" aria-labelledby="feed-h" style={{ gap: 12 }}>
           <h2 id="feed-h">{t("board.latest")}</h2>

@@ -392,7 +392,7 @@ function LogTab() {
             <tr key={x.id}>
               <td className="small">{fmtDate(x.at)}</td>
               <td dir="auto">{names[x.uid]?.name || x.uid.slice(0, 6)}</td>
-              <td dir="auto">{x.title === "Task reminder" ? t("out.taskReminder") : x.title}</td>
+              <td dir="auto">{x.title === "Task reminder" ? t("out.taskReminder") : x.title === "Parent report" ? t("report.title") : x.title}</td>
               <td>{t(`out.${x.channel}`)}</td>
               <td><Pill tone={x.status === "failed" ? "bad" : x.status === "sent" ? "ok" : ""}>{t(`out.status.${x.status}`)}</Pill></td>
               <td dir="auto">{names[x.by]?.name || x.by.slice(0, 6)}</td>

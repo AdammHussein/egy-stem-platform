@@ -85,6 +85,13 @@ export const saveTemplate = (id, f) =>
 export const logSend = ({ uid, channel, title, status, courseId = null }) =>
   addDoc(collection(db, "sendLog"), { uid, channel, title: title.slice(0, 200), status, courseId, by: me(), at: serverTimestamp() });
 
+/** A note about following a student up, for their mentor, the course's instructors and admins. day: "2027-01-09". */
+export async function addFollowUp({ uid, courseId, kind, day, text }) {
+  const name = (await getDoc(doc(db, "users", me()))).data().name;
+  return addDoc(collection(db, "followUps"), { uid, courseId, kind, day, text, by: me(), name, createdAt: serverTimestamp() });
+}
+export const deleteFollowUp = (id) => deleteDoc(doc(db, "followUps", id));
+
 /** Admin: the only way a course opens for a student. expiresAt: millis or null. */
 export async function setEnrollment({ uid, courseId, active, expiresAt = null, mode = null }) {
   const id = `${uid}_${courseId}`;
@@ -334,7 +341,7 @@ export async function saveQuizScores(courseId, slot, points) {
 const OWN_RECORDS = ["studentInfo", "contacts", "loginEmails", "signIns", "studentIds", "mentoring", "consents", "activity", "applications", "staffSeen", "newsSeen"];
 const OWN_LISTS = [
   "enrollments", "enrollmentRequests", "phones", "attendance", "attendanceMarks", "progress", "submissions", "grades", "courseScores", "quizAttempts", "quizPasses", "comments",
-  "certificates", "feedback", "leaderboard", "notifications", "sendLog", "aiLogs", "aiFlags", "aiSuggestions",
+  "certificates", "feedback", "leaderboard", "notifications", "sendLog", "followUps", "aiLogs", "aiFlags", "aiSuggestions",
 ];
 
 /**
