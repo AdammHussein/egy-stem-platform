@@ -81,6 +81,7 @@ function Inbox() {
               </div>
               {it.body && <p dir="auto" className="small" style={{ whiteSpace: "pre-wrap", marginBlockStart: 4 }}>{it.body}</p>}
               {it.type === "reply" && it.sessionId && <p><Link className="link small" to={`/watch/${it.sessionId}`}>{t("comments.openLecture")}</Link></p>}
+              {it.type === "certificate" && <p><Link className="link small" to={`/courses/${it.courseId}`}>{t("cert.open")}</Link></p>}
               {it.link && <p><Link className="link small" to={it.link}>{t("files.open")}</Link></p>}
               <span className="tiny muted">{fmtDate(it.createdAt)}</span>
             </li>

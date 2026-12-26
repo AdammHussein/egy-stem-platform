@@ -116,6 +116,7 @@ function Register() {
         </div>
         {error && <Notice tone="bad">{error}</Notice>}
         <Button type="submit" block loading={busy}>{t("auth.register")}</Button>
+        <p className="small muted">{t("auth.agree")} <Link className="link" to="/privacy" target="_blank">{t("footer.privacy")}</Link></p>
         <p className="foot">
           {t("auth.haveAccount")} <Link to="/login">{t("nav.login")}</Link>
         </p>

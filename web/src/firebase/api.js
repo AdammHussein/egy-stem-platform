@@ -1,9 +1,9 @@
 import {
   addDoc, arrayRemove, arrayUnion, collection, deleteDoc, doc, getDoc, getDocs, limit, orderBy, query, runTransaction, serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch, deleteField, FieldPath,
 } from "firebase/firestore";
-import { sendPasswordResetEmail } from "firebase/auth";
 import { auth, db } from "./config";
 import { INFO_KEYS } from "../lib/studentInfo";
+import { sendPasswordLinkTo } from "../lib/passwordLink";
 import { isEnrollmentActive } from "../lib/data";
 import { KINDS, joinDevices } from "../../../shared/logic/devices.js";
 import { accountName } from "../../../shared/logic/names.js";
@@ -254,10 +254,9 @@ export const signOutDevices = (uid, sids) => runTransaction(db, async (tx) => {
   addAudit(tx, "signOutDevices", { uid, count: sids.length });
 });
 
-/** Admin: Firebase emails the student a link to choose a new password. Nobody ever sees the password itself. */
+/** Admin: emails the student a link to choose a new password. Nobody ever sees the password itself. */
 export async function sendPasswordLink({ uid, email, locale }) {
-  auth.languageCode = locale;
-  await sendPasswordResetEmail(auth, email);
+  await sendPasswordLinkTo(email, locale);
   const batch = writeBatch(db);
   addAudit(batch, "passwordLink", { uid });
   await batch.commit();

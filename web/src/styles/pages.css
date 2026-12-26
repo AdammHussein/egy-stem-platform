@@ -358,3 +358,16 @@ button.task-row svg { width: 18px; height: 18px; color: var(--primary); }
 .mentee details.sub { border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px; }
 .mentee details.sub > summary { cursor: pointer; font-weight: 600; }
 .mentee details.sub[open] > summary { margin-block-end: 12px; }
+
+/* The finished student's certificate, between the course title and its sessions. */
+.course-cert { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-block: 16px 24px; padding: 16px 20px; background: var(--surface); border: 2px solid var(--signal); border-radius: var(--radius, 12px); }
+.course-cert > svg { width: 32px; height: 32px; flex: none; }
+.course-cert > div { flex: 1 1 200px; }
+
+/* Privacy and terms: long text at a comfortable width. */
+.policy { max-width: 820px; }
+.policy-part { margin-block-start: 24px; scroll-margin-block-start: 88px; }
+.policy-part h3 { margin-block: 24px 8px; font-size: 1.05rem; }
+.policy-part ul { display: grid; gap: 8px; padding-inline-start: 20px; list-style: disc; }
+.policy-part p, .policy-part li { line-height: 1.8; }
+.policy-part > p { margin-block-start: 8px; }

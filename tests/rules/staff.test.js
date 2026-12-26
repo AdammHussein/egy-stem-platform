@@ -287,6 +287,15 @@ describe("messages out", () => {
       await assertFails(setDoc(doc(as(u), "templates/w"), t));
     }
   });
+  test("anyone may read where the password email is asked for, and only admins set it, to a Google script", async () => {
+    const at = (db) => doc(db, "publicSettings/passwordMail");
+    await assertSucceeds(setDoc(at(admin()), { url }));
+    await assertSucceeds(getDoc(at(env.unauthenticatedContext().firestore())));
+    for (const u of ["alice", "teach", "ment"]) await assertFails(setDoc(at(as(u)), { url }));
+    await assertFails(setDoc(at(admin()), { url: "https://example.com/steal" }));
+    await assertFails(setDoc(doc(admin(), "publicSettings/other"), { url }));
+    await assertFails(getDoc(doc(as("alice"), "publicSettings/other")));
+  });
   test("reminders are logged by the person who sent them, for their own students", async () => {
     const log = (by, over = {}) => addDoc(collection(by === "admin1" ? admin() : as(by), "sendLog"), { uid: "alice", channel: "whatsapp", title: "Reminder", status: "opened", courseId: "arduino", by, at: ts(), ...over });
     for (const u of ["admin1", "teach", "ment"]) await assertSucceeds(log(u));

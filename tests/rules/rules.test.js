@@ -529,7 +529,16 @@ describe("student records, mentors, attendance marks and course scores", () => {
     await assertFails(piece(as.admin(), "arduino_alice_pdf1", 10, { uid: "bob" }));
     await assertFails(piece(as.admin(), "arduino_alice_pdf1", 0, { data: "text" }));
 
-    const mine = (db, uid) => getDocs(query(collection(db, "certificates"), where("uid", "==", uid)));
+    const mine = (db, uid) => getDocs(query(collection(db, "certificates"), where("uid", "==", uid), where("shared", "==", true)));
+    // Uploaded, but not given to the student yet.
+    await assertFails(getDoc(doc(as.alice(), "certificates/arduino_alice")));
+    await assertFails(getDoc(doc(as.alice(), "certificateFiles/arduino_alice_pdf0")));
+    await assertFails(updateDoc(doc(as.alice(), "certificates/arduino_alice"), { shared: true, updatedAt: serverTimestamp(), updatedBy: "alice" }));
+    await assertFails(updateDoc(doc(as.admin(), "certificates/arduino_alice"), { shared: "yes", updatedAt: serverTimestamp(), updatedBy: "admin1" }));
+    await assertSucceeds(updateDoc(doc(as.admin(), "certificates/arduino_alice"), { shared: true, updatedAt: serverTimestamp(), updatedBy: "admin1" }));
+    const note = (db) => setDoc(doc(collection(db, "notifications")), { uid: "alice", type: "certificate", courseId: "arduino", title: { en: "x", ar: "x" }, createdAt: serverTimestamp(), readAt: null });
+    await assertSucceeds(note(as.admin()));
+    await assertFails(note(as.teacher()));
     await assertSucceeds(mine(as.alice(), "alice"));
     await assertSucceeds(getDoc(doc(as.alice(), "certificateFiles/arduino_alice_pdf0")));
     for (const db of [as.bob(), as.teacher(), mentor(), as.anon()]) {

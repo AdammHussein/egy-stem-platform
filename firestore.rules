@@ -1066,6 +1066,13 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['url'])
         && (request.resource.data.url == '' || request.resource.data.url.matches('^https://script[.]google[.]com/macros/s/[A-Za-z0-9_-]+/exec$'));
     }
+    // Where "forgot password" asks for its email. Read before signing in; the script itself refuses everything else.
+    match /publicSettings/{id} {
+      allow get: if id == 'passwordMail';
+      allow write: if isAdmin() && id == 'passwordMail'
+        && request.resource.data.keys().hasOnly(['url'])
+        && (request.resource.data.url == '' || request.resource.data.url.matches('^https://script[.]google[.]com/macros/s/[A-Za-z0-9_-]+/exec$'));
+    }
     // What was sent to whom. WhatsApp entries mean "opened in WhatsApp": the site can't see the rest.
     match /sendLog/{id} {
       allow read: if isAdmin();
@@ -1111,7 +1118,7 @@ service cloud.firestore {
         && (!('body' in request.resource.data) || (request.resource.data.type == 'reply' && request.resource.data.body is map
           && str(request.resource.data.body.en, 1, 1100) && str(request.resource.data.body.ar, 1, 1100)))
         && request.resource.data.uid is string
-        && request.resource.data.type in ['enrolled', 'grade', 'reply']
+        && (request.resource.data.type in ['enrolled', 'grade', 'reply'] || (request.resource.data.type == 'certificate' && isAdmin()))
         && request.resource.data.title is map
         && str(request.resource.data.title.en, 1, 300) && str(request.resource.data.title.ar, 1, 300)
         && request.resource.data.createdAt == request.time
@@ -1190,14 +1197,16 @@ service cloud.firestore {
           && f.size is int && f.size > 0 && f.parts is int && f.parts >= 1 && f.parts <= parts);
       }
       function validCertificate(d) {
-        return d.keys().hasOnly(['uid', 'courseId', 'imageUrl', 'pdf', 'jpeg', 'updatedAt', 'updatedBy'])
+        return d.keys().hasOnly(['uid', 'courseId', 'imageUrl', 'pdf', 'jpeg', 'shared', 'updatedAt', 'updatedBy'])
+          && (!('shared' in d) || d.shared is bool)
           && certId == d.courseId + '_' + d.uid
           && exists(docPath('enrollments', d.uid + '_' + d.courseId))
           && (!('imageUrl' in d) || httpsUrl(d.imageUrl))
           && file(d.get('pdf', null), 5) && file(d.get('jpeg', null), 1)
           && d.updatedAt == request.time && d.updatedBy == me();
       }
-      allow read: if signedIn() && (resource.data.uid == me() || isAdmin());
+      // A student sees it only after an admin gives it to them: `shared`.
+      allow read: if isAdmin() || (signedIn() && resource.data.uid == me() && resource.data.shared == true);
       allow create, update: if isAdmin() && validCertificate(request.resource.data);
       allow delete: if isAdmin();
     }
@@ -1209,7 +1218,8 @@ service cloud.firestore {
           && partId in [id + '_pdf0', id + '_pdf1', id + '_pdf2', id + '_pdf3', id + '_pdf4', id + '_jpeg0']
           && d.data is bytes && d.data.size() <= 900000;
       }
-      allow read: if signedIn() && (resource.data.uid == me() || isAdmin());
+      allow read: if isAdmin() || (signedIn() && resource.data.uid == me()
+        && get(docPath('certificates', resource.data.courseId + '_' + me())).data.get('shared', false) == true);
       allow create, update: if isAdmin() && validPart(request.resource.data);
       allow delete: if isAdmin();
     }

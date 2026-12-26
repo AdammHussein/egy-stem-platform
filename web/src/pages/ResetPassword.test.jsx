@@ -6,7 +6,8 @@ import { I18nProvider } from "../i18n/I18nProvider";
 import ResetPassword from "./ResetPassword";
 
 vi.mock("firebase/auth", () => ({ confirmPasswordReset: vi.fn(), verifyPasswordResetCode: vi.fn(), sendPasswordResetEmail: vi.fn() }));
-vi.mock("../firebase/config", () => ({ auth: { app: { options: { authDomain: "x.test" } } } }));
+vi.mock("firebase/firestore", () => ({ doc: vi.fn(), getDoc: vi.fn(async () => ({ data: () => undefined })) }));
+vi.mock("../firebase/config", () => ({ db: {}, auth: { app: { options: { authDomain: "x.test" } } } }));
 
 const LoginStub = () => <p>login {useLocation().state?.email}</p>;
 const open = (search) => render(

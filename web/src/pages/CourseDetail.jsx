@@ -10,6 +10,7 @@ import { useCourseData } from "../lib/course";
 import { Empty, Notice, Nodes, PageSkeleton } from "../components/ui";
 import { CourseLinks, QuizRow, TaskRow } from "../components/CourseRows";
 import Assistant from "../components/Assistant";
+import { CourseCertificate } from "../components/MyCertificates";
 import { CourseCover } from "./Courses";
 import { isYoutubeVideo, liveState, recordingReady } from "../lib/live";
 import { useNow } from "../lib/useNow";
@@ -83,6 +84,7 @@ function CourseDetail() {
               </div>
             )}
       </header>
+      {user && <CourseCertificate uid={user.uid} courseId={courseId} />}
 
       <div className="course-layout">
         <div className="stack-lg">

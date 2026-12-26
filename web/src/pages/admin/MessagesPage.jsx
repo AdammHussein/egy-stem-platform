@@ -3,10 +3,11 @@ import { useSearchParams } from "react-router-dom";
 import { collection, deleteDoc, doc, limit, orderBy, query, setDoc } from "firebase/firestore";
 import { Copy, FileText, History, Mail, Megaphone, MessageCircle, Send } from "lucide-react";
 import mailScript from "../../../../mail/Code.gs?raw";
+import mailManifest from "../../../../mail/appsscript.json?raw";
 import { auth, db } from "../../firebase/config";
 import { errorMessage, logSend, saveTemplate } from "../../firebase/api";
 import { useI18n } from "../../i18n/I18nProvider";
-import { DEMO_MAIL, checkMailer, sendEmails } from "../../lib/mailer";
+import { DEMO_MAIL, checkMailer, fillMailScript, sendEmails } from "../../lib/mailer";
 import { bookRows, loadCourseBook } from "../../lib/gradebook";
 import { loadStudentRecords } from "../../lib/records";
 import { useLive } from "../../lib/useFirestore";
@@ -191,14 +192,20 @@ function SendTab({ courses, templates, url, goTo }) {
     try {
       const mails = chosen.map((r) => mailFor(r, r.email));
       let sent = 0;
+      const given = [];
       await sendEmails(url, mails, (i, status) => {
         const { uid } = chosen[i];
         if (status === "sent") sent++;
+        if (status === "sent" && usesOwn) given.push(own[uid]);
         setResults((x) => ({ ...x, [uid]: status }));
         if (!DEMO_MAIL || status === "sent") logSend({ uid, channel: "email", title: tpl.name, status: status === "sent" ? "sent" : "failed", courseId: courseId || null }).catch(() => {});
       });
       setPicked([]);
       toast(t("out.sentCount", { n: sent, all: chosen.length }));
+      // Whoever got the certificate by email can now download it from the course page too.
+      if (given.length) {
+        await (await import("../../lib/certificateStore")).shareCertificates(given, true, theCourse?.title).catch(() => toast(t("cert.notShared")));
+      }
     } catch (err) {
       toast(mailError(err, t));
     } finally {
@@ -404,7 +411,7 @@ function LogTab() {
   );
 }
 
-/** Firebase itself sends the "change your password" email, so its look is pasted into the Firebase console once. */
+/** The Gmail script sends the "change your password" email. Firebase sends its own when the script can't, and may let its look be set too. */
 function PasswordEmail() {
   const { t } = useI18n();
   const toast = useToast();
@@ -414,14 +421,14 @@ function PasswordEmail() {
     <section className="stack" aria-labelledby="pw-mail">
       <h2 id="pw-mail">{t("pwmail.title")}</h2>
       <p>{t("pwmail.why")}</p>
-      <ol className="steps">
+      <details><summary>{t("pwmail.firebase")}</summary><ol className="steps">
         <li>{t("pwmail.step1")}<div><a className="btn secondary sm" href={`https://console.firebase.google.com/project/${import.meta.env.VITE_FIREBASE_PROJECT_ID}/authentication/emails`} target="_blank" rel="noreferrer">{t("pwmail.open")}</a></div></li>
         <li>{t("pwmail.step2")}</li>
         <li>{t("pwmail.step3")}{copyButton(RESET_EMAIL.subject, "pwmail.copySubject")}</li>
         <li>{t("pwmail.step4")}{copyButton(RESET_EMAIL.body, "pwmail.copyBody")}</li>
         <li>{t("pwmail.step5")}{copyButton(RESET_PAGE, "pwmail.copyLink")}</li>
         <li>{t("pwmail.step6")}</li>
-      </ol>
+      </ol></details>
       <iframe className="mail-preview" title={t("pwmail.title")} sandbox="" srcDoc={`<!doctype html><meta charset="utf-8"><body style="margin:0">${RESET_EMAIL.body.replaceAll("%EMAIL%", "student@example.com").replaceAll("%LINK%", "#").replaceAll(SITE, window.location.origin + import.meta.env.BASE_URL.replace(/\/$/, ""))}`} />
     </section>
   );
@@ -433,18 +440,20 @@ function GmailTab({ saved }) {
   const [url, setUrl] = useState(saved);
   const [state, setState] = useState(null);
   const [busy, setBusy] = useState(false);
-  const copy = () => navigator.clipboard.writeText(mailScript.replace("__PROJECT_ID__", import.meta.env.VITE_FIREBASE_PROJECT_ID)).then(() => toast(t("out.copied")), () => toast(t("err.generic")));
+  const copy = (text) => navigator.clipboard.writeText(text).then(() => toast(t("out.copied")), () => toast(t("err.generic")));
+  const copies = { 2: ["out.copy", () => fillMailScript(mailScript, import.meta.env.VITE_FIREBASE_PROJECT_ID)], 3: ["out.copyManifest", () => mailManifest] };
   const connect = async (e) => {
     e.preventDefault();
     setBusy(true);
     setState(null);
     try {
       await setDoc(doc(db, "mailSettings", "main"), { url: url.trim() });
-      if (url.trim()) {
-        const r = await checkMailer(url.trim());
-        if (!r.ok) throw new Error(r.error);
-        setState({ tone: "ok", text: t("out.connected", { from: r.from, left: r.left }) });
-      } else toast(t("dash.saved"));
+      const r = url.trim() ? await checkMailer(url.trim()) : null;
+      // Visitors who forgot their password use this address, so it is there only while the script can do it.
+      await setDoc(doc(db, "publicSettings", "passwordMail"), { url: r?.ok && r.reset ? url.trim() : "" });
+      if (r && !r.ok) throw new Error(r.error);
+      if (r) setState({ tone: r.reset ? "ok" : "warn", text: `${t("out.connected", { from: r.from, left: r.left })} ${t(r.reset ? "pwmail.on" : r.version >= 4 ? "pwmail.noAccess" : "pwmail.oldScript")}` });
+      else toast(t("dash.saved"));
     } catch (err) {
       setState({ tone: "bad", text: err.code ? t("out.badUrl") : t("out.mailDown") });
     } finally {
@@ -454,7 +463,8 @@ function GmailTab({ saved }) {
   return (
     <div className="stack" style={{ maxWidth: 720 }}>
       <p>{t("out.gmailWhy")}</p>
-      <ol className="steps">{[1, 2, 3, 4, 5].map((n) => <li key={n}>{t(`out.step${n}`)}{n === 2 && <div><Button type="button" size="sm" variant="secondary" onClick={copy}><Copy aria-hidden="true" />{t("out.copy")}</Button></div>}</li>)}</ol>
+      <ol className="steps">{[1, 2, 3, 4, 5, 6, 7].map((n) => <li key={n}>{t(`out.step${n}`)}{copies[n] && <div><Button type="button" size="sm" variant="secondary" onClick={() => copy(copies[n][1]())}><Copy aria-hidden="true" />{t(copies[n][0])}</Button></div>}</li>)}</ol>
+      <p className="small muted">{t("out.update")}</p>
       <form className="stack" onSubmit={connect}>
         <Field label={t("out.url")}><input className="input" dir="ltr" type="url" placeholder="https://script.google.com/macros/s/…/exec" value={url} onChange={(e) => setUrl(e.target.value)} /></Field>
         <div><Button type="submit" loading={busy}>{t("out.saveCheck")}</Button></div>

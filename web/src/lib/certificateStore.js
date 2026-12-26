@@ -1,4 +1,4 @@
-import { Bytes, deleteField, doc, getDoc, serverTimestamp, setDoc, writeBatch } from "firebase/firestore";
+import { Bytes, collection, deleteField, doc, getDoc, serverTimestamp, setDoc, writeBatch } from "firebase/firestore";
 import { auth, db } from "../firebase/config";
 import { MAX_PDF_BYTES, PART_BYTES } from "../../../shared/logic/certificates.js";
 import { base64, jpegPdf } from "./certificate";
@@ -58,6 +58,25 @@ export async function saveCertificateLinks(courseId, links) {
   for (let i = 0; i < all.length; i += 10) {
     await Promise.all(all.slice(i, i + 10).map(([uid, url]) => setDoc(record(uid, courseId), { uid, courseId, imageUrl: url || deleteField(), ...stamp() }, { merge: true })));
   }
+}
+
+/** Gives finished certificates to their students, or takes the download away. A student hears about it once, when it first appears. */
+export async function shareCertificates(list, shared, title = {}) {
+  const change = list.filter((c) => Boolean(c.shared) !== shared);
+  for (let i = 0; i < change.length; i += 200) {
+    const batch = writeBatch(db);
+    for (const c of change.slice(i, i + 200)) {
+      batch.set(record(c.uid, c.courseId), { shared, ...stamp() }, { merge: true });
+      if (shared) {
+        batch.set(doc(collection(db, "notifications")), {
+          uid: c.uid, type: "certificate", courseId: c.courseId, createdAt: serverTimestamp(), readAt: null,
+          title: { en: `Your certificate is ready: ${title.en || c.courseId}`, ar: `شهادتك جاهزة: ${title.ar || title.en || c.courseId}` },
+        });
+      }
+    }
+    await batch.commit();
+  }
+  return change.length;
 }
 
 export async function removeCertificate(c) {

@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { collection } from "firebase/firestore";
-import { Award, Download, FileUp, Trash2 } from "lucide-react";
+import { Award, Download, EyeOff, FileUp, Send, Trash2 } from "lucide-react";
 import { db } from "../../firebase/config";
 import { errorMessage } from "../../firebase/api";
 import { useI18n } from "../../i18n/I18nProvider";
-import { removeCertificate, saveCertificateFile, saveCertificateLinks } from "../../lib/certificateStore";
+import { removeCertificate, saveCertificateFile, saveCertificateLinks, shareCertificates } from "../../lib/certificateStore";
 import { certificateSheet, loadStudentRecords } from "../../lib/records";
 import { useLive } from "../../lib/useFirestore";
 import { downloadXlsx } from "../../lib/xlsx";
@@ -23,14 +23,15 @@ function LinkedPicture({ url }) {
   return bad ? <Pill tone="bad">{t("cert.badLink")}</Pill> : <a href={url} target="_blank" rel="noreferrer"><img className="cert-thumb" src={url} alt="" loading="lazy" onError={() => setBad(true)} /></a>;
 }
 
-function Row({ r, c, busy, onFile, onLink, onRemove }) {
+function Row({ r, c, busy, picked, onPick, onFile, onLink, onRemove }) {
   const { t } = useI18n();
   const gap = certificateGap(c);
   const link = c?.imageUrl || "";
   return (
     <tr>
+      <td><input type="checkbox" checked={picked} disabled={busy || Boolean(gap)} onChange={onPick} aria-label={nameOf(r)} /></td>
       <th scope="row"><bdi>{nameOf(r)}</bdi><div className="tiny muted num" dir="ltr">{r.code}</div></th>
-      <td>{gap ? <span className="small muted">{t(c ? `cert.no.${gap}` : "cert.none")}</span> : <Pill tone="ok">{t("cert.ready")}</Pill>}</td>
+      <td>{gap ? <span className="small muted">{t(c ? `cert.no.${gap}` : "cert.none")}</span> : c.shared ? <Pill tone="ok">{t("cert.shared")}</Pill> : <Pill tone="info">{t("cert.ready")}</Pill>}</td>
       <td>
         <span className="row cert-link">
           {link && <LinkedPicture key={link} url={link} />}
@@ -63,6 +64,7 @@ export default function CertificatesTab({ courses }) {
   const [paste, setPaste] = useState("");
   const [lost, setLost] = useState([]); // files whose owner isn't clear
   const [problems, setProblems] = useState([]);
+  const [picked, setPicked] = useState([]);
   const all = useLive(collection(db, "certificates"), "a-certificates");
   useNoStrayDrops();
   useEffect(() => {
@@ -73,9 +75,12 @@ export default function CertificatesTab({ courses }) {
 
   const certs = Object.fromEntries((all.data || []).filter((c) => c.courseId === courseId).map((c) => [c.uid, c]));
   const rows = students.filter((r) => r.courseIds.includes(courseId) || certs[r.uid]);
+  const ready = rows.filter((r) => !certificateGap(certs[r.uid])).map((r) => r.uid);
+  const chosen = ready.filter((uid) => picked.includes(uid));
+  const allOn = ready.length > 0 && chosen.length === ready.length;
   const used = (all.data || []).reduce((n, c) => n + (c.pdf?.size || 0) + (c.jpeg?.size || 0), 0);
   const why = (err) => (["type", "size", "unreadable"].includes(err.message) ? t(`cert.err.${err.message}`) : errorMessage(err, t));
-  const pick = (id) => { setCourseId(id); setLost([]); setProblems([]); };
+  const pick = (id) => { setCourseId(id); setLost([]); setProblems([]); setPicked([]); };
 
   // One at a time, so a slow connection isn't asked to carry thirty files at once.
   const upload = async (pairs) => {
@@ -109,6 +114,11 @@ export default function CertificatesTab({ courses }) {
       setBusy("");
     }
   };
+  const share = (shared) => run(async () => {
+    const n = await shareCertificates(chosen.map((uid) => certs[uid]), shared, courses.find((c) => c.id === courseId)?.title);
+    setPicked([]);
+    toast(t(shared ? "cert.sharedCount" : "cert.hiddenCount", { n }));
+  });
   const saveLinks = (text) => {
     const { links, problems: bad } = readLinks(text, rows);
     setProblems(bad.map((p) => ({ line: p.line, text: t(`cert.line.${p.why}`) })));
@@ -172,14 +182,22 @@ export default function CertificatesTab({ courses }) {
             </Notice>
           )}
           {problems.length > 0 && <Notice tone="bad">{t("cert.problems")}<ul className="cert-lost">{problems.map((p) => <li key={p.line}><bdi className="wrap-any">{p.line}</bdi>: {p.text}</li>)}</ul></Notice>}
-          <p className="small muted">{t("cert.count", { n: rows.filter((r) => !certificateGap(certs[r.uid])).length, all: rows.length, mb: mb(used) })}</p>
+          <p className="small muted">{t("cert.count", { n: ready.length, all: rows.length, mb: mb(used) })}</p>
+          <div className="stack" style={{ gap: 8 }}>
+            <div className="row">
+              <Button size="sm" disabled={Boolean(busy) || !chosen.some((uid) => !certs[uid].shared)} onClick={() => share(true)}><Send aria-hidden="true" />{t("cert.share", { n: chosen.length })}</Button>
+              <Button size="sm" variant="secondary" disabled={Boolean(busy) || !chosen.some((uid) => certs[uid].shared)} onClick={() => share(false)}><EyeOff aria-hidden="true" />{t("cert.hide")}</Button>
+            </div>
+            <p className="small muted">{t("cert.shareHint")}</p>
+          </div>
           <div className="table-wrap">
             <table className="table">
-              <thead><tr>{["info.name", "admin.status", "cert.link", "cert.file"].map((k) => <th key={k} scope="col">{t(k)}</th>)}<th><span className="sr-only">{t("cert.upload")}</span></th></tr></thead>
+              <thead><tr><th scope="col"><input type="checkbox" checked={allOn} disabled={Boolean(busy) || !ready.length} onChange={() => setPicked(allOn ? [] : ready)} aria-label={t("cert.pickAll")} /></th>{["info.name", "admin.status", "cert.link", "cert.file"].map((k) => <th key={k} scope="col">{t(k)}</th>)}<th><span className="sr-only">{t("cert.upload")}</span></th></tr></thead>
               <tbody>
                 {rows.map((r) => (
                   <Row
                     key={r.uid} r={r} c={certs[r.uid]} busy={Boolean(busy)}
+                    picked={chosen.includes(r.uid)} onPick={() => setPicked((p) => (p.includes(r.uid) ? p.filter((x) => x !== r.uid) : [...p, r.uid]))}
                     onFile={(file) => file && upload([{ uid: r.uid, file }])} onLink={(input) => setLink(r, input)}
                     onRemove={() => window.confirm(t("cert.confirmRemove", { name: nameOf(r) })) && run(() => removeCertificate(certs[r.uid]))}
                   />

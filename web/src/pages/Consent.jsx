@@ -85,7 +85,7 @@ function Consent() {
             </div>
             <label className="check small">
               <input type="checkbox" checked={form.agreed} onChange={set("agreed")} required />
-              <span>{t("consent.agree")}</span>
+              <span>{t("consent.agree")} <Link className="link" to="/privacy" target="_blank">{t("footer.privacy")}</Link></span>
             </label>
             <Button type="submit" loading={busy}>{t("consent.submit")}</Button>
           </form>
